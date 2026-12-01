@@ -39,6 +39,8 @@ export function ForceYesChip({ paneId, isAcp, state, agent, cwd, chatApi = tauri
   const [error, setError] = useState<string | null>(null);
   // The pick shows at once; what the backend says replaces it, and a refusal takes it back.
   const [pending, setPending] = useState<boolean | null>(null);
+  const [pendingYolo, setPendingYolo] = useState<boolean | null>(null);
+  const [yoloOpen, setYoloOpen] = useState(false);
   const [terminalOn, setTerminalOn] = useState<boolean | null>(null);
   const wrap = useRef<HTMLSpanElement>(null);
 
@@ -54,25 +56,36 @@ export function ForceYesChip({ paneId, isAcp, state, agent, cwd, chatApi = tauri
     };
   }, [isAcp, paneId, agent, cwd, rulesApi]);
   const confirmed = isAcp ? (state?.forceYes ?? false) : terminalOn;
+  const confirmedYolo = isAcp ? (state?.yolo ?? false) : false;
   useEffect(() => setPending(null), [confirmed, paneId]);
+  useEffect(() => setPendingYolo(null), [confirmedYolo, paneId]);
 
   // A chat that has not reported yet, or one that is closed, has nothing to switch; a terminal pane waits for its answer.
   if (isAcp ? !state || state.closed || !chatApi.setForceYes : confirmed === null) return null;
   const on = pending ?? confirmed ?? false;
+  // Yolo is a chat-only level on top of Force yes.
+  const yolo = on && isAcp && (pendingYolo ?? state?.yolo ?? false);
 
-  const set = (next: boolean) => {
+  const set = (next: boolean, nextYolo = false) => {
     setError(null);
     setBusy(true);
     setPending(next);
-    const sent = isAcp ? chatApi.setForceYes!(paneId, next).then(() => undefined) : rulesApi.paneSetForceYes(paneId, next).then((v) => setTerminalOn(v));
+    setPendingYolo(nextYolo);
+    const sent = isAcp
+      ? (nextYolo ? chatApi.setForceYes!(paneId, next, true) : chatApi.setForceYes!(paneId, next)).then(() => undefined)
+      : rulesApi.paneSetForceYes(paneId, next).then((v) => setTerminalOn(v));
     sent
       .catch((e: unknown) => {
         setPending(null);
+        setPendingYolo(null);
         setError(t('forceYes.failed', { why: ruleError(e) }));
       })
       .finally(() => setBusy(false));
   };
-  const click = () => (on ? set(false) : setOpen((v) => !v));
+  // One click: yolo goes back to plain Force yes, plain Force yes goes off.
+  const click = () => (yolo ? set(true) : on ? set(false) : setOpen((v) => !v));
+  // A far PC that does not count this one as its own does not allow yolo either.
+  const canYolo = isAcp && on && !yolo && notOwn === null && denied === null;
 
   const warning =
     open && !on ? (
@@ -98,23 +111,54 @@ export function ForceYesChip({ paneId, isAcp, state, agent, cwd, chatApi = tauri
       </Popover>
     ) : null;
 
+  const yoloWarning =
+    yoloOpen && canYolo ? (
+      <Popover anchorRef={wrap} align="start" className="fy-pop" label={t('forceYes.yoloWarnTitle')} testId="yolo-warning" onClose={() => setYoloOpen(false)}>
+        <p className="fy-pop-title">{t('forceYes.yoloWarnTitle')}</p>
+        <p>{t('forceYes.yoloWarnBody')}</p>
+        <div className="fy-actions">
+          <button type="button" className="ck-btn ck-btn--secondary" onClick={() => setYoloOpen(false)}>
+            {t('forceYes.cancel')}
+          </button>
+          <button
+            type="button"
+            className="ck-btn"
+            data-testid="yolo-confirm"
+            onClick={() => {
+              setYoloOpen(false);
+              set(true, true);
+            }}
+          >
+            {t('forceYes.goYoloConfirm')}
+          </button>
+        </div>
+      </Popover>
+    ) : null;
+
   return (
     <span className="fy-wrap" ref={wrap}>
       <button
         type="button"
-        className={`ck-chip-label fy-chip${on ? ' is-risk' : ''}`}
+        className={`ck-chip-label fy-chip${yolo ? ' is-danger' : on ? ' is-risk' : ''}`}
         data-testid="force-yes-chip"
         data-on={on ? 'true' : 'false'}
+        data-yolo={yolo ? 'true' : 'false'}
         aria-pressed={on}
         aria-haspopup={on ? undefined : 'dialog'}
         aria-expanded={on ? undefined : open}
-        title={denied ?? (!on && notOwn ? notOwn : on ? t('forceYes.chipOnTip') : t('forceYes.chipOffTip'))}
+        title={denied ?? (!on && notOwn ? notOwn : yolo ? t('forceYes.chipYoloTip') : on ? t('forceYes.chipOnTip') : t('forceYes.chipOffTip'))}
         disabled={busy || denied !== null || (!on && notOwn !== null)}
         onClick={click}
       >
-        {on ? t('forceYes.chipOn') : t('forceYes.chip')}
+        {yolo ? t('forceYes.chipYolo') : on ? t('forceYes.chipOn') : t('forceYes.chip')}
       </button>
+      {canYolo && (
+        <button type="button" className="ck-chip-label fy-chip" data-testid="go-yolo" title={t('forceYes.goYoloTip')} disabled={busy} aria-haspopup="dialog" aria-expanded={yoloOpen} onClick={() => setYoloOpen((v) => !v)}>
+          {t('forceYes.goYolo')}
+        </button>
+      )}
       {warning}
+      {yoloWarning}
       {error && (
         <span className="fy-error" role="alert">
           {error}

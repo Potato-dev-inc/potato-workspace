@@ -82,6 +82,9 @@ function fakeWsl(spawned: unknown[][]): WslApi {
   } as unknown as WslApi;
 }
 
+/** Run in, Chat | Terminal, the copy switch, Workflow and the shortcut button sit behind "...": open it (once). */
+const openMore = () => act(async () => document.querySelector<HTMLButtonElement>('[data-testid="na-more"][aria-expanded="false"]')?.click());
+
 describe('New agent page: the sandbox on this PC', () => {
   it('names the sandbox in the pill, keeps the normal composer, and starts the agent in the sandbox', async () => {
     const spawned: unknown[][] = [];
@@ -91,6 +94,7 @@ describe('New agent page: the sandbox on this PC', () => {
       root.render(<NewAgentHost c={fakeApi()} where={{ view: devices.view, api: devices, ssh: new SshFake(), wsl: fakeWsl(spawned), onAddDevice: () => {}, onStarted: () => {}, onStartedHere: (id) => started.push(id) }} />),
     );
     await settle(6);
+    await openMore();
     await click(q('[data-testid="where-pill"]'));
     await settle(4);
     const rows = [...q('.dev-where-menu')!.querySelectorAll('.dev-where-row > span')].map((s) => s.textContent);
@@ -99,6 +103,9 @@ describe('New agent page: the sandbox on this PC', () => {
     await settle(6);
 
     // The device name is the one that was picked (not "Ubuntu", not "This PC").
+    // Named on the page while the pill is behind "...".
+    expect(q('[data-testid="na-on-place"]')!.textContent).toBe('on Sandbox');
+    await openMore();
     const pill = q('[data-testid="where-pill"]')!;
     expect(pill.textContent).toContain('WSL · Sandbox');
     expect(pill.textContent).not.toContain('Ubuntu');

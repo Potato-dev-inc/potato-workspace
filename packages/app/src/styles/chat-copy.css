@@ -50,3 +50,35 @@
     transition: none;
   }
 }
+
+/* A file named in the agent's text: its code or link words are the button of the file menu. */
+.ck-file-ref {
+  display: inline;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+  overflow-wrap: anywhere;
+  border-radius: 4px;
+  cursor: pointer;
+}
+/* Blue, so a file reads as something to click. */
+.cockpit .ck-file-ref,
+.cockpit .ck-file-ref code,
+.cockpit .ck-file-ref a {
+  color: var(--info);
+}
+.ck-file-ref > code {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.ck-file-ref:hover > code {
+  background: var(--fill-hover);
+}
+.ck-file-ref:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}

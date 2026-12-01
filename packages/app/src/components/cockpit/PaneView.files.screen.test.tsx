@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// Files in the pane view: the Files card sits in the right panel, a click opens the file as a tab beside the chat,
-// closing the tab goes back to where the pane was, and a pane's tabs never leak into another pane.
+// Files in the pane view: the Files card sits in the right panel, a click opens the file beside the chat; opened
+// as a tab, closing the tab goes back to where the pane was, and a pane's tabs never leak into another pane.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +8,7 @@ import type { CockpitApi } from '../../hooks/useCockpit';
 import { PaneView, forgetRememberedTabs } from './PaneView';
 import { resetFileTabs, openFileTab } from '../../lib/file-tabs';
 import { resetFileDrafts } from '../../lib/file-drafts';
+import { resetTaskViews } from '../../lib/task-view';
 import { EditorView } from '@codemirror/view';
 import { useEnglish } from '../../i18n/test-utils';
 
@@ -67,9 +68,11 @@ let root: Root;
 beforeEach(() => {
   useEnglish();
   window.localStorage.clear();
+  window.localStorage.setItem('pm.sessionRail.open', '1'); // the right panel is closed until asked for
   forgetRememberedTabs();
   resetFileTabs();
   resetFileDrafts();
+  resetTaskViews();
   Object.defineProperty(window, 'innerWidth', { value: 1400, configurable: true });
   (window as unknown as { __TAURI_INTERNALS__: object }).__TAURI_INTERNALS__ = {};
   host = document.createElement('div');
@@ -88,7 +91,7 @@ const flush = () =>
   });
 
 describe('files in the pane view', () => {
-  it('shows the Files card in the right panel and opens a clicked file as a tab', async () => {
+  it('shows the Files card in the right panel and opens a clicked file beside the terminal, then as a tab', async () => {
     await act(async () => root.render(<PaneView c={cockpit()} paneId="p" />));
     await flush();
     const card = host.querySelector('[data-testid="rail-files"]');
@@ -97,6 +100,9 @@ describe('files in the pane view', () => {
     expect(host.querySelector('[data-testid="file-tabs"]')).toBeNull();
 
     await act(async () => card!.querySelector<HTMLButtonElement>('[data-path="notes.txt"]')!.click());
+    await flush();
+    expect(host.querySelector('[data-testid="term"]')).not.toBeNull();
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="file-side-tab"]')!.click());
     await flush();
     const tabs = host.querySelector('[data-testid="file-tabs"]')!;
     expect(tabs.querySelector('.ck-ftab:not(.ck-ftab--agent) [role="tab"]')?.textContent).toBe('notes.txt');

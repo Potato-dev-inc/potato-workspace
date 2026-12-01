@@ -3,9 +3,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { bubblesFor, SENT_BUBBLE_MS, type OutboxMessage } from '../lib/paneOutbox';
 
+// Kept outside the chat view, so a hidden message stays hidden when the chat is left and opened again.
+// Message ids are never reused. shortcut: forgotten when the window reloads; store it if the outbox ever outlives that.
+const hiddenIds = new Set<string>();
+export const resetHiddenForTests = () => hiddenIds.clear();
+
 export function usePendingBubbles(messages: readonly OutboxMessage[], chatUserTexts: readonly string[]) {
   const sentSeen = useRef(new Map<string, number>());
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set(hiddenIds));
   const [now, setNow] = useState(() => Date.now());
 
   // First time a message is seen as sent starts its few seconds.
@@ -34,6 +39,9 @@ export function usePendingBubbles(messages: readonly OutboxMessage[], chatUserTe
     () => bubblesFor(messages, chatUserTexts, sentSeen.current, hidden, Math.max(now, Date.now())),
     [messages, chatUserTexts, hidden, now],
   );
-  const hide = useCallback((id: string) => setHidden((prev) => new Set(prev).add(id)), []);
+  const hide = useCallback((id: string) => {
+    hiddenIds.add(id);
+    setHidden(new Set(hiddenIds));
+  }, []);
   return { bubbles, hide };
 }

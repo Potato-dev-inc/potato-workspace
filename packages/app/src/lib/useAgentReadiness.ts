@@ -5,7 +5,7 @@ import { useHost } from './host/context';
 import { agentHealthApiFor, type AgentHealth } from './agent-health';
 import { agentReadiness, type AgentReadiness } from './agentReadiness';
 import { loadTestMemory, TEST_MEMORY_EVENT, type TestMemory } from './setup-checks/test-memory';
-import { ownLoginApiFor, type OwnLogin } from '../components/settings/agents/ownSignIn';
+import { useOwnLogins } from '../components/settings/agents/ownSignIn';
 
 /** The kept Test results, read again whenever one is kept or forgotten. */
 export function useTestMemory(): TestMemory {
@@ -23,15 +23,12 @@ export function useAgentReadiness(): { of: (agentId: string) => AgentReadiness; 
   const host = useHost();
   const tests = useTestMemory();
   const [health, setHealth] = useState<AgentHealth[] | undefined>();
-  const [logins, setLogins] = useState<OwnLogin[] | null>(null);
+  const logins = useOwnLogins(host);
   useEffect(() => {
     let live = true;
     Promise.resolve()
       .then(() => agentHealthApiFor(host).check())
       .then((h) => live && setHealth(h), () => undefined);
-    Promise.resolve()
-      .then(() => ownLoginApiFor(host).states())
-      .then((l) => live && setLogins(l), () => undefined);
     return () => {
       live = false;
     };

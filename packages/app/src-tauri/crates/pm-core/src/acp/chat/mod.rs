@@ -116,6 +116,8 @@ pub trait ChatHost: Send + Sync + 'static {
     fn questions_changed(&self, _raised: Option<&Question>) {}
     /// The set of panes changed (a chat pane was added).
     fn panes_changed(&self) {}
+    /// A saved conversation changed hands (it was closed): lists of closed chats are read again.
+    fn conversations_changed(&self) {}
 }
 
 /// A host that does nothing.
@@ -225,6 +227,10 @@ pub struct AcpChat {
     journal: Option<Journal>,
     /// The app closed during a turn (found in the journal at start); cleared when a new turn starts. The view offers "Continue".
     interrupted: AtomicBool,
+    /// The words of that interrupted turn, for "Continue".
+    interrupted_request: Mutex<Option<String>>,
+    /// How the newest ended turn ended, so a chat that rests after a failure never reads "Done".
+    last_turn: Mutex<Option<crate::session_chat::TurnOutcome>>,
     /// What the last model/reasoning request could not give exactly (the tool's reply reports them).
     choice_warnings: Mutex<Vec<String>>,
     /// The last permission prompt this chat had, and why it ended (reported by the tools).
@@ -351,6 +357,7 @@ pub fn close_agent(agent: &str) -> usize {
 
 pub fn close_these(chats: Vec<Arc<AcpChat>>) {
     for chat in chats {
+        chat.mapper.lock().closed_by_choice();
         chat.close();
     }
 }
@@ -376,6 +383,15 @@ pub fn app_is_shutting_down() -> bool {
     APP_SHUTTING_DOWN.load(Ordering::SeqCst)
 }
 
+/// Chats closed in the middle of a turn, until their next turn. Kept by pane id: a closed pane leaves `CHATS` before
+/// its last status goes out.
+static CLOSED_MID_TURN: once_cell::sync::Lazy<parking_lot::Mutex<std::collections::HashSet<String>>> = once_cell::sync::Lazy::new(Default::default);
+
+/// Whether the turn this chat came to rest from was stopped, or cut off by closing the chat.
+pub fn stopped_by_person(pane_id: &str) -> bool {
+    CLOSED_MID_TURN.lock().contains(pane_id) || get(pane_id).is_some_and(|c| c.session().snapshot().last_stop == Some(crate::acp::state::StopKind::Cancelled))
+}
+
 /// The pane was closed (the registry took it): its session stops.
 pub fn on_pane_closed(pane_id: &str) {
     on_pane_gone(pane_id, APP_SHUTTING_DOWN.load(Ordering::SeqCst));
@@ -389,6 +405,9 @@ pub fn on_pane_gone(pane_id: &str, app_ending: bool) {
         // Closing the pane ends the conversation (the confirm sheet says so); its record stays, as closed. When the app
         // ends the record is left as it is, to be restored at the next start.
         let conversations = chat.conversations.clone();
+        if !app_ending {
+            chat.mapper.lock().closed_by_choice();
+        }
         chat.retire();
         if app_ending {
             return;
@@ -403,6 +422,8 @@ pub fn on_pane_gone(pane_id: &str, app_ending: bool) {
         }
         if let Some(conversations) = conversations {
             let _ = conversations.close(pane_id);
+            // The pane left the list a while ago (stopping the session takes time): only now is it listed as closed.
+            chat.host.conversations_changed();
         }
     }
 }
@@ -490,6 +511,8 @@ impl AcpChat {
             run_meta: Mutex::new(receipt::RunMeta::default()),
             journal,
             interrupted: AtomicBool::new(false),
+            interrupted_request: Mutex::new(None),
+            last_turn: Mutex::new(None),
             choice_warnings: Mutex::new(Vec::new()),
             last_prompt_end: Mutex::new(None),
             next_from: Mutex::new(None),
@@ -607,7 +630,12 @@ impl AcpChat {
     /// The status the person's views see. A minion that waits only on its agent reads as working: no "needs you", no
     /// Inbox line, no prompt. The agent sees the real state through the run tools.
     fn person_status(&self, snapshot: &Snapshot) -> PaneStatus {
-        let status = snapshot.pane_status();
+        // Waking (a start, or a sleeping chat read again) is not work. As "running" it counted as a turn of its own,
+        // which replaced the finished turn's result and time with "no file changes" (the chat itself says "Waking up").
+        let status = match snapshot.phase {
+            Phase::Starting | Phase::Resuming => PaneStatus::Idle,
+            _ => snapshot.pane_status(),
+        };
         let only_agent = |w: &PermissionWait| !matches!(self.minion_route(w), Some(helper_answers::MinionAsk::Person(_)) | None);
         if status == PaneStatus::WaitingInput && self.is_minion() && !snapshot.permission_waits.is_empty() && snapshot.permission_waits.iter().all(only_agent) {
             return PaneStatus::Running;
@@ -768,6 +796,9 @@ impl AcpChat {
             if let Some(journal) = &self.journal {
                 journal.append(&item);
             }
+            if let crate::session_chat::ChatItem::TurnEnd { outcome, .. } = &item {
+                *self.last_turn.lock() = Some(outcome.clone());
+            }
             self.feed.upsert(item);
         }
         if let Some(handles) = self.handles.lock().as_ref() {
@@ -877,6 +908,13 @@ impl AcpChat {
         let last_notice = items.iter().rposition(|i| i.id().starts_with("n:interrupted:"));
         let last_user = items.iter().rposition(|i| matches!(i, crate::session_chat::ChatItem::User { id, .. } if id.strip_prefix('u').is_some_and(|n| n.parse::<u64>().is_ok())));
         self.interrupted.store(last_notice.is_some_and(|n| last_user.is_none_or(|u| n > u)), Ordering::SeqCst);
+        // Only the message that started the turn: the ones sent into it are shown with their own "Send again", so Continue must not repeat them.
+        let asked = last_user.and_then(|from| match &items[from] {
+            crate::session_chat::ChatItem::User { text, .. } if !text.trim().is_empty() && !text.starts_with("[Potato Workspace] ") => Some(text.clone()),
+            _ => None,
+        });
+        *self.interrupted_request.lock() = asked;
+        *self.last_turn.lock() = last_turn_of(&items);
     }
 
     // ---- events ------------------------------------------------------------------------------------------
@@ -894,7 +932,9 @@ impl AcpChat {
                 self.host.state_changed(&self.pane_id, &self.state());
             }
             SessionEvent::TurnStarted { turn } => {
+                CLOSED_MID_TURN.lock().remove(&self.pane_id);
                 self.interrupted.store(false, Ordering::SeqCst);
+                *self.last_turn.lock() = None;
                 let (text, attachments) = self.pending_user.lock().take().unwrap_or_default();
                 crate::project_budget::note_turn_started(&self.project());
                 self.right_size.started(text.chars().count());
@@ -1154,6 +1194,7 @@ impl AcpChat {
             Cancel,
             Nothing,
         }
+        let mut said_no = question.state == QuestionState::Cancelled;
         let plan = {
             let mut cards = self.cards.lock();
             let Some((ask_id, card)) = cards.iter_mut().find(|(_, card)| card.question_id == question.id) else { return };
@@ -1164,6 +1205,7 @@ impl AcpChat {
             match question.state {
                 QuestionState::Answered => {
                     let choice = question.answer.as_ref().and_then(|a| a.choice_id.as_deref());
+                    said_no = choice.and_then(|id| card.option_for_choice(id)).is_some_and(|o| o.kind.starts_with("reject"));
                     let option_id = choice.and_then(|id| card.option_for_choice(id)).map(|o| o.option_id.clone());
                     match option_id {
                         Some(option_id) if option_id.is_empty() => {
@@ -1193,6 +1235,9 @@ impl AcpChat {
             Some("agent") => AnswerSource::Agent,
             _ => AnswerSource::Person,
         };
+        if matches!(by, AnswerSource::Person) && !matches!(plan, Send::Nothing) {
+            self.session.person_answered(said_no);
+        }
         let result = match plan {
             Send::Option(ask_id, option_id) => self.session.answer_permission(ask_id, &option_id, by),
             Send::CancelAsk(ask_id) => self.session.cancel_permission(ask_id),
@@ -1309,12 +1354,22 @@ impl AcpChat {
         self.begin_result_facts();
         *self.pending_user.lock() = Some((text.to_string(), attachments.to_vec()));
         let wire = self.wire_text(text);
+        // Before the agent can touch a file: taken later, this save point holds the turn's own work (Undo and the file counts miss it).
+        if !self.session.snapshot().turn_in_flight() {
+            crate::hooks::get().chat_before_prompt(&self.pane_id);
+        }
         match self.session.prompt_message(&wire, attachments) {
             Ok(_) => {
                 crate::startup_timing::mark_end(&self.pane_id, "chat_prompt_sent");
                 self.sign_in_held.lock().take();
                 // A standby the person opened is theirs ("With you") while this turn runs.
                 crate::acp::warm::note_person_send(&self.pane_id);
+                // The first request that says something names the chat (never over a title it has).
+                if let Some(title) = crate::ambient::title::derive_title(text) {
+                    if crate::hooks::get().pane_title_offer(&self.pane_id, title, false) {
+                        crate::hooks::get().pane_title_changed(&self.pane_id);
+                    }
+                }
                 Ok(Sent::Started)
             }
             Err(error) => {
@@ -1456,6 +1511,9 @@ impl AcpChat {
                 questions::store().expire(&card.question_id, questions::now_ms());
             }
         }
+        if self.session.snapshot().turn_in_flight() {
+            CLOSED_MID_TURN.lock().insert(self.pane_id.clone());
+        }
         self.session.close();
         if let Some(journal) = &self.journal {
             journal.flush();
@@ -1548,6 +1606,11 @@ impl AcpChat {
             return Err(AcpError::BadOption(format!("{option_id}={value}")));
         }
         self.session.set_config_option(option_id, Value::String(value.to_string()))?;
+        if let Some(conversations) = &self.conversations {
+            conversations.update(&self.pane_id, |r| {
+                r.desired_config.insert(option_id.to_string(), Value::String(value.to_string()));
+            });
+        }
         self.host.state_changed(&self.pane_id, &self.state());
         Ok(())
     }
@@ -1652,11 +1715,15 @@ impl AcpChat {
         let person_allowed = self.agent_answering();
         let helper_may = self.answers_on() && self.started_by().is_some();
         let cwd = self.session.cwd().to_path_buf();
+        // Taken and let go before the cards are locked.
+        let editing = if snapshot.phase == Phase::Working { self.mapper.lock().editing_files() } else { 0 };
+        let changes: Vec<_> = snapshot.permission_waits.iter().map(|w| w.change.clone().or_else(|| w.tool_call_id.as_deref().and_then(|id| self.mapper.lock().tool_change(id)))).collect();
         let cards = self.cards.lock();
         let permissions: Vec<Value> = snapshot
             .permission_waits
             .iter()
-            .map(|wait| {
+            .zip(changes)
+            .map(|(wait, change)| {
                 let card = cards.get(&wait.ask_id);
                 // Which options the agent that started this chat may pick (`helper_answers`), and why not the others.
                 let words = self.ask_words(wait);
@@ -1672,6 +1739,7 @@ impl AcpChat {
                     "askId": wait.ask_id,
                     "title": wait.title,
                     "toolKind": wait.tool_kind,
+                    "change": change,
                     "questionId": card.map(|c| c.question_id.clone()),
                     "options": card.map(|c| c.options.iter().map(|o| json!({ "id": o.choice_id, "name": o.name, "kind": o.kind })).collect::<Vec<_>>()),
                     "sinceMs": wait.since_ms,
@@ -1693,6 +1761,8 @@ impl AcpChat {
             "turnInFlight": snapshot.turn_in_flight(),
             // What it is doing right now: the newest tool that has not ended ("Run command dir"). A short live line for the lists.
             "doing": (snapshot.phase == Phase::Working).then(|| snapshot.running_tools.iter().rev().map(|t| t.title.trim()).find(|t| !t.is_empty()).map(|t| t.chars().take(120).collect::<String>())).flatten(),
+            // How many files the running turn has changed or is changing.
+            "editing": editing,
             "stopping": snapshot.phase == Phase::Cancelling,
             "quietSecs": snapshot.quiet_secs,
             "canSteer": self.can_steer(),
@@ -1712,9 +1782,12 @@ impl AcpChat {
             "inTerminal": in_terminal,
             "agentAnswering": self.agent_answering(),
             "forceYes": self.force_yes(),
+            "yolo": self.yolo(),
             "fences": self.fences().len(),
             "autoAllow": self.auto_allowed_kinds(),
             "interruptedTurn": self.interrupted.load(Ordering::SeqCst),
+            "interruptedRequest": self.interrupted.load(Ordering::SeqCst).then(|| self.interrupted_request.lock().clone()),
+            "lastTurn": (!snapshot.turn_in_flight()).then(|| self.last_turn.lock().clone()),
             "signIn": { "needed": self.sign_in_needed(), "hint": self.session.config().addon.signin_hint, "text": self.sign_in_text() },
         });
         // Only a chat that works on a copy says so (the keep / throw-away buttons are drawn from it).
@@ -1748,6 +1821,14 @@ impl PushedSource for AcpChat {
     fn state(&self) -> Option<Value> {
         Some(AcpChat::state(self))
     }
+}
+
+/// How the newest turn in a restored conversation ended.
+fn last_turn_of(items: &[crate::session_chat::ChatItem]) -> Option<crate::session_chat::TurnOutcome> {
+    items.iter().rev().find_map(|item| match item {
+        crate::session_chat::ChatItem::TurnEnd { outcome, .. } => Some(outcome.clone()),
+        _ => None,
+    })
 }
 
 /// The agent wants the person to sign in first (its `authMethods` with nothing signed in, or its auth error).

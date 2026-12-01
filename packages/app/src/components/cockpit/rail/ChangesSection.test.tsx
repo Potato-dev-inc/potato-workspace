@@ -102,6 +102,24 @@ describe('Changes section on screen', () => {
     expect(host.textContent).toContain('No changes yet');
     expect(host.querySelector('.rp-acts')).toBeNull();
   });
+  it('a review that lists no files (read-only turn) agrees with Review: older writes do not show as 1 file', async () => {
+    review = { ...REVIEW, files: [] };
+    await show({ outs: outputs.slice(0, 1) });
+    expect(host.textContent).toContain('The last turn changed no files.');
+    expect(host.textContent).not.toContain('1 file');
+  });
+
+  it('on a safe copy, a read-only turn keeps the copy\'s files and buttons', async () => {
+    review = { ...REVIEW, files: [] };
+    const copy = { repo: 'C:/proj', handle: 'h', base: 'main' } as never;
+    await act(async () => root.render(<ChangesSection paneId="p1" status="idle" cwd="C:/proj" outputs={outputs.slice(0, 1)} canCreatePr showDone={false} onOpenChanges={() => {}} worktree={copy} />));
+    await act(async () => {
+      await new Promise((r) => setImmediate(r));
+    });
+    expect(total()).toContain('1 file');
+    expect(host.querySelector('.rp-acts')).not.toBeNull();
+  });
+
   it('folded, it shows the coloured totals at the right of the label', async () => {
     window.localStorage.setItem('pm.rail.closed', 'chg');
     resetRailFoldForTests();
@@ -189,5 +207,26 @@ describe('a file the person put back', () => {
     expect(host.textContent).toContain('notes.md');
     await act(async () => putBackMark('p1', { path: 'notes.md', status: 'A', added: 1, deleted: 0, binary: false, blob: 'x' }, 's'));
     expect(host.textContent).not.toContain('notes.md');
+  });
+});
+
+describe('what is on disk wins', () => {
+  it('after a reload, Keep all leaves out a file that was put back and it is not listed as a change', async () => {
+    review = { ...REVIEW, files: REVIEW.files.map((f, i) => ({ ...f, putBack: i === 2 })) };
+    await show();
+    expect(total()).toBe('3 files+400 −571');
+    await act(async () => [...host.querySelectorAll<HTMLButtonElement>('.rp-acts button')].find((b) => b.textContent === 'Keep all')!.click());
+    expect(stateOf('p1', REVIEW.files[0]!).decision).toBe('kept');
+    expect(stateOf('p1', REVIEW.files[2]!).decision).toBe('back');
+  });
+  it('Keep all on a list that went stale reads the disk again and drops the file that is gone', async () => {
+    await show();
+    review = { ...REVIEW, files: REVIEW.files.map((f, i) => ({ ...f, putBack: i === 2 })) };
+    await act(async () => {
+      [...host.querySelectorAll<HTMLButtonElement>('.rp-acts button')].find((b) => b.textContent === 'Keep all')!.click();
+      await new Promise((r) => setImmediate(r));
+    });
+    expect(total()).toBe('3 files+400 −571');
+    expect(stateOf('p1', REVIEW.files[2]!).decision).toBe('back');
   });
 });

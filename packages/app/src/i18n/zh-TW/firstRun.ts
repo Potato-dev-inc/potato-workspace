@@ -137,7 +137,7 @@ export const firstRun: Partial<Record<EnglishKey, string>> = {
   'firstRun.tipInbox': '收件匣',
   'firstRun.tipInboxBody': '需要你的 AI 助理會在這裡等你。回答之後，它們就會繼續。',
   'firstRun.tipHistory': '歷史紀錄',
-  'firstRun.tipHistoryBody': '每一回合都會儲存。按「復原這一回合」就能還原檔案。',
+  'firstRun.tipHistoryBody': '每一輪都會儲存。按「復原這一輪」就能還原檔案。',
   'firstRun.doneButton': '開始使用 Potato Workspace',
   'firstRun.stepNames.agents': '你的 AI 助理',
   'firstRun.stepNames.connect': '連結你的 AI 助理',

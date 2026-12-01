@@ -40,13 +40,21 @@ afterEach(() => {
 const detail = (problem: TeamLinkDetail['problem']): TeamLinkDetail => ({ host: 'pm-relay.maya.workers.dev', step: 'waiting', attempting: false, problem, retryInS: 3 });
 
 /** A team whose link is `offline` for `problem` until `mendAfter` presses of the fix button (never when null). */
-function fake(problem: TeamLinkDetail['problem'], mendAfter: number | null, admin = true, working: { address: string; host: string } | null = null) {
+function fake(problem: TeamLinkDetail['problem'], mendAfter: number | null, admin = true, working: { address: string; host: string } | null = null, domain: { address: string; host: string } | null = null, refuse: string | null = null) {
   let presses = 0;
   const moves: string[] = [];
   const api = {
     presses: () => presses,
     moves,
     workingRelay: async () => working,
+    myDomain: async () => domain,
+    myDomainEnable: async () => {
+      if (refuse) throw new Error(refuse);
+      return domain!;
+    },
+    invite: async () => ({ link: 'https://relay.acme.dev/join#v=1&k=x', code: 'KQ7M-4XPD', expiresAtMs: Date.now() + 60_000 }),
+    deployRelay: async () => ({ status: 'done', url: 'https://pm-relay-made.maya.workers.dev' }),
+    onRelayDeployStep: async () => () => {},
     moveRelay: async (relay: string) => {
       moves.push(relay);
       presses += 1;
@@ -160,20 +168,76 @@ describe('Team link line: the true reason and the one button', () => {
     await show(api, lend);
     await flush();
     expect(text('team-link-why')).toContain('The relay this team was saved on is gone.');
-    expect(text('team-link-why')).toContain('teammates need a fresh invite');
+    expect(text('team-link-why')).toContain('teammates need a new invite');
     expect(host.textContent).not.toContain('Trying again in');
     expect(host.textContent).not.toContain('may not be a Potato relay');
     expect(text('team-link-fix')).toBe('Move this team to pm-relay-new.maya.workers.dev');
     await press('team-link-fix');
     await wait(1500);
     expect(api.moves).toEqual(['https://pm-relay-new.maya.workers.dev']);
-    expect(text('team-link-fixed')).toContain('The team now uses pm-relay-new.maya.workers.dev. Teammates need a fresh invite');
+    expect(text('team-link-fixed')).toContain('The team now uses pm-relay-new.maya.workers.dev. Teammates need a new invite');
   });
 
-  it('a gone relay with no known working relay offers no button and points to Connect > Devices; a member is told the owner has to move it', async () => {
+  const mine = { address: 'https://team.maya.dev', host: 'team.maya.dev' };
+
+  it('a gone relay: the owner can use their own address, and the invite opens with what teammates must do', async () => {
+    const { api, lend } = fake('relay_gone', 1, true, null, mine);
+    await show(api, lend);
+    await flush();
+    expect(text('team-use-domain')).toBe('Use my address (team.maya.dev)');
+    expect(text('team-link')).toContain('Works while this PC is on.');
+    await press('team-use-domain');
+    await wait(1500);
+    expect(api.moves).toEqual([mine.address]);
+    expect(text('invite-sheet-moved')).toBe('Teammates need a new invite. They leave the team, then join again.');
+    expect(text('invite-sheet')).toContain('KQ7M-4XPD');
+  });
+
+  it('a gone relay: "Set up a relay" opens the sheet and moves the team to the new relay', async () => {
+    const { api, lend } = fake('relay_gone', 1);
+    await show(api, lend);
+    expect(host.querySelector('[data-testid="team-use-domain"]')).toBeNull();
+    await press('team-setup-relay');
+    const input = document.querySelector<HTMLInputElement>('.st-relay input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'token');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    await wait(1500);
+    expect(api.moves).toEqual(['https://pm-relay-made.maya.workers.dev']);
+    expect(host.querySelector('[data-testid="invite-sheet-moved"]')).not.toBeNull();
+  });
+
+  it('Setup lets the owner switch while the link works; a refusal is said and never read as success', async () => {
+    const { api, lend } = fake('dns', 0, true, null, mine, 'Your address did not answer.');
+    await show(api, lend);
+    await press('tab-setup');
+    await flush();
+    expect(text('team-connect-row')).toContain('How your team connects');
+    await press('team-use-domain');
+    await wait(1500);
+    expect(api.moves).toEqual([]);
+    expect(text('team-link-fix-failed')).toContain('Your address did not answer.');
+    expect(host.querySelector('[data-testid="invite-sheet"]')).toBeNull();
+    expect(host.querySelector('[data-testid="team-use-domain"]')).not.toBeNull();
+  });
+
+  it('a member gets no choices', async () => {
+    const { api, lend } = fake('relay_gone', null, false, null, mine);
+    await show(api, lend);
+    await press('tab-setup');
+    await flush();
+    expect(host.querySelector('[data-testid="team-use-domain"]')).toBeNull();
+    expect(host.querySelector('[data-testid="team-setup-relay"]')).toBeNull();
+  });
+
+  it('a gone relay with no known working relay offers no move button; a member is told the owner has to move it', async () => {
     const owner = fake('relay_gone', null);
     await show(owner.api, owner.lend);
-    expect(text('team-link-why')).toContain('Connect > Devices');
+    expect(text('team-link-why')).toContain('Choose below');
     expect(host.querySelector('[data-testid="team-link-fix"]')).toBeNull();
     const member = fake('relay_gone', null, false, { address: 'https://pm-relay-new.maya.workers.dev', host: 'pm-relay-new.maya.workers.dev' });
     await show(member.api, member.lend);

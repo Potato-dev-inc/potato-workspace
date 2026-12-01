@@ -80,6 +80,9 @@ pub struct TeamConfig {
     /// said on a PC that was.
     #[serde(default)]
     pub was_on_team: bool,
+    /// This PC runs the team's relay behind the person's own domain (`own_relay`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub own_relay: bool,
 }
 
 impl Default for TeamConfig {
@@ -100,6 +103,7 @@ impl Default for TeamConfig {
             share_level: super::presence::ShareLevel::default(),
             share_exclude: Vec::new(),
             was_on_team: false,
+            own_relay: false,
         }
     }
 }

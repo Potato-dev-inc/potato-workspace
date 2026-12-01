@@ -10,6 +10,7 @@ import { CrewGallery } from '../../crews/CrewGallery';
 import { crewName } from '../../../lib/crewNames';
 import { ImportSheet } from '../../crews/ImportSheet';
 import '../../../styles/crews.css';
+import { backendText } from '../../../lib/backendWords';
 
 type State = { kind: 'loading' } | { kind: 'failed' } | { kind: 'ready'; crews: CrewSummary[]; templates: CrewSummary[] };
 
@@ -48,7 +49,7 @@ export function CrewsPage({ api = liveCrewsApi, workflows = false }: { api?: Pic
         {t('crews.page.roles', { count: crew.roles })}
         {crew.agents.length > 0 ? ` · ${crew.agents.join(', ')}` : ''}
       </span>
-      {crew.problem ? <span className="crews-row-problem">{t('crews.page.problem', { why: crew.problem })}</span> : null}
+      {crew.problem ? <span className="crews-row-problem">{t('crews.page.problem', { why: backendText(crew.problem) })}</span> : null}
       <button type="button" className="crews-open" onClick={() => setOpen(crew.slug)}>
         {action}
       </button>

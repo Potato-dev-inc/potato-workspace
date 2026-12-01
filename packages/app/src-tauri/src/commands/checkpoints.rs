@@ -17,8 +17,8 @@ pub async fn checkpoint_diff(pane_id: String, id: String) -> Result<Vec<FileChan
 }
 
 #[tauri::command]
-pub async fn checkpoint_restore(pane_id: String, id: String) -> Result<RestoreReport, String> {
-    tauri::async_runtime::spawn_blocking(move || checkpoints::live().restore(&pane_id, &id).map_err(|e| e.to_string()))
+pub async fn checkpoint_restore(pane_id: String, id: String, force: Option<bool>) -> Result<RestoreReport, String> {
+    tauri::async_runtime::spawn_blocking(move || checkpoints::live().restore_with(&pane_id, &id, force == Some(true)).map_err(|e| e.to_string()))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -47,8 +47,8 @@ pub async fn checkpoint_turn_review(pane_id: String) -> Result<Option<TurnReview
 
 /// "Put back" for one file: return it to its state in checkpoint `before_id` (the start of the turn).
 #[tauri::command]
-pub async fn checkpoint_put_back(pane_id: String, before_id: String, path: String) -> Result<PutBackReport, String> {
-    tauri::async_runtime::spawn_blocking(move || checkpoints::live().put_back(&pane_id, &before_id, &path).map_err(|e| e.to_string()))
+pub async fn checkpoint_put_back(pane_id: String, before_id: String, path: String, force: Option<bool>) -> Result<PutBackReport, String> {
+    tauri::async_runtime::spawn_blocking(move || checkpoints::live().put_back(&pane_id, &before_id, &path, force == Some(true)).map_err(|e| e.to_string()))
         .await
         .map_err(|e| e.to_string())?
 }

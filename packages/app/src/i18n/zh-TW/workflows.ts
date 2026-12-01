@@ -27,7 +27,6 @@ export const workflows: Partial<Record<EnglishKey, string>> = {
   'crewcanvas.wf.mode.horde': '現在就開整群',
   'crewcanvas.wf.cap': '每則訊息最多可開的小代理數',
   'crewcanvas.wf.capHint': '這是給前台的指示，App 本身不會強制執行。',
-  'crewcanvas.wf.twoTypes': '只有在「設定 > AI 助理 > 由 AI 助理啟動的 AI 助理」設成兩種時，小代理與分支對話才會生效。',
   'crewcanvas.box.front': '前台',
 
   'newAgent.wf.label': '工作流程',

@@ -271,6 +271,8 @@ export interface PhoneDoneRow {
   files: { count: number; added: number; deleted: number };
   checks: string | null;
   sentence: string;
+  /** The turn was stopped before it finished. Absent from an older PC. */
+  stopped?: boolean;
 }
 export interface PhoneDoneReply {
   now: number;

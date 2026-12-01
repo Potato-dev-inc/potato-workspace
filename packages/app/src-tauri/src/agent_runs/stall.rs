@@ -132,6 +132,64 @@ impl WakeTracker {
     }
 }
 
+/// Minions whose turn ended while their agent was not blocked on them: the agent gets one note instead of polling.
+#[derive(Debug, Default)]
+pub struct FinishTracker {
+    /// pane -> last time (unix ms) it was seen working.
+    working: HashMap<String, u64>,
+    /// pane -> (run, last working ms) waiting for the note to go out.
+    pending: HashMap<String, (crate::acp::chat::stall_support::NestedRun, u64)>,
+}
+
+impl FinishTracker {
+    /// One look. A run seen working that is now settled is due a note unless `reached(pane, last_working_ms)` says its
+    /// caller already has the result. Returns every note still to send.
+    pub fn look(&mut self, runs: &[crate::acp::chat::stall_support::NestedRun], now_ms: u64, reached: &dyn Fn(&str, u64) -> bool) -> Vec<crate::acp::chat::stall_support::NestedRun> {
+        for run in runs {
+            if run.working {
+                self.working.insert(run.pane_id.clone(), now_ms);
+            } else if run.settled.is_some() {
+                if let Some(since) = self.working.remove(&run.pane_id) {
+                    self.pending.insert(run.pane_id.clone(), (run.clone(), since));
+                }
+            }
+        }
+        let live: std::collections::HashSet<&str> = runs.iter().map(|r| r.pane_id.as_str()).collect();
+        self.working.retain(|id, _| live.contains(id.as_str()));
+        // A run that works again (a follow-up) or is gone owes nothing; one the caller already read owes nothing.
+        self.pending.retain(|id, (_, since)| live.contains(id.as_str()) && !self.working.contains_key(id) && !reached(id, *since));
+        self.pending.values().map(|(run, _)| run.clone()).collect()
+    }
+
+    pub fn mark_sent(&mut self, pane_id: &str) {
+        self.pending.remove(pane_id);
+    }
+}
+
+static FINISHES: once_cell::sync::Lazy<Mutex<FinishTracker>> = once_cell::sync::Lazy::new(|| Mutex::new(FinishTracker::default()));
+
+/// One look at the minions: a finished turn wakes the agent that started it (when that agent is a chat).
+fn wake_finished_minions(registry: &Arc<Mutex<crate::pty::PaneRegistry>>) {
+    use crate::acp::chat::stall_support::{parent_is_chat, wake_parent};
+    let runs = crate::acp::chat::stall_support::nested_runs();
+    let reached = |pane: &str, since: u64| {
+        find_run(registry, pane)
+            .and_then(|(project, handle)| crate::operations::latest_agent_run(&project, &handle).ok())
+            .is_some_and(|snap| crate::operations::result_reached_caller(&snap.operation_id, since))
+    };
+    let mut tracker = FINISHES.lock();
+    for run in tracker.look(&runs, now_ms(), &reached) {
+        if !parent_is_chat(&run.parent) {
+            tracker.mark_sent(&run.pane_id);
+            continue;
+        }
+        let note = crate::acp::chat::helper_answers::finished_note(&run.name, &run.pane_id, run.settled.unwrap_or("finished"));
+        if wake_parent(&run.parent, &note) {
+            tracker.mark_sent(&run.pane_id);
+        }
+    }
+}
+
 static WAKES: once_cell::sync::Lazy<Mutex<WakeTracker>> = once_cell::sync::Lazy::new(|| Mutex::new(WakeTracker::default()));
 
 /// One look at the minions' ordinary asks: an ask nobody answered for a minute wakes the agent that started the minion
@@ -357,6 +415,7 @@ pub fn spawn(registry: Arc<Mutex<crate::pty::PaneRegistry>>, app: tauri::AppHand
             }
         }
         wake_unanswered_minions();
+        wake_finished_minions(&registry);
         let changed = TRACKER.lock().tick(&samples, &source, now_ms());
         if !changed.is_empty() {
             crate::attention::on_changed();

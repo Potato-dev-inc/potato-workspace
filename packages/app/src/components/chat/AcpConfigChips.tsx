@@ -1,11 +1,13 @@
-// The agent's own settings (model, mode, effort) on the footer line of the message box of a chat session. One control per
-// setting the agent offers (a pop-up menu, or a compact Low/Medium/High switch for the effort-like setting when it has
-// four choices or fewer); nothing is drawn when it offers none. Settings change between turns, so the controls are
+// The agent's own settings (model, mode, effort) on the footer line of the message box of a chat session. The model and
+// the effort-like setting share one picker (AgentModelPicker); every other setting is its own control (a pop-up menu;
+// without a model setting, a compact Low/Medium/High switch for an effort with four choices or fewer). Nothing is drawn
+// when the agent offers none. Settings change between turns, so the controls are
 // switched off while the agent works (and when the conversation is open in a terminal).
 import { useEffect, useRef, useState } from 'react';
 import { Popover } from '../common/Floating';
 import { useHost } from '../../lib/host/context';
 import { chipsDisabled, configChips, errorSentence, tauriAcpChatApi, type AcpChatApi, type AcpChatState } from '../../lib/acpChat';
+import { AgentModelPicker, type OtherAgents } from './AgentModelPicker';
 import { ChipMenu, ChipSegmented } from './ChipMenu';
 import { localizeChip } from './chipWords';
 import { isFullAccessMode, isPermissionChip, permissionFirst } from './permissionChip';
@@ -15,7 +17,18 @@ import '../../styles/cockpit-acp.css';
 /** An effort-like setting with this many choices or fewer is drawn as a segmented switch. */
 const SEGMENTED_MAX = 4;
 
-export function AcpConfigChips({ paneId, state, api = tauriAcpChatApi }: { paneId: string; state: AcpChatState | null; api?: Pick<AcpChatApi, 'setConfig'> }) {
+export interface AcpConfigChipsProps {
+  paneId: string;
+  state: AcpChatState | null;
+  /** Its `laneGet` is needed (besides `onOtherProvider`) to list other agents in the model picker. */
+  api?: Pick<AcpChatApi, 'setConfig'> & OtherAgents['lanes'];
+  /** A model of another agent was picked ('' = its default). Absent: the picker lists this chat's agent only. */
+  onOtherProvider?: OtherAgents['onPick'];
+  /** Why other agents cannot be picked now; shown in the picker. */
+  otherOff?: string | null;
+}
+
+export function AcpConfigChips({ paneId, state, api = tauriAcpChatApi, onOtherProvider, otherOff }: AcpConfigChipsProps) {
   // A pick shows at once; the backend's state replaces it when it arrives, and a refusal takes it back.
   const t = useT();
   // A place that does not let this person change settings draws the same chips switched off, with its one reason.
@@ -47,6 +60,9 @@ export function AcpConfigChips({ paneId, state, api = tauriAcpChatApi }: { paneI
       setError(errorSentence(e));
     });
   };
+  const modelChip = chips.find((c) => c.category === 'model');
+  const effortChip = modelChip && chips.find((c) => c.category === 'thought_level');
+  const setting = (chip: (typeof chips)[number]) => ({ value: picked[chip.id] ?? chip.value, choices: chip.choices, onPick: (value: string) => change(chip.id, value) });
   return (
     <div className="ck-acp-chips" data-testid="acp-chips" ref={root}>
       <button type="button" ref={moreBtn} className="ck-pill ck-acp-more" data-testid="acp-chips-more" aria-label={t('pane.chipSettings')} title={t('pane.chipSettings')} aria-haspopup="dialog" aria-expanded={more} onClick={() => setMore((o) => !o)}>
@@ -73,6 +89,20 @@ export function AcpConfigChips({ paneId, state, api = tauriAcpChatApi }: { paneI
       )}
       <div className="ck-acp-chips-row" role="group" aria-label={t('r9.chips.group')}>
         {permissionFirst(chips).map((chip) => {
+          if (chip === effortChip) return null;
+          if (chip === modelChip) {
+            return (
+              <AgentModelPicker
+                key={chip.id}
+                agent={{ id: state!.agent ?? '', label: state!.label || state!.agent || '' }}
+                model={setting(chip)}
+                effort={effortChip && setting(effortChip)}
+                other={onOtherProvider && { lanes: api, onPick: onOtherProvider, off: otherOff }}
+                disabled={off}
+                hint={denied}
+              />
+            );
+          }
           const shown = picked[chip.id] ?? chip.value;
           const choice = chip.choices.find((c) => c.value === shown);
           const valueName = choice?.name ?? shown;

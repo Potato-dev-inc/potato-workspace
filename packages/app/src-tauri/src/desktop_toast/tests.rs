@@ -508,6 +508,8 @@ fn the_pc_switch_is_on_until_the_person_turns_it_off() {
 #[test]
 fn a_debug_build_shows_no_toast() {
     // Only an installed build has the AppUserModelID Windows needs.
-    assert!(!available());
-    assert!(!listening());
+    if cfg!(debug_assertions) {
+        assert!(!available()); // the lab profile has no debug assertions, so it counts as an installed build
+    }
+    assert!(!listening()); // the app handle is never set in a test
 }

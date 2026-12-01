@@ -131,6 +131,10 @@ impl TuiProfile for Codex {
         super::program_on_path("codex")
     }
 
+    fn sign_out_command(&self) -> Option<super::VersionCommand> {
+        Some(super::VersionCommand { program: super::executable("codex").ok()?, args: vec!["logout".into()] })
+    }
+
     fn version_command(&self) -> Option<super::VersionCommand> {
         Some(super::VersionCommand {
             program: super::executable("codex").ok()?,

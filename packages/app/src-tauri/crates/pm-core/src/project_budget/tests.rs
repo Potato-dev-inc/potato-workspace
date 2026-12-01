@@ -52,13 +52,31 @@ fn minutes_add_up_from_turn_lengths() {
 }
 
 #[test]
-fn nothing_is_counted_for_a_project_without_limits() {
+fn a_limit_set_after_turns_already_happened_counts_them() {
     let store = Store::in_memory();
-    store.add_turn("free", "d");
-    store.add_ms("free", "d", 60_000);
-    assert_eq!(store.status("free", "d", None).used_turns, 0);
-    store.set_limits("free", limits(Some(5), None, None));
-    assert_eq!(store.status("free", "d", None).used_turns, 0, "earlier turns were never counted");
+    for _ in 0..3 {
+        store.add_turn("p", "d");
+    }
+    store.add_ms("p", "d", 40 * 60_000);
+    store.set_limits("p", limits(Some(1), Some(10), None));
+    let status = store.status("p", "d", None);
+    assert_eq!((status.used_turns, status.used_minutes, status.reached), (3, 40, Some(Reached::Turns)));
+    // Switching the limit off and on again does not start the count over.
+    store.set_limits("p", Limits::default());
+    store.set_limits("p", limits(Some(1), Some(10), None));
+    assert_eq!(store.status("p", "d", None).used_turns, 3);
+    // One "Raise" makes room even when far more than the limit was used.
+    store.raise("p", "d", None);
+    assert_eq!(store.status("p", "d", None).reached, None);
+}
+
+#[test]
+fn a_project_without_limits_is_only_kept_for_the_day_it_ran() {
+    let store = Store::in_memory();
+    store.add_turn("free", "monday");
+    store.add_turn("other", "tuesday");
+    assert_eq!(store.status("free", "monday", None).used_turns, 0);
+    assert_eq!(store.status("other", "tuesday", None).used_turns, 1);
 }
 
 #[test]
@@ -108,4 +126,25 @@ fn the_sentence_names_the_limit_in_plain_words() {
     let text = sentence(&status).unwrap();
     assert!(text.contains("12 turns") && text.contains("tomorrow") && text.contains("raise"), "{text}");
     assert!(sentence(&judge(&limits(Some(12), None, None), 11, 0, None)).is_none());
+    let one = sentence(&judge(&limits(Some(1), None, None), 1, 0, None)).unwrap();
+    assert!(one.contains("1 turn for today"), "{one}");
+}
+
+#[test]
+fn every_spelling_of_a_project_and_its_separate_copies_share_one_budget() {
+    let dir = std::env::temp_dir().join(format!("pm-project-budget-key-{}", uuid::Uuid::new_v4()));
+    let project = dir.join("App");
+    let copy = project.join(".potato-workspace").join("worktrees").join("w1");
+    std::fs::create_dir_all(&copy).unwrap();
+    let trial = crate::acp::chat::trial::make(&project, &dir.join("store"), "chat-1").unwrap();
+    let key = key_of(&project.to_string_lossy());
+    let text = |p: &std::path::Path| p.to_string_lossy().into_owned();
+    let mut spellings = vec![text(&copy), text(&copy.join("src")), text(&trial), format!("{}/", text(&project).replace(std::path::MAIN_SEPARATOR, "/"))];
+    if cfg!(windows) {
+        spellings.push(text(&copy).to_uppercase());
+    }
+    for spelling in spellings {
+        assert_eq!(key_of(&spelling), key, "{spelling}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -97,6 +97,15 @@ const NOT_A_TASK: &[&str] = &[
     "yes", "no", "y", "n", "ok", "okay", "continue", "go", "next", "done", "test", "stop", "exit", "quit", "retry", "sure", "yep", "nope",
 ];
 
+/// How `branch_from`, `handoff::keep_going` and a hand-over start their briefs.
+const APP_BRIEFS: &[&str] = &[
+    "Branch: you are starting a new line of work",
+    "Continue: the task is in the fenced block",
+    // The first message of a handed-over chat (`quickStartPrompt` in lib/handoff.ts).
+    "This chat continues from the earlier chat",
+    "Read this file now:",
+];
+
 /// Remove ANSI escape sequences and control characters, fold typographic quotes, collapse
 /// whitespace. Newlines and tabs become spaces.
 pub fn sanitize(text: &str) -> String {
@@ -201,7 +210,8 @@ fn trim_edges(text: &str) -> &str {
 }
 
 fn looks_like_secret(text: &str) -> bool {
-    !text.contains(' ') && text.chars().count() >= 20 && text.chars().any(|c| c.is_ascii_digit())
+    // Each ASCII run on its own: a Chinese sentence has no spaces either, but a key pasted into one must still be caught.
+    !text.contains(' ') && text.split(|c: char| !c.is_ascii()).any(|run| run.len() >= 20 && run.chars().any(|c| c.is_ascii_digit()))
 }
 
 /// Cap at `MAX_TITLE_CHARS`, preferring a word boundary, with an ellipsis.
@@ -229,6 +239,10 @@ pub fn derive_title(line: &str) -> Option<String> {
     let clean = sanitize(line);
     let mut text = clean.trim();
     if text.starts_with('/') || text.starts_with('!') {
+        return None;
+    }
+    // The first line of a brief the app writes itself (a branch, a hand-over at a usage limit) names nothing.
+    if APP_BRIEFS.iter().any(|b| text.starts_with(b)) {
         return None;
     }
     if looks_like_secret(text) {

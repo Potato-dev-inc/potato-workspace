@@ -12,14 +12,14 @@ import type { RecentProject } from '../../../lib/ship-api';
 import { addonFor, needsInstall, tauriAcpAddonApi, type AcpAddonApi } from '../../../lib/acpAddon';
 import { useAcpAddons } from '../../../hooks/useAcpAddons';
 import { useDismissable } from '../../../hooks/useDismissable';
-import { Menu as SharedMenu, useLayerHost } from '../../common/Floating';
+import { Menu as SharedMenu, Popover, useLayerHost } from '../../common/Floating';
 import { AddonPrompt } from '../../acp/AddonPrompt';
 import { SignInCard } from '../../acp/SignInCard';
 import { useFarPlan, type FarPlanOf } from './useFarPlan';
 import { useCopyOffered } from '../../../lib/copyOffer';
 import { lastRealFolder, projectOfCwd, readStoredCopyPreference, supportsCopies, supportsChatCopy, isPlainCopyFolder, writeCopyPreference, copyDefault } from '../../../lib/ship-model';
 import { folderName, pathKey, useSidebarProjects } from '../../../lib/sidebarProjects';
-import { IconChevronDown, IconFolder, IconPlus, IconSpark } from '../Icons';
+import { IconChevronDown, IconFolder, IconPlus } from '../Icons';
 import { useT } from '../../../i18n';
 import { splitByChat } from '../../../lib/chatFirst';
 import { useShowTerminals } from '../../../lib/showTerminals';
@@ -27,7 +27,7 @@ import { NeedTerminalsLine } from '../NeedTerminalsLine';
 import type { ProjectChoice } from '../NewAgentMenu';
 import { gitStateOf, remotePathOf } from '../../../lib/runtime/remoteNewAgent';
 import { useHost } from '../../../lib/host/context';
-import { ownLoginApiFor, type OwnLogin } from '../../settings/agents/ownSignIn';
+import { useOwnLogins } from '../../settings/agents/ownSignIn';
 import { agentReadiness } from '../../../lib/agentReadiness';
 import { useTestMemory } from '../../../lib/useAgentReadiness';
 import { LEND_MINE } from '../../../lib/host/ownAgents';
@@ -42,6 +42,7 @@ import {
   EXAMPLE_MS,
   addCard,
   agentChoices,
+  MAX_PROMPT_CHARS,
   canAdd,
   chatAvailable,
   defaultChoice,
@@ -66,7 +67,9 @@ import { ModelPicker } from '../../common/ModelPicker';
 import { readPickedModel, tauriAgentDefaultsApi, presetOnly, tauriModelOptionsApi, useAgentDefaults, useModelOptions, writePickedModel, type AgentDefaultsApi, type ModelOptionsApi } from '../../../lib/modelOptions';
 import { isStartBlock } from './start';
 import '../../../styles/cockpit-newagent.css';
-import { Starters } from './Starters';
+import { RecentChats } from './RecentChats';
+import { requestBringChats } from '../../../lib/chatImport';
+import { tauriClosedChatsApi, type ClosedChatsApi } from '../../../lib/closedChats';
 import { takeNewAgentDraft } from '../../../lib/team-pass-bridge';
 import { PinnedLine, usePinnedRules } from './PinnedLine';
 import { tauriAgentRulesApi, type AgentRulesApi } from '../../../lib/agentRules';
@@ -138,6 +141,10 @@ export interface PaneBrief {
   id: string;
   title: string;
   status: string;
+  /** The folder of a pane that counts as one of the person's chats ("Recent in <project>"). Absent: not listed there. */
+  cwd?: string | null;
+  /** When it last did something (ms). */
+  activeMs?: number;
 }
 
 /** What the page knows about the other PC whose data it shows. */
@@ -216,6 +223,8 @@ export interface NewAgentPageProps {
   /** The folders agents are running in now: offered in the Project picker when they are not saved projects. */
   runningFolders?: readonly string[];
   api?: NewAgentApi;
+  /** The closed chats listed in "Recent in <project>". */
+  closedChatsApi?: ClosedChatsApi;
   /** The chat add-ons (install state and install). */
   addonApi?: AcpAddonApi;
   /** The models each agent can start on. */
@@ -249,9 +258,9 @@ export interface NewAgentPageProps {
   place?: { name: string; whyNot: (agentId: string) => string | null } | null;
 }
 
-type Menu = 'plus' | 'folder' | 'agent' | 'workflow' | null;
+type Menu = 'plus' | 'folder' | 'agent' | 'more' | null;
 
-export function NewAgentPage({ agents: agentsGiven, panes, needs, selectedCwd = null, project = null, runningFolders = [], api: apiGiven, addonApi: addonGiven, modelApi: modelGiven, defaultsApi: defaultsGiven, rulesApi: rulesGiven, onSignIn, onStart, onOpenPane, onSetUp, continueYesterday, leading = null, remote = null, devices = null, startFolder = null, place = null }: NewAgentPageProps) {
+export function NewAgentPage({ agents: agentsGiven, panes, needs, selectedCwd = null, project = null, runningFolders = [], api: apiGiven, closedChatsApi = tauriClosedChatsApi, addonApi: addonGiven, modelApi: modelGiven, defaultsApi: defaultsGiven, rulesApi: rulesGiven, onSignIn, onStart, onOpenPane, onSetUp, continueYesterday, leading = null, remote = null, devices = null, startFolder = null, place = null }: NewAgentPageProps) {
   const t = useT();
   // What this page reads comes from the PC it is shown on (`useHost()`): this PC's own commands, or another PC's far call rows.
   const host = useHost();
@@ -268,21 +277,21 @@ export function NewAgentPage({ agents: agentsGiven, panes, needs, selectedCwd = 
   const [exampleIdx, setExampleIdx] = useState(0);
   const [menu, setMenu] = useState<Menu>(null);
   const [busy, setBusy] = useState(false);
+  // A start can take 15-40 s: after 5 s say so, so the person does not think it is stuck.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!busy) return;
+    const id = setTimeout(() => setSlow(true), 5000);
+    return () => {
+      clearTimeout(id);
+      setSlow(false);
+    };
+  }, [busy]);
   const [error, setError] = useState<string | null>(null);
   const [home, setHome] = useState<HomeSettings>({ name: '', cards: [] });
   const [accounts, setAccounts] = useState<Account[]>([]);
   // This PC's own logins (the same read Overview and Settings > Agents use): a signed-out one is never called "ready".
-  const [ownLogins, setOwnLogins] = useState<OwnLogin[] | null>(null);
-  useEffect(() => {
-    let live = true;
-    void Promise.resolve()
-      .then(() => ownLoginApiFor(host).states(false))
-      .then((rows) => live && setOwnLogins(rows))
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, [host]);
+  const ownLogins = useOwnLogins(host);
   const [lanes, setLanes] = useState<LaneView | null>(null);
   const [recent, setRecent] = useState<RecentProject[] | null>(null);
   const [defaultFolder, setDefaultFolder] = useState<string | null>(null);
@@ -386,6 +395,8 @@ export function NewAgentPage({ agents: agentsGiven, panes, needs, selectedCwd = 
     inside: [menuRoot],
     extra: layers.extra,
     onDismiss: (why) => {
+      // "..." holds a menu of its own (Run in): the card closes itself on Escape, after that menu has.
+      if (why === 'escape' && menu === 'more') return;
       setMenu(null);
       if (why === 'escape') area.current?.focus();
     },
@@ -660,6 +671,16 @@ export function NewAgentPage({ agents: agentsGiven, panes, needs, selectedCwd = 
   // The project list of the picker: this PC's saved projects, or (another PC) the ones that PC knows.
   const menuProjects: { path: string; name?: string }[] = remote ? (recent ?? []).map((p) => ({ path: p.path, name: p.name })) : saved.projects;
 
+  const pickWorkflow = (slug: string | null) => {
+    setWfSlug(slug);
+    setMenu(null);
+    area.current?.focus();
+  };
+  // Saving the typed text as a shortcut card (how the first card gets onto the page): why it is off, or null.
+  const pinLength = prompt.trim().length;
+  const pinWhy = !pinLength ? t('newAgent.pinEmpty') : pinLength > MAX_PROMPT_CHARS ? t('newAgent.pinTooLong') : !canAdd(home.cards, 'prompt') ? t('newAgent.pinFull') : null;
+  const hasMore = !!leading || (chatLane && !chatFirst) || copyOffered || (!!workflows && !place) || !remote;
+
   const setCards = (cards: HomeCard[]) => {
     setHome((h) => ({ ...h, cards }));
     api.saveCards(cards).catch(() => setError(t('newAgent.errCards')));
@@ -680,12 +701,15 @@ export function NewAgentPage({ agents: agentsGiven, panes, needs, selectedCwd = 
             {t('newAgent.onDevice', { name: remote.deviceName })}
           </span>
         )}
+        {/* "Run in" sits behind "...": a Linux place is still named on the page. */}
+        {place && (
+          <span className="ck-na-top-on" data-testid="na-on-place">
+            {t('newAgent.onDevice', { name: place.name })}
+          </span>
+        )}
       </header>
       <div className="ck-na-scroll">
         <div className="ck-na-center">
-          <div className="ck-na-mark" aria-hidden="true">
-            <IconSpark />
-          </div>
           <h1 className="ck-na-ask" data-testid="na-ask">
             {t('newAgent.ask')}
           </h1>
@@ -721,7 +745,7 @@ export function NewAgentPage({ agents: agentsGiven, panes, needs, selectedCwd = 
                   {pasteNote}
                 </p>
               )}
-              {!prompt && (
+              {!prompt && !pasteNote && (
                 <span className="ck-na-tabhint" aria-hidden="true">
                   <kbd className="ck-chip-key">Tab</kbd> {t('newAgent.tabHint')} {/* i18n-ok: key name */}
                 </span>
@@ -729,7 +753,7 @@ export function NewAgentPage({ agents: agentsGiven, panes, needs, selectedCwd = 
             </div>
 
             <div className="ck-na-row">
-              {((!remote && !place) || (remote && copyOffered)) && (
+              {!remote && (
               <Pop
                 id="plus"
                 open={menu === 'plus'}
@@ -739,67 +763,25 @@ export function NewAgentPage({ agents: agentsGiven, panes, needs, selectedCwd = 
                 trigger={<IconPlus />}
                 iconOnly
               >
-                {!remote && (
+                {!place && (
                   <button type="button" role="menuitem" className="ck-na-item" onClick={() => void addFiles()}>
                     <span>{t('newAgent.addFiles')}</span>
                     <span className="ck-na-item-hint">{t('newAgent.addFilesHint')}</span>
                   </button>
                 )}
-                {copyOffered && (
-                  <>
-                    <div className="ck-na-toggle" title={t('newAgent.copyTip')}>
-                      <span id="na-copy-label">{t('newAgent.copy')}</span>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={isolated}
-                        aria-labelledby="na-copy-label"
-                        className="ck-switch"
-                        disabled={!canCopy}
-                        onClick={() => {
-                          setStoredCopy(!isolated);
-                          writeCopyPreference(folderKey, !isolated);
-                        }}
-                      >
-                        <span className="ck-switch-knob" />
-                      </button>
-                    </div>
-                    {!canCopy ? (
-                      <p className="ck-na-note">{runAs === 'chat' ? t('newAgent.copyMissing') : t('newAgent.needsGit')}</p>
-                    ) : runAs === 'chat' && isPlainCopyFolder(folder?.state) ? (
-                      <p className="ck-na-note">{t('newAgent.copyPlain')}</p>
-                    ) : null}
-                  </>
-                )}
-              </Pop>
-              )}
-
-              {leading}
-
-              {workflows && !place && (
-                <Pop
-                  id="workflow"
-                  open={menu === 'workflow'}
-                  onToggle={() => setMenu(menu === 'workflow' ? null : 'workflow')}
-                  onClose={() => setMenu(null)}
-                  label={wf ? t('newAgent.wf.chip', { name: wf.plan.name }) : t('newAgent.wf.label')}
-                  trigger={
-                    <>
-                      <span className="ck-na-chip-text">{wf ? t('newAgent.wf.chip', { name: wf.plan.name }) : t('newAgent.wf.label')}</span>
-                      <IconChevronDown />
-                    </>
-                  }
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="ck-na-item"
+                  data-testid="bring-chats-link"
+                  onClick={() => {
+                    setMenu(null);
+                    requestBringChats();
+                  }}
                 >
-                  <button type="button" role="menuitemradio" aria-checked={!wf} className="ck-na-item" onClick={() => { setWfSlug(null); setMenu(null); area.current?.focus(); }}>
-                    <span>{t('newAgent.wf.none')}</span>
-                  </button>
-                  {workflows.map((w) => (
-                    <button key={w.slug} type="button" role="menuitemradio" aria-checked={wfSlug === w.slug} className="ck-na-item" onClick={() => { setWfSlug(w.slug); setMenu(null); area.current?.focus(); }}>
-                      <span>{w.plan.name}</span>
-                    </button>
-                  ))}
-                  {workflows.length === 0 && <p className="ck-na-note">{t(wfHidden > 0 ? 'newAgent.wf.needFixing' : 'newAgent.wf.empty')}</p>}
-                </Pop>
+                  <span>{t('newAgent.bringChats')}</span>
+                </button>
+              </Pop>
               )}
 
               <Pop
@@ -918,28 +900,6 @@ export function NewAgentPage({ agents: agentsGiven, panes, needs, selectedCwd = 
               </Pop>
               )}
 
-              {chatLane && !chatFirst && (
-                <div className="ck-na-seg" role="radiogroup" aria-label={t('newAgent.runAs')}>
-                  {(['terminal', 'chat'] as const).map((mode) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      role="radio"
-                      aria-checked={runAs === mode}
-                      disabled={mode === 'chat' && lendNoChat}
-                      title={mode === 'chat' && lendNoChat ? t('newAgent.lentNoChatTerminal') : undefined}
-                      className="ck-na-seg-btn"
-                      onClick={() => {
-                        setRunPick(mode);
-                        if (!remote) rememberRunAs(mode);
-                      }}
-                    >
-                      {mode === 'terminal' ? t('newAgent.terminal') : t('newAgent.chat')}
-                    </button>
-                  ))}
-                </div>
-              )}
-
               {wf && (
                 <button type="button" className="ck-na-chip is-locked" disabled data-testid="na-model-locked" title={t('newAgent.wf.locked')}>
                   <span className="ck-na-chip-text">{wf.plan.front_model ? prettyModel(wf.plan.front_model) : t('models.agentDefault')}</span>
@@ -956,6 +916,99 @@ export function NewAgentPage({ agents: agentsGiven, panes, needs, selectedCwd = 
                     if (!remote) writePickedModel(choice.agentId, choice.accountId, next);
                   }}
                 />
+              )}
+
+              {hasMore && (
+              <Pop
+                id="more"
+                card
+                open={menu === 'more'}
+                onToggle={() => setMenu(menu === 'more' ? null : 'more')}
+                onClose={() => setMenu(null)}
+                label={t('newAgent.more')}
+                trigger={<span aria-hidden="true">…</span>}
+                iconOnly
+              >
+                <FocusFirst />
+                {leading}
+                {chatLane && !chatFirst && (
+                  <div className="ck-na-seg" role="radiogroup" aria-label={t('newAgent.runAs')}>
+                    {(['terminal', 'chat'] as const).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        role="radio"
+                        aria-checked={runAs === mode}
+                        disabled={mode === 'chat' && lendNoChat}
+                        title={mode === 'chat' && lendNoChat ? t('newAgent.lentNoChatTerminal') : undefined}
+                        className="ck-na-seg-btn"
+                        onClick={() => {
+                          setRunPick(mode);
+                          if (!remote) rememberRunAs(mode);
+                        }}
+                      >
+                        {mode === 'terminal' ? t('newAgent.terminal') : t('newAgent.chat')}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {copyOffered && (
+                  <>
+                    <div className="ck-na-toggle" title={t('newAgent.copyTip')}>
+                      <span id="na-copy-label">{t('newAgent.copy')}</span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={isolated}
+                        aria-labelledby="na-copy-label"
+                        className="ck-switch"
+                        disabled={!canCopy}
+                        onClick={() => {
+                          setStoredCopy(!isolated);
+                          writeCopyPreference(folderKey, !isolated);
+                        }}
+                      >
+                        <span className="ck-switch-knob" />
+                      </button>
+                    </div>
+                    {!canCopy ? (
+                      <p className="ck-na-note">{runAs === 'chat' ? t('newAgent.copyMissing') : t('newAgent.needsGit')}</p>
+                    ) : runAs === 'chat' && isPlainCopyFolder(folder?.state) ? (
+                      <p className="ck-na-note">{t('newAgent.copyPlain')}</p>
+                    ) : null}
+                  </>
+                )}
+                {workflows && !place && (
+                  <div className="ck-na-wf-list" role="radiogroup" aria-label={t('newAgent.wf.label')} data-testid="na-workflow">
+                    <div className="ck-na-cap">{t('newAgent.wf.label')}</div>
+                    <button type="button" role="radio" aria-checked={!wf} className="ck-na-item" onClick={() => pickWorkflow(null)}>
+                      <span>{t('newAgent.wf.none')}</span>
+                    </button>
+                    {workflows.map((w) => (
+                      <button key={w.slug} type="button" role="radio" aria-checked={wfSlug === w.slug} className="ck-na-item" onClick={() => pickWorkflow(w.slug)}>
+                        <span>{w.plan.name}</span>
+                      </button>
+                    ))}
+                    {workflows.length === 0 && <p className="ck-na-note">{t(wfHidden > 0 ? 'newAgent.wf.needFixing' : 'newAgent.wf.empty')}</p>}
+                  </div>
+                )}
+                {!remote && (
+                  <button
+                    type="button"
+                    className="ck-na-item ck-na-pin"
+                    data-testid="na-pin"
+                    disabled={pinWhy !== null}
+                    onClick={() => {
+                      setCards(addCard(home.cards, 'prompt', prompt));
+                      setMenu(null);
+                      area.current?.focus();
+                    }}
+                  >
+                    <span>{t('newAgent.pinText')}</span>
+                    {pinWhy && <span className="ck-na-item-hint">{pinWhy}</span>}
+                  </button>
+                )}
+              </Pop>
               )}
 
               <span className="ck-na-spacer" />
@@ -1015,8 +1068,8 @@ export function NewAgentPage({ agents: agentsGiven, panes, needs, selectedCwd = 
             )
           )}
 
-          <p className="ck-na-hint" role={error ? 'alert' : undefined}>
-            {error ?? <DisabledReason as="span" reason={remote?.agentsOff ? null : (block ?? (lendNoChat && chatLane && !chatFirst ? t('newAgent.lentNoChatTerminal') : null))} />}
+          <p className="ck-na-hint" role={error ? 'alert' : slow ? 'status' : undefined}>
+            {error ?? <DisabledReason as="span" reason={remote?.agentsOff ? null : slow ? t('chat.starting.slow') : (block ?? (lendNoChat && chatLane && !chatFirst ? t('newAgent.lentNoChatTerminal') : null))} />}
           </p>
 
           {remote && (
@@ -1048,16 +1101,7 @@ export function NewAgentPage({ agents: agentsGiven, panes, needs, selectedCwd = 
             </div>
           )}
 
-          {!prompt && (
-            <Starters
-              remote={!!remote}
-              onUse={(text) => {
-                setPrompt(text);
-                area.current?.focus();
-              }}
-              onPin={!remote && canAdd(home.cards, 'prompt') ? (text) => setCards(addCard(home.cards, 'prompt', text)) : undefined}
-            />
-          )}
+          {!remote && folder && <RecentChats project={folder} panes={panes} api={closedChatsApi} onOpenPane={onOpenPane} onError={setError} />}
           {continueYesterday && (
             <ContinueCard
               {...continueYesterday}
@@ -1133,6 +1177,7 @@ function Pop({
   label,
   trigger,
   iconOnly = false,
+  card = false,
   children,
 }: {
   id: string;
@@ -1143,8 +1188,11 @@ function Pop({
   label: string;
   trigger: ReactNode;
   iconOnly?: boolean;
+  /** Mixed controls (switches, a menu of their own): a card, not a list of actions. */
+  card?: boolean;
   children: ReactNode;
 }) {
+  const Layer = card ? Popover : SharedMenu;
   const btn = useRef<HTMLButtonElement>(null);
   return (
     <div className="ck-na-pop">
@@ -1154,19 +1202,26 @@ function Pop({
         className={`ck-na-chip${iconOnly ? ' ck-na-chip--icon' : ''}`}
         data-testid={`na-${id}`}
         aria-label={label}
-        aria-haspopup="menu"
+        aria-haspopup={card ? 'dialog' : 'menu'}
         aria-expanded={open}
         onClick={onToggle}
       >
         {trigger}
       </button>
       {open && (
-        <SharedMenu anchorRef={btn} align="start" className="ck-na-menu" label={label} onClose={onClose}>
+        <Layer anchorRef={btn} align="start" className="ck-na-menu" label={label} onClose={onClose}>
           {children}
-        </SharedMenu>
+        </Layer>
       )}
     </div>
   );
+}
+
+/** A card does not take the focus by itself, and Tab from its button would pass it by: its first control gets it. */
+function FocusFirst() {
+  const mark = useRef<HTMLSpanElement>(null);
+  useEffect(() => mark.current?.parentElement?.querySelector<HTMLElement>('button:not(:disabled)')?.focus(), []);
+  return <span ref={mark} hidden />;
 }
 
 /** The same folder listed twice (a saved project that is also running) is listed once. */

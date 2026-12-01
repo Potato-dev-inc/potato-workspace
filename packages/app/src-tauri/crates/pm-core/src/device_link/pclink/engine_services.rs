@@ -436,13 +436,14 @@ pub fn set_config_as(env: &dyn ChatEnv, node: &str, session: &str, option: &str,
 }
 
 /// The Force yes switch of a chat. Turning it ON lets the agent act without asking: the same press and hold as "Full access".
-pub fn set_force_yes(env: &dyn ChatEnv, node: &str, pane: &str, on: bool, hold: bool, held: bool) -> Reply {
-    if on && !hold {
+pub fn set_force_yes(env: &dyn ChatEnv, node: &str, pane: &str, on: bool, yolo: bool, hold: bool, held: bool) -> Reply {
+    let on_or_yolo = on || yolo;
+    if on_or_yolo && !hold {
         return needs_hold_reply();
     }
-    match chat_set_force_yes(pane, on) {
+    match chat_set_force_yes(pane, on_or_yolo, yolo) {
         Ok(state) => {
-            env.audit_call(node, pane, "Force yes", on && held);
+            env.audit_call(node, pane, if yolo { "Yolo" } else { "Force yes" }, on_or_yolo && held);
             (200, state)
         }
         Err(text) => command_error(&text),
@@ -500,9 +501,11 @@ pub fn chat_set_config(pane_id: &str, option_id: &str, value: &str) -> Result<Va
 }
 
 /// The person's Force yes switch for this chat. A fence still holds, and a question the risk rules do not call low risk still comes to the person.
-pub fn chat_set_force_yes(pane_id: &str, on: bool) -> Result<Value, String> {
+/// `yolo` (the Yolo level on top of Force yes) counts only when `on` is true.
+pub fn chat_set_force_yes(pane_id: &str, on: bool, yolo: bool) -> Result<Value, String> {
     let session = chat::get(pane_id).ok_or_else(|| format!("PANE_NOT_FOUND: {pane_id} is not a chat session"))?;
     session.set_force_yes(on);
+    session.set_yolo(on && yolo);
     Ok(session.state())
 }
 
@@ -537,6 +540,10 @@ impl chat::ChatHost for LiveChatHost {
 
     fn panes_changed(&self) {
         crate::host::emit("pty://panes-changed", Value::Null);
+    }
+
+    fn conversations_changed(&self) {
+        crate::host::emit("acp-conversations-changed", Value::Null);
     }
 }
 

@@ -134,9 +134,10 @@ afterEach(() => {
 });
 
 const flush = () => act(async () => void (await new Promise((r) => setImmediate(r))));
-// Each setting is one control (a menu pill, or a segmented switch for the effort-like one) tagged with its id and value.
+// The model and effort share one picker pill, tagged with the model setting's id and both values.
 const pickers = () => [...host.querySelectorAll<HTMLElement>('[data-testid="acp-chips"] [data-chip-id]')];
 const labels = () => pickers().map((s) => s.querySelector('[aria-label]')?.getAttribute('aria-label') ?? s.getAttribute('aria-label'));
+const values = () => pickers().map((s) => [s.dataset.value, s.dataset.effort]);
 const isOff = (el: HTMLElement) => el.hasAttribute('data-disabled');
 async function mount(api: AcpChatApi) {
   await act(async () => root.render(<PaneView c={cockpit()} paneId="p1" acp={api} />));
@@ -150,24 +151,24 @@ describe('model and effort pickers after a restart', () => {
     // agent answered the restore without any settings.
     const { api, push } = fakeBackend(backendState({ phase: 'dormant', epoch: 0, revision: 0 }));
     await mount(api);
-    expect(labels()).toEqual(['Model', 'Effort']);
-    expect(pickers().map((s) => s.dataset.value)).toEqual(['a', 'low']);
+    expect(values()).toEqual([['a', 'low']]);
+    expect(labels()).toEqual(['Model: Fake agent · A · LOW']);
     await push(backendState({ phase: 'idle', epoch: 1, revision: 2 }));
-    expect(labels()).toEqual(['Model', 'Effort']);
+    expect(labels()).toEqual(['Model: Fake agent · A · LOW']);
     // New replies move the revision; the pickers stay.
     await push(backendState({ phase: 'working', turnInFlight: true, turn: 2, revision: 3 }));
     expect(pickers().every(isOff)).toBe(true);
     await push(backendState({ phase: 'idle', turn: 2, revision: 4 }));
-    expect(labels()).toEqual(['Model', 'Effort']);
+    expect(labels()).toEqual(['Model: Fake agent · A · LOW']);
     expect(pickers().every((s) => !isOff(s))).toBe(true);
   });
 
   it('a new session that replaced the lost one shows its own options', async () => {
     const { api, push } = fakeBackend(backendState());
     await mount(api);
-    expect(labels()).toEqual(['Model', 'Effort']);
+    expect(labels()).toEqual(['Model: Fake agent · A · LOW']);
     await push(backendState({ epoch: 2, revision: 5, historyLost: { reason: 'Session not found' } as never, configOptions: NEW_SESSION_OPTIONS }));
-    expect(labels()).toEqual(['Model']);
+    expect(labels()).toEqual(['Model: Fake agent · Z']);
     expect(pickers()[0].dataset.value).toBe('z');
     act(() => pickers()[0].querySelector('button')!.click());
     expect([...host.querySelectorAll('[role="option"]')].map((o) => o.textContent)).toEqual(['Y', 'Z']);

@@ -177,7 +177,7 @@ describe('SessionChatView ready', () => {
     expect(host.querySelector('[data-testid="tool-output"]')).toBeNull();
   });
 
-  it('shows a running tool as a live line with a spinner, and its row has no output yet', () => {
+  it('shows a running tool as a live line with a spinner, and a click folds its steps away and back', () => {
     const items: ChatItem[] = [
       { kind: 'user', id: '1:0', at: null, text: 'edit' },
       { kind: 'toolCall', id: '2:0', at: null, callId: 'c9', name: 'Edit', summary: 'src/a.ts' },
@@ -186,11 +186,28 @@ describe('SessionChatView ready', () => {
     const line = host.querySelector<HTMLButtonElement>('button[aria-expanded]:not(.ck-chat-mode-pill)')!;
     expect(line.textContent).toBe('Working · Edit src/a.ts');
     expect(host.querySelector('[aria-label="Working"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="activity-steps"]')).not.toBeNull();
     act(() => line.click());
-    const row = host.querySelector<HTMLButtonElement>('.ck-chat-row button')!;
-    expect(row.textContent).toContain('Running');
-    act(() => row.click());
-    expect(host.querySelector('[data-testid="tool-output"]')?.textContent).toBe('No output yet.');
+    expect(host.querySelector('[data-testid="activity-steps"]')).toBeNull();
+    act(() => line.click());
+    expect(host.querySelector('[data-testid="activity-steps"]')).not.toBeNull();
+  });
+
+  it('does not draw a note the app wrote for the agent as a message of the person', () => {
+    const items: ChatItem[] = [
+      { kind: 'user', id: '1:0', at: null, text: '[Potato Workspace] Your helper X finished; its result is ready.' },
+      { kind: 'assistant', id: '2:0', at: null, text: 'The helper is done.', model: null, finalAnswer: true },
+    ];
+    render({ state: 'ready', turns: turnsFrom(items) });
+    expect(text()).not.toContain('[Potato Workspace]');
+    expect(text()).toContain('The helper is done.');
+  });
+
+  it('draws the answer of a question card as a quiet line, not as a message the person typed', () => {
+    const items: ChatItem[] = [{ kind: 'user', id: '1:0', at: null, text: 'My answer to "Which level?": Lite' }];
+    render({ state: 'ready', turns: turnsFrom(items) });
+    expect(host.querySelector('.ck-chat-bubble')).toBeNull();
+    expect(host.querySelector('[data-testid="chat-picked"]')?.textContent).toBe('You answered: Lite');
   });
 
   it('shows the duration and an interrupted outcome at the turn end', () => {

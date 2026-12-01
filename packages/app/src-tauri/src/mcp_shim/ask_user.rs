@@ -9,8 +9,8 @@ use std::sync::mpsc::{Receiver, Sender};
 
 /// One bridge slice; short so cancellation and progress notifications stay responsive.
 const POLL_MS: u64 = 4_000;
-const DEFAULT_TIMEOUT_S: u64 = 600;
-const MAX_TIMEOUT_S: u64 = 3_600;
+const DEFAULT_TIMEOUT_S: u64 = 24 * 3_600;
+const MAX_TIMEOUT_S: u64 = 24 * 3_600;
 const REQUEST_CANCELLED: &str = r#"{"code":"REQUEST_CANCELLED","message":"ask_user was cancelled","recoverable":true,"context":{}}"#;
 
 fn final_result(resolved: &Value) -> Value {
@@ -35,6 +35,12 @@ pub(crate) fn run(
     let deadline = std::time::Instant::now() + Duration::from_secs(timeout_s);
     let mut create = args.clone();
     create["timeout_s"] = json!(timeout_s);
+    // The chat that asks, so its own screen can show the question (an agent never names its pane).
+    if create.get("pane_id").is_none() {
+        if let Some(pane) = session::pane_header(std::env::var(mcp_sessions::PANE_ID_ENV).ok()) {
+            create["pane_id"] = json!(pane);
+        }
+    }
     let mut question_id: Option<String> = None;
     let mut polls = 0_u64;
     loop {

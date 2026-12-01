@@ -31,7 +31,10 @@ pub fn project_budget_status(pane_id: String) -> Option<crate::project_budget::S
 /// "Raise" on the card: more room for the limits that ran out. Returns the new status.
 #[tauri::command]
 pub fn project_budget_raise(pane_id: String) -> Result<Option<crate::project_budget::Status>, String> {
-    Ok(chat_of(&pane_id)?.project_budget_raise())
+    let status = chat_of(&pane_id)?.project_budget_raise();
+    // Held messages in the chat re-read the standing and say they are ready to send.
+    pm_core::host::emit("project-budget://changed", Value::Null);
+    Ok(status)
 }
 
 /// The quiet "try a different model" line a chat may show after its latest turn, or `null`.

@@ -1,3 +1,4 @@
+import { formatKey, isMacPlatform } from '../../lib/shortcuts';
 import { useState } from 'react';
 import type { PaneAction } from '../../lib/pane-actions';
 import { IconClose, IconInfo, IconPin, IconReflow, IconRename, IconStop } from './Icons';
@@ -132,7 +133,7 @@ export function PaneContextMenu({
       {onMainAgain && item(t('adopt.mainAgain'), null, onMainAgain)}
       {item(t('sidebar.rename'), <IconRename />, () => onAction('rename'))}
       {terminals && item(t('sidebar.reflow'), <IconReflow />, () => onAction('reflow'))}
-      {item(t('sidebar.interrupt'), <IconStop />, onInterrupt, '⌃C')}
+      {item(t('sidebar.interrupt'), <IconStop />, onInterrupt, formatKey('Ctrl+C', isMacPlatform()))}
       {onHandoff && item(t('sidebar.handoffFromHere'), null, onHandoff)}
       {onAddHelper && item(t('standby.addTitle'), null, onAddHelper)}
       {onKeepStandby && item(t('standby.keep'), null, onKeepStandby)}

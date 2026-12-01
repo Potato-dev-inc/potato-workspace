@@ -38,7 +38,7 @@ describe('far questions', () => {
   });
 });
 
-describe('far questions: why Force yes left a card to the person', () => {
+describe('far questions: why Always allow left a card to the person', () => {
   it('carries the far PC\'s reason code into the card, where the card reads it, and drops anything that is not a plain code', async () => {
     const { forceYesLeft } = await import('../decisionCard');
     const row = { id: 'q1', question: 'Run it?', kind: 'acp_permission', choices: [{ id: 'y', label: 'Yes' }] };

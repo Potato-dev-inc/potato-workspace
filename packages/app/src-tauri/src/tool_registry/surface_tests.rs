@@ -246,7 +246,8 @@ Potato Workspace MCP"));
     // 3500 before the seat and start-and-wake lines (about 250 more); 3950 once the wake line gave way to how a helper's
     // result and its questions come back (answer_prompt).
     // The standby seat lines had already taken it past 3950 (4083 on night/integration); 4250 once workspace_config is named (136 more); 4300 once run_agent names `as` (minion / spin-off); 4600 once the agent terminal tools (start/read/wait/stop_terminal) are named (4501 after merging feat/agent-terms).
-    assert!(text.len() < 4600, "instructions go out every session: {}", text.len());
+    // 4800 once the ask_user line is in (about 170 more).
+    assert!(text.len() < 4800,"instructions go out every session: {}", text.len());
     assert!(text.contains("Five tools"));
     assert!(text.contains("SCHEMA_DRIFT"));
     assert!(text.contains("Rebuild or reinstall the Potato Workspace MCP"));

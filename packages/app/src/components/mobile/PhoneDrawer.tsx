@@ -103,7 +103,7 @@ function Row({
   const note = useProgressNote(pane.id);
   const progressNow = useNow(note !== null && state === 'working');
   const meta = useChatMeta(pane.id);
-  const status = phoneStatus(t, { state, note, now: progressNow, asking, sending: meta.sending, doneMs: meta.doneMs, total: meta.total });
+  const status = phoneStatus(t, { state, note, now: progressNow, asking, sending: meta.sending, doneMs: meta.doneMs, stopped: meta.stopped, total: meta.total });
   const press = useRef(0);
   const held = useRef(false);
   const endPress = () => window.clearTimeout(press.current);

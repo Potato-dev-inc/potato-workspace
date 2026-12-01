@@ -110,11 +110,14 @@ async function key(el: HTMLElement, k: string, init: KeyboardEventInit = {}) {
   return event;
 }
 const send = () => document.querySelector<HTMLButtonElement>('button[aria-label="Start"]')!;
+/** Run in, Chat | Terminal, the copy switch, Workflow and the shortcut button sit behind "...": open it (once). */
+const openMore = () => act(async () => document.querySelector<HTMLButtonElement>('[data-testid="na-more"][aria-expanded="false"]')?.click());
 
 describe('the greeting', () => {
   it('offers "Bring my chats from another agent" and pressing it asks for the Bring panel', async () => {
     const ask = vi.spyOn(chatImport, 'requestBringChats').mockImplementation(() => {});
     await mount(rig());
+    await click(byLabel('Add to your message'));
     const link = document.querySelector<HTMLButtonElement>('[data-testid="bring-chats-link"]');
     expect(link?.textContent).toBe('Bring my chats from another agent');
     await act(async () => link!.click());
@@ -336,18 +339,23 @@ describe('Terminal | Chat', () => {
 
   it('is not drawn without Labs chat, or for an agent with no chat way to run', async () => {
     await mount(rig({ lanes: lanes(false) }));
+    await openMore();
+    expect(document.querySelector('[data-testid="na-pin"]')).not.toBeNull(); // the card is open
     expect(document.querySelector('[aria-label="Run as"]')).toBeNull();
     await act(async () => root.unmount());
     root = createRoot(host);
     await mount(rig({ lanes: lanes(true) }));
+    await openMore();
     expect(document.querySelector('[aria-label="Run as"]')).not.toBeNull();
     await click(byLabel(/^Agent:/));
     await click(byLabel('Beta'));
+    await openMore();
     expect(document.querySelector('[aria-label="Run as"]')).toBeNull();
   });
 
   it('starts on the agent\u2019s saved way and sends the chosen one', async () => {
     const { onStart } = await mount(rig({ lanes: lanes(true, 'acp') }));
+    await openMore();
     expect(byLabel('Chat')!.getAttribute('aria-checked')).toBe('true');
     await click(byLabel('Terminal'));
     await type(input(), 'go');
@@ -458,22 +466,25 @@ describe('page words', () => {
     expect(document.querySelector('h1[data-testid="na-ask"]')).not.toBeNull();
   });
 
-  it('shows three starters under the box; one click fills the box, and Add card shows only after the first pin', async () => {
+  it('draws no star and no starters; the shortcut button saves the typed text, and Add card shows only after the first one', async () => {
     const r = rig();
     await mount(r);
-    const starters = document.querySelector('[data-testid="na-starters"]')!;
-    expect([...starters.querySelectorAll('.ck-na-starter')].map((b) => b.textContent?.replace('›', ''))).toEqual([
-      'Explain how this project is organised',
-      'Find and fix one small bug',
-      'Bring my chats from another agent',
-    ]);
+    expect(document.querySelector('.ck-na-mark')).toBeNull();
+    expect(document.querySelector('[data-testid="na-starters"]')).toBeNull();
     expect(byLabel('Add card')).toBeUndefined();
     expect(byLabel('Add shortcut')).toBeUndefined();
-    await click(starters.querySelector<HTMLElement>('.ck-na-starter')!);
-    expect(input().value).toBe('Explain how this project is organised');
-    await type(input(), '');
-    await click(byLabel(/^Pin "Find and fix/));
+    const pin = () => document.querySelector<HTMLButtonElement>('[data-testid="na-pin"]')!;
+    await openMore();
+    expect(pin().disabled).toBe(true);
+    expect(pin().textContent).toContain('Type a message first.');
+    await type(input(), 'x'.repeat(2001));
+    await openMore();
+    expect(pin().disabled).toBe(true); // never saved cut short
+    await type(input(), 'Find and fix one small bug');
+    await openMore();
+    await click(pin());
     expect((r.saveCards.mock.calls[0][0] as HomeCard[])[0]).toMatchObject({ kind: 'prompt', text: 'Find and fix one small bug' });
+    expect(input().value).toBe('Find and fix one small bug');
     expect(byLabel('Add card')).toBeDefined();
   });
 

@@ -25,12 +25,12 @@ pub struct ClosedChat {
     pub cwd: String,
     /// When it was last used (milliseconds since 1970).
     pub updated_ms: u64,
-    /// The first thing the person said, if the journal has it.
+    /// The chat's title, else the first thing the person said (if the journal has it).
     pub title: Option<String>,
 }
 
 /// The first message of the person in a journal file: one line at a time, so a big file is not read whole.
-fn first_user_message(path: &std::path::Path) -> Option<String> {
+pub(crate) fn first_user_message(path: &std::path::Path) -> Option<String> {
     let file = std::fs::File::open(path).ok()?;
     for line in BufReader::new(file).lines().map_while(Result::ok) {
         let Ok(value) = serde_json::from_str::<Value>(line.trim()) else { continue };
@@ -57,7 +57,7 @@ impl Conversations {
             .into_iter()
             .map(|r| ClosedChat {
                 label: self.0.agents.config(&r.agent).map(|c| c.label.clone()).filter(|l| !l.is_empty()).unwrap_or_else(|| r.agent.clone()),
-                title: first_user_message(&self.journal_path(&r.id)),
+                title: r.title.clone().or_else(|| first_user_message(&self.journal_path(&r.id))),
                 id: r.id,
                 agent: r.agent,
                 cwd: r.cwd,

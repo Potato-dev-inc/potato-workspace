@@ -60,6 +60,7 @@ function cockpit(lane: 'acp' | undefined, status = 'idle', questions: unknown[] 
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
+  window.localStorage.setItem('pm.sessionRail.open', '1'); // the right panel is closed until asked for
   forgetRememberedTabs();
   (window as unknown as { __TAURI_INTERNALS__: object }).__TAURI_INTERNALS__ = {};
   invoke.mockImplementation(async (cmd: string) => (cmd === 'checkpoints_list' ? { state: 'ok', message: '', items: [] } : null));
@@ -176,15 +177,14 @@ describe('pane view of a chat session over ACP', () => {
       return { api, cancel, emit: (next: AcpChatState) => act(async () => push?.('p1', next)) };
     };
     const stopButton = () => host.querySelector<HTMLButtonElement>('[data-testid="chat-composer-stop"]');
-    const status = () => host.querySelector('[data-testid="chat-composer-status"]');
+    const status = () => host.querySelector('[data-testid="chat-live-status"] .ck-chat-status');
 
-    it('the send button is the Stop button, "Working…" sits in the footer, and there is no strip above the box', async () => {
+    it('the send button is the Stop button, "Working…" sits at the end of the chat, and there is no strip above the box', async () => {
       const { api, cancel } = fake(running());
       await act(async () => root.render(<PaneView c={cockpit('acp', 'running')} paneId="p1" acp={api} />));
       await flush();
       expect(host.querySelector('[data-testid="acp-strip"]')).toBeNull();
       expect(status()?.textContent).toBe('Working…');
-      expect(host.querySelector('.ck-chat-composer-foot')!.contains(status())).toBe(true);
       expect(stopButton()?.getAttribute('aria-label')).toBe('Stop');
       await act(async () => stopButton()!.click());
       expect(cancel).toHaveBeenCalledWith('p1');

@@ -183,7 +183,7 @@ describe('Team page: header and People', () => {
     const me = teamConfig().members[0]!;
     const team = {
       ...teamFake({ config: { members: [me] } }),
-      invite: async () => ({ link: 'pm://old', code: 'AAAA-BBBB', expiresAtMs: NOW + 86_400_000, joinUrl: 'https://pm-relay.acme.workers.dev/join/alone' }),
+      invite: async () => ({ link: 'https://relay.acme.dev/join#v=1&t=old', code: 'AAAA-BBBB', expiresAtMs: NOW + 86_400_000, joinUrl: 'https://pm-relay.acme.workers.dev/join/alone' }),
     } as unknown as TeamApi;
     await show(team, lendFake(null).api);
     const block = host.querySelector('[data-testid="team-people-empty"]')!;
@@ -311,7 +311,7 @@ describe('Team page: Tasks, Shelf, Feed, Setup', () => {
 
   it('Invite makes the one-time Worker link and shows it, with Copy and a new one', async () => {
     let n = 0;
-    const team = withInvite(teamFake(), async () => ({ link: 'pm://old', code: 'AAAA-BBBB', expiresAtMs: NOW + 86_400_000, joinUrl: `https://pm-relay.acme.workers.dev/join/code${++n}` }));
+    const team = withInvite(teamFake(), async () => ({ link: 'https://relay.acme.dev/join#v=1&t=old', code: 'AAAA-BBBB', expiresAtMs: NOW + 86_400_000, joinUrl: `https://pm-relay.acme.workers.dev/join/code${++n}` }));
     const write = vi.fn(async () => undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: write }, configurable: true });
     await show(team, lendFake(null).api);
@@ -331,7 +331,7 @@ describe('Team page: Tasks, Shelf, Feed, Setup', () => {
   });
 
   it('Invite falls back to Setup when no Worker is linked (no one-time link) or the link cannot be made', async () => {
-    await show(withInvite(teamFake(), async () => ({ link: 'pm://old', code: 'AAAA-BBBB', expiresAtMs: NOW + 1000, joinUrlNote: 'update-worker' })), lendFake(null).api);
+    await show(withInvite(teamFake(), async () => ({ link: 'https://relay.acme.dev/join#v=1&t=old', code: 'AAAA-BBBB', expiresAtMs: NOW + 1000, joinUrlNote: 'update-worker' })), lendFake(null).api);
     await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="team-invite"]')!.click());
     await act(async () => {});
     expect(host.querySelector('[data-testid="invite-sheet"]')).toBeNull();

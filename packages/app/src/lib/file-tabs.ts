@@ -2,7 +2,8 @@
 // closing the app forgets them, and the phone never sees them). One "open this" request waits at a time per pane;
 // the pane view clears it once it has switched to the tab.
 import { useSyncExternalStore } from 'react';
-import { clearDraft } from './file-drafts';
+import { clearDraft, hasDraft } from './file-drafts';
+import { closeDockPane, dockFileOf, onFileLeft, openFilePane } from './task-view';
 
 export interface PaneFiles {
   /** Paths relative to the project folder, in the order they were opened. */
@@ -45,9 +46,21 @@ export function openFileTab(paneId: string, path: string, line?: number): void {
   put(paneId, { files: cur.files.includes(path) ? cur.files : [...cur.files, path], focus: { path, nonce: n }, lines });
 }
 
+/** Shows a file in the dock beside this pane's right panel (in place of the one shown there), at `line` when one is given. */
+export function openFileSide(paneId: string, path: string, line?: number): void {
+  openFilePane(paneId, { path, goTo: line && line > 0 ? { line, nonce: ++nonce } : undefined });
+}
+
+// A file with unsaved edits that leaves the dock gets a tab, so the edits stay in sight.
+onFileLeft((paneId, path) => {
+  const cur = byPane.get(paneId) ?? EMPTY;
+  if (!cur.files.includes(path) && hasDraft(paneId, path)) put(paneId, { ...cur, files: [...cur.files, path] });
+});
+
 /** Closes a file tab. */
 export function closeFileTab(paneId: string, path: string): void {
   clearDraft(paneId, path);
+  if (dockFileOf(paneId) === path) closeDockPane(paneId, 'file');
   const cur = byPane.get(paneId);
   if (!cur) return;
   const { [path]: _gone, ...lines } = cur.lines;
@@ -58,7 +71,7 @@ export function closeFileTab(paneId: string, path: string): void {
 export function clearFileFocus(paneId: string, nonceSeen: number): void {
   const cur = byPane.get(paneId);
   if (!cur?.focus || cur.focus.nonce !== nonceSeen) return;
-  put(paneId, { files: cur.files, focus: null, lines: cur.lines });
+  put(paneId, { ...cur, focus: null });
 }
 
 export function usePaneFiles(paneId: string): PaneFiles {

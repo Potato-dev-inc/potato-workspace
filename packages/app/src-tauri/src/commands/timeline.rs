@@ -34,6 +34,6 @@ pub async fn timeline_file_patch(project: String, key: String, id: String, path:
 
 /// Go back to a point in one folder.
 #[tauri::command]
-pub async fn timeline_go_back(project: String, key: String, id: String) -> Result<RestoreReport, String> {
-    blocking(move || timeline::go_back(checkpoints::live(), &project, &key, &id)).await
+pub async fn timeline_go_back(project: String, key: String, id: String, force: Option<bool>) -> Result<RestoreReport, String> {
+    blocking(move || timeline::go_back(checkpoints::live(), &project, &key, &id, force == Some(true))).await
 }

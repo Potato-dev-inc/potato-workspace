@@ -132,7 +132,7 @@ export function HomeCards({
       )}
 
       <div className="ck-na-foot">
-        {/* Nothing to add to until the first pin (the starters under the box pin one). */}
+        {/* Nothing to add to until the first pin (the "..." menu saves the typed text as one). */}
         {adding === null && cards.length > 0 && kinds.length > 0 && (
           <button type="button" className="ck-na-addrow" onClick={() => setAdding('list')}>
             <span aria-hidden="true">+</span> {t('newAgent.addCard')}

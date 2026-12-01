@@ -44,6 +44,12 @@ describe('the pane right-click menu', () => {
     expect(items().map((i) => i.textContent)).toContain('Rename');
   });
 
+  it('shows the Stop keys as this computer names them (Ctrl on Windows, no Mac glyph)', () => {
+    renderMenu();
+    expect(menu()!.textContent).toContain('Ctrl+C');
+    expect(menu()!.textContent).not.toContain('⌃');
+  });
+
   it('ArrowDown and ArrowUp move between the items; End and Home jump to the ends', () => {
     renderMenu();
     key('ArrowDown');

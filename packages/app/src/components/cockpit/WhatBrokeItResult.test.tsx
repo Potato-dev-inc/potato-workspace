@@ -199,7 +199,7 @@ describe('WhatBrokeItResult: undo only this turn', () => {
     await mount(CULPRIT, { sharedWith: ['Claude'] });
     await press('Undo only this turn');
     await settle();
-    expect(text()).toContain('Claude also works in this folder. Its changes since then will be undone too.');
+    expect(text()).toContain('Claude also works in this folder. If it changed files since then, those changes will be undone too.');
   });
 
   it('a conflict replaces the confirm text, names the file and blocks the button', async () => {

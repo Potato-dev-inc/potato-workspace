@@ -81,8 +81,8 @@ export function PhoneGroup({
   }, [count]);
   const addButton = useRef<HTMLButtonElement>(null);
   const open = phones?.find((p) => p.id === openId) ?? null;
-  const code = (giant: boolean, on: boolean) => (
-    <SimplePhone tunnel={tunnel} phones={phones === null ? null : count} publicPwaUrl={publicPwaUrl} devServerPort={devServerPort} ready={ready} paused={!on} giant={giant} />
+  const code = (giant: boolean, on: boolean, asked = false) => (
+    <SimplePhone tunnel={tunnel} phones={phones === null ? null : count} publicPwaUrl={publicPwaUrl} devServerPort={devServerPort} ready={ready} paused={!on} giant={giant} asked={asked} />
   );
   return (
     <section className="cx-group" data-testid="connect-phone-group" aria-label={t('connect.phone.title')}>
@@ -122,7 +122,7 @@ export function PhoneGroup({
             window.requestAnimationFrame(() => addButton.current?.focus());
           }}
           testId="connect-add-phone-sheet">
-          {code(true, active)}
+          {code(true, active, true)}
         </PhoneSheet>
       )}
       {open && <PhoneDetails phone={open} api={phoneApi} onClose={() => setOpenId(null)} />}

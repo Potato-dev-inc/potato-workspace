@@ -16,6 +16,7 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: (...a: unknown[]) => invoke(...
 
 import type { OutboxMessage } from '../../lib/paneOutbox';
 import { SessionChatPanel } from './SessionChatPanel';
+import { resetHiddenForTests } from '../../hooks/usePendingBubbles';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -27,6 +28,8 @@ const emit = (event: string, payload: unknown) => act(() => handlers.get(event)?
 const stopped = (over: Partial<OutboxMessage> = {}): OutboxMessage => ({ id: 'm1', text: 'hello agent', createdAt: 1, state: 'failed', waitingFor: null, error: 'Sending stopped. Try again.', noAnswer: false, ...over });
 
 beforeEach(() => {
+  // These tests reuse message ids; the app never does.
+  resetHiddenForTests();
   (window as unknown as { __TAURI_INTERNALS__: object }).__TAURI_INTERNALS__ = {};
   invoke.mockReset();
   handlers.clear();

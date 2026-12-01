@@ -2,7 +2,7 @@
 // turn, a detail card for the picked point, and one button to go back to it. The files come from the save
 // points the app already takes at every turn; this page only reads them and, on request, puts one project back.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useT } from '../../i18n';
+import { getLanguage, useT } from '../../i18n';
 import { errorSentence } from '../../lib/sayError';
 import {
   dateOfMs,
@@ -48,7 +48,7 @@ function pointOf(mark: Mark | null): PointRef | null {
 
 function dayTitle(date: string): string {
   const [y, m, d] = date.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  return new Date(y, m - 1, d).toLocaleDateString(getLanguage() === 'zh-TW' ? 'zh-TW' : undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
 export function TodayPage({
@@ -153,13 +153,19 @@ export function TodayPage({
     if (!selected || !point) return;
     const target = selected;
     setBusy(true);
-    let calls = 0;
-    // The first call goes back; a later one is the toast's Undo, which restores the safety copy kept in the `day` series.
+    let wentBack = false;
+    // The first call that works goes back; a later one is the toast's Undo, which restores the safety copy kept in the `day` series.
+    // A call refused for newer edits changes nothing, so asking again with `force` is still the going back.
     const adapter = {
-      checkpointRestore: (_pane: string, id: string) => {
-        const undoing = calls++ > 0;
-        return api.goBack({ project: point.project, key: undoing ? 'day' : point.key, id }).then((report: GoBackReport) => {
-          if (undoing && alive.current) setTick((n) => n + 1);
+      checkpointRestore: (_pane: string, id: string, force?: boolean) => {
+        const undoing = wentBack;
+        return api.goBack({ project: point.project, key: undoing ? 'day' : point.key, id }, force).then((report: GoBackReport) => {
+          wentBack = true;
+          // The toast's Replace and Undo finish after this sheet is gone: the page still reads the folder again.
+          if (alive.current) {
+            setTick((n) => n + 1);
+            setDetailTick((n) => n + 1);
+          }
           return report;
         });
       },

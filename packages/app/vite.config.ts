@@ -37,8 +37,8 @@ export default defineConfig({
         short_name: 'PM',
         description: 'Multi-agent terminal orchestrator',
         display: 'standalone',
-        background_color: '#1b1a19',
-        theme_color: '#1b1a19',
+        background_color: '#0a0a0a',
+        theme_color: '#0a0a0a',
         // The phone's Share menu lists Potato (installed PWA): the service worker takes the post (src/sw.ts).
         share_target: SHARE_TARGET_MANIFEST as never,
         icons: [

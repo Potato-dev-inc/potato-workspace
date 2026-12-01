@@ -9,23 +9,23 @@ const allRows = SECTIONS.flatMap((s) => s.rows.map((r) => ({ section: s.id, row:
 
 /** Every row id that existed before the move (115 of them, plus Add an agent and Your agents). */
 const PINNED_IDS = [
-  'account-labs', 'accounts', 'phone-devices', 'agent-browser-labs', 'companion-vault-labs', 'discord-bot-labs', 'agent-rules', 'less-motion', 'speak-results', 'strong-contrast', 'text-size', 'add-agent', 'agent-default-models', 'agent-lane', 'agent-list', 'agent-pack', 'ask-bar', 'assign-issue', 'away-minutes',
+  'account-labs', 'accounts', 'phone-devices', 'companion-vault-labs', 'discord-bot-labs', 'agent-rules', 'less-motion', 'speak-results', 'strong-contrast', 'text-size', 'add-agent', 'agent-default-models', 'agent-lane', 'agent-list', 'agent-pack', 'ask-bar', 'assign-issue', 'away-minutes',
   'bridge-endpoint', 'bring-old-chats', 'budget-turns', 'project-budget', 'right-size', 'chat-addons', 'chat-search-index',
-  'checkpoints', 'close-helpers-with-agent', 'close-to-tray', 'collision', 'confirm-close', 'copy-offer', 'crews-labs', 'crews-page', 'definitions', 'desktop-potato-labs', 'devices-labs', 'far-pcs-labs', 'pcdoor-labs', 'ssh-chat-labs', 'diagnostic-file', 'dock-browser-labs',
-  'discord-alerts', 'early-versions', 'handoff-mode', 'started-agents', 'helper-agents', 'helper-answers', 'helper-default-models', 'helper-tools', 'helpers-in-sidebar',
+  'checkpoints', 'close-helpers-with-agent', 'close-to-tray', 'collision', 'confirm-close', 'copy-offer', 'crews-page', 'definitions', 'desktop-potato-labs', 'devices-labs', 'far-pcs-labs', 'pcdoor-labs', 'ssh-chat-labs', 'diagnostic-file', 
+  'discord-alerts', 'early-versions', 'handoff-mode', 'helper-answers', 'helper-default-models', 'helper-tools', 
   'individual-window-layout', 'jump-out', 'keep-awake', 'language', 'keep-going', 'keep-helpers-open', 'key-anthropic', 'key-openai', 'key-openrouter',
   'lend-labs', 'librarian-indexer', 'linux', 'live-updates', 'loop-guard', 'markup-bar-labs', 'mcp-install', 'mcp-status',
   'mcp-uninstall', 'missions', 'mode-switch-animation',
   'model-bridge', 'most-helpers-at-once', 'night-shift', 'opencode-automation', 'opencode-keys', 'opencode-model',
   'opencode-provider', 'opentunnel-labs', 'package-check', 'preload',
-  'pc-notifications', 'project-folder', 'project-guide-labs', 'quiet-hours', 'red-to-green', 'remove-all-keys', 'rust-mcp', 'security-agents-merge',
+  'pc-notifications', 'project-folder', 'quiet-hours', 'red-to-green', 'remove-all-keys', 'rust-mcp', 'security-agents-merge',
   'security-ask-before-control', 'security-ask-before-helpers', 'security-recent-approvals', 'settings-file', 'settings-recovery', 'setup-check', 'shared-memory',
   'shortcut-agent-board', 'shortcut-ask-aside', 'shortcut-ask-bar', 'shortcut-focus-mode', 'shortcut-mode-toggle', 'shortcut-new-agent', 'shortcut-next-needs-me', 'shortcut-open-inbox',
   'stuck-helper-minutes', 'shortcut-palette', 'shortcut-pane-jump', 'shortcut-pane-next', 'shortcut-pane-prev', 'shortcut-remember', 'shortcut-search-chats',
   'shortcut-show-list', 'shortcut-split', 'shortcut-split-close-side', 'shortcut-split-down', 'shortcut-split-focus-down', 'shortcut-split-focus-left', 'shortcut-split-focus-right', 'shortcut-split-focus-up', 'shortcut-split-swap', 'shortcut-stop-all',
   'shortcuts-reset-all', 'show-developer-settings', 'show-terminals', 'simple-mode', 'smaller-updates-labs', 'snippet-claude-desktop', 'snippet-codex', 'spaces-labs', 'standby-helpers',
   'start-at-sign-in', 'storage', 'theme', 'timeline-labs', 'toolbelt', 'uninstall', 'usage-bar', 'usage-login-reads',
-  'version', 'versions', 'welcome', 'whats-new', 'workflow-reply-labs', 'workflows-labs', 'your-name',
+  'version', 'versions', 'welcome', 'whats-new', 'workflow-reply-labs', 'your-name',
 ];
 
 /** Spec section 2, as [page, group, row ids]. Shortcut rows keep the groups lib/shortcuts.ts gives them. */
@@ -42,7 +42,7 @@ const PLACEMENT: [string, string, string[]][] = [
   ['agents', 'Limits', ['budget-turns', 'project-budget', 'right-size']],
   ['agents', 'Undo and memory', ['checkpoints', 'shared-memory']],
   ['agents', 'Your own agents', ['definitions']],
-  ['helpers', 'How helpers run', ['started-agents', 'helper-agents', 'helpers-in-sidebar', 'keep-helpers-open', 'close-helpers-with-agent', 'helper-default-models']],
+  ['helpers', 'How helpers run', ['keep-helpers-open', 'close-helpers-with-agent', 'helper-default-models']],
   ['helpers', 'Limits', ['most-helpers-at-once', 'stuck-helper-minutes']],
   ['helpers', 'Let agents ask each other', ['agent-pack']],
   ['look', 'Appearance', ['theme', 'mode-switch-animation', 'individual-window-layout', 'usage-bar', 'usage-login-reads']],

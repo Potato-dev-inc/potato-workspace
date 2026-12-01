@@ -49,6 +49,8 @@
   background: var(--fill-hover);
 }
 .cockpit .ck-rd-link {
+  flex: none;
+  white-space: nowrap;
   padding: 0;
   border: 0;
   background: transparent;
@@ -167,9 +169,10 @@
 .cockpit .ck-rd-toast {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 4px 12px;
+  flex-wrap: wrap;
   min-height: 36px;
-  padding: 0 10px;
+  padding: 6px 10px;
   border-radius: 8px;
   background: var(--bg-raised);
   box-shadow: inset 0 0 0 1px var(--sep);

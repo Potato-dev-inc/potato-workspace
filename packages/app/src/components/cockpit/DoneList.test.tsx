@@ -66,7 +66,7 @@ describe('Done list', () => {
   it('a line nothing checked says "Not checked" once opened; until then it is one small line', async () => {
     await show(turn(step('1', 'echo hi', 'ok'), step('2', 'git status', 'ok')));
     expect(rows()).toHaveLength(0);
-    expect(host.querySelector('.ck-done-summary')?.textContent).toBe('Done means: 2 checks · not checked');
+    expect(host.querySelector('.ck-done-summary')?.textContent).toBe('Finish checks: 2 checks · not checked');
     await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="done-toggle"]')!.click());
     expect(rows().map((r) => r.dataset.state)).toEqual(['unchecked', 'unchecked']);
     expect(rows()[0].textContent).toContain('Not checked');
@@ -79,7 +79,7 @@ describe('Done list', () => {
     await show(turn(step('1', 'npm run build', 'ok'), step('2', 'npm test', 'error', '2 failed')));
     expect(rows()).toHaveLength(2);
     await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="done-toggle"]')!.click());
-    expect(host.querySelector('.ck-done-summary')?.textContent).toBe('Done means: 2 checks · 1 failed');
+    expect(host.querySelector('.ck-done-summary')?.textContent).toBe('Finish checks: 2 checks · 1 failed');
   });
 
   it('the X hides it for this chat only', async () => {

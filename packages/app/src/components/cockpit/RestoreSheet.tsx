@@ -4,11 +4,14 @@
 import { useT } from '../../i18n';
 import { sharedFolderWarning } from './history-model';
 import { Sheet } from './Sheet';
+import { fileNames } from './restore-flow';
 
 export function RestoreSheet({
   title,
   confirmLabel,
   sharedWith = [],
+  chat,
+  files = [],
   busy,
   onCancel,
   onConfirm,
@@ -17,6 +20,10 @@ export function RestoreSheet({
   confirmLabel?: string;
   /** Labels of the other live panes working in this pane's folder. */
   sharedWith?: string[];
+  /** The chat whose files change. */
+  chat?: string;
+  /** Paths that will change. */
+  files?: string[];
   busy: boolean;
   onCancel: () => void;
   onConfirm: () => void;
@@ -28,6 +35,8 @@ export function RestoreSheet({
         <h2 className="ck-section" id="ck-restore-t">
           {title}
         </h2>
+        {chat && <p className="ck-sub">{t('risk.restore.chat', { chat })}</p>}
+        {files.length > 0 && <p className="ck-sub">{t('risk.restore.files', { files: fileNames(files) })}</p>}
         <p className="ck-sub">
           {t('risk.restore.body')}
         </p>

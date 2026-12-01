@@ -68,8 +68,8 @@ export function ChatHitRows({
   );
 }
 
-/** A hit whose pane is not open any more: the snippet and where it came from, nothing to open. */
-export function ChatHitDetail({ hit, agentName, onBack, now }: { hit: ChatHit; agentName: string; onBack: () => void; now: number }) {
+/** A hit whose pane is not open any more: the snippet, where it came from, and "Open chat" when the closed chat can be reopened. */
+export function ChatHitDetail({ hit, agentName, onBack, onOpen, now }: { hit: ChatHit; agentName: string; onBack: () => void; onOpen?: () => void; now: number }) {
   return (
     <div className="ck-hit-detail">
       <p className="ck-hit-detail-meta">
@@ -78,7 +78,12 @@ export function ChatHitDetail({ hit, agentName, onBack, now }: { hit: ChatHit; a
       <p className="ck-hit-detail-text">
         <Snippet hit={hit} />
       </p>
-      <p className="ck-sub">{t('r21.sw.thisChatIsClosed')}</p>
+      <p className="ck-sub">{t(onOpen ? 'r22.search.closedOpen' : 'r21.sw.thisChatIsClosed')}</p>
+      {onOpen && (
+        <button type="button" className="ck-btn ck-btn--primary" onClick={onOpen}>
+          {t('r22.search.openChat')}
+        </button>
+      )}
       <button type="button" className="ck-btn" onClick={onBack}>
         Back to results
       </button>

@@ -15,8 +15,12 @@ export function useProjectPath() {
         const fromRegistry = (await tauri.getProjectPath()) || null;
         const path = settings.project_path ?? fromRegistry;
         if (isValidProjectPath(path)) {
-          await tauri.setProjectPath(path);
-          const resolved = await tauri.getProjectPath();
+          // Written only when the app is in another folder: re-writing it on every page open piled up calls (R22-7).
+          let resolved: string = path;
+          if (settings.project_path !== fromRegistry) {
+            await tauri.setProjectPath(path);
+            resolved = await tauri.getProjectPath();
+          }
           setProjectPathState(resolved);
           if (settings.project_path !== resolved) {
             await patchSettings({ project_path: resolved });

@@ -73,7 +73,6 @@ describe('Settings > Agents > Helpers on the real page', () => {
       root.render(<SettingsPanel open api={makeApi()} initialTab="helpers" />);
     });
     await settle(10);
-    expect(row('helper-agents')).not.toBeNull();
     expect(row('keep-helpers-open')).not.toBeNull();
     const closeRow = row('close-helpers-with-agent');
     expect(closeRow).not.toBeNull();

@@ -9,9 +9,11 @@ import { checkAgents } from './agents';
 import { checkBridge } from './bridge';
 import { loadTestMemory } from './test-memory';
 import type { CheckRow, SetupCheckContext, SetupCheckDeps } from './types';
+import { worded } from './words';
 
 export type { CheckRow, CheckStatus, FixAction, FixKind, SetupCheckContext, SetupCheckDeps } from './types';
 export { buildReport, redactReport } from './report';
+export { inLanguage } from './words';
 export { loadTestMemory, rememberTest, type TestMemory } from './test-memory';
 
 export const tauriSetupDeps: SetupCheckDeps = {
@@ -32,7 +34,7 @@ export const isCantCheck = (sentence: string): boolean => sentence === CANT_CHEC
 
 /** The row a check shows when its status could not be read. */
 export function cantCheck(id: string): CheckRow {
-  return { id, status: 'warn', sentence: cantCheckText(), fix: null };
+  return worded(id, 'warn', { key: 'settings.card.cantCheck' });
 }
 
 async function step(id: string, run: () => Promise<CheckRow[]> | CheckRow[]): Promise<CheckRow[]> {
@@ -73,7 +75,7 @@ export function groupsFor(ctx: SetupCheckContext): CheckGroupId[] {
 
 /** The row for a check that did not answer in time: says why, and what to do. */
 export function timedOutRow(id: CheckGroupId): CheckRow {
-  return { id: `${id}-slow`, status: 'warn', sentence: t('overview.check.tooSlow', { name: t(`overview.check.group.${id}`) }), fix: null };
+  return worded(`${id}-slow`, 'warn', { key: 'overview.check.tooSlow', group: id });
 }
 
 async function runGroup(id: CheckGroupId, work: () => Promise<CheckRow[]> | CheckRow[], timeoutMs: number): Promise<GroupResult> {

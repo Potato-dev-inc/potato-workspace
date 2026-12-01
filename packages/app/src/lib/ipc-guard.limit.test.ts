@@ -36,14 +36,14 @@ const settle = async () => {
   for (let i = 0; i < 8; i++) await Promise.resolve();
 };
 const fill = (call: ReturnType<typeof guardInvoke>) => {
-  for (let i = 0; i < MAX_INFLIGHT; i++) void call('items_list', { i });
+  for (let i = 0; i < MAX_INFLIGHT; i++) void call('files_read', { i });
 };
 
 describe('ipc guard: the global limit', () => {
   it('runs at most 16 reads together and starts the rest in order as slots free', async () => {
     const { inner, started, peak } = reads();
     const call = guardInvoke(inner);
-    for (let i = 0; i < 40; i++) void call('items_list', { i });
+    for (let i = 0; i < 40; i++) void call('files_read', { i });
     expect(started).toHaveLength(MAX_INFLIGHT);
     expect(queuedInvokes()).toBe(24);
     started[0]!.done();
@@ -62,7 +62,7 @@ describe('ipc guard: the global limit', () => {
   it('never holds writes behind reads, and tells reads from writes by name', () => {
     const { inner, started } = reads();
     const call = guardInvoke(inner);
-    for (let i = 0; i < 30; i++) void call('items_list', { i });
+    for (let i = 0; i < 30; i++) void call('files_read', { i });
     void call('pane_message_send', { text: 'hi' });
     void call('plugin:window|set_title', {});
     expect(started.map((s) => s.cmd).slice(-2)).toEqual(['pane_message_send', 'plugin:window|set_title']);
@@ -82,8 +82,8 @@ describe('ipc guard: the global limit', () => {
     const { inner } = reads();
     const call = guardInvoke(inner);
     fill(call);
-    const a = call('items_list', { same: 1 });
-    const b = call('items_list', { same: 1 });
+    const a = call('files_read', { same: 1 });
+    const b = call('files_read', { same: 1 });
     expect(a).toBe(b);
     expect(queuedInvokes()).toBe(1);
   });
@@ -116,8 +116,8 @@ describe('ipc guard: leaving a chat', () => {
     const call = guardInvoke(inner);
     fill(call);
     const ctl = new AbortController();
-    const dropped = call('items_list', { z: 1 }, { signal: ctl.signal });
-    void call('items_list', { y: 1 }, { signal: new AbortController().signal, headers: {} });
+    const dropped = call('files_read', { z: 1 }, { signal: ctl.signal });
+    void call('files_read', { y: 1 }, { signal: new AbortController().signal, headers: {} });
     ctl.abort();
     started.splice(0).forEach((s) => s.done());
     await settle();

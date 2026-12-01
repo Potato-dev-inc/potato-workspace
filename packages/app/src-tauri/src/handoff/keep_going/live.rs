@@ -435,6 +435,20 @@ fn build_brief(
     }
 }
 
+/// The summary for a person's switch to another agent when this one cannot write it (it is out of usage). The same
+/// brief a hand-over uses, but it only reads: no record, no card, and the old agent is not touched.
+pub fn switch_brief_in(io: &dyn LiveIo, pane_id: &str, agent_id: &str) -> Result<String, OperationError> {
+    let facts = io.pane(pane_id).ok_or_else(|| err(ERR_NOT_HERE, "That pane isn't open any more."))?;
+    if facts.companion || facts.mission {
+        return Err(err(ERR_NOT_HERE, "Keep going isn't available in this pane."));
+    }
+    let to_label = crate::tui::descriptor_for(agent_id).map(|d| d.label).unwrap_or_else(|| agent_id.to_string());
+    let target = Target { agent_id: agent_id.to_string(), account: None };
+    let args = Args::new(pane_id.to_string(), target, Reason::UsageLimit, Who::Desktop);
+    let run = active_run(&facts);
+    Ok(build_brief(io, &args, &facts, run.as_ref(), &io.records(), &facts.label(), &to_label).text)
+}
+
 /// Steps 4 to 8: end the old run, stop the old agent, start the new one. Every failure is recorded
 /// and raised as a card.
 pub fn execute(io: &dyn LiveIo, prepared: Prepared) -> Result<Handover, OperationError> {
@@ -778,6 +792,11 @@ pub fn offer_for(pane_id: &str, limited: &dyn Fn(&str, Option<&str>) -> Option<O
 /// The picker rows (`keep_going_targets`).
 pub fn targets(pane_id: &str) -> Result<Vec<Offer>, OperationError> {
     targets_in(super::live_app::app_io(), pane_id)
+}
+
+/// The summary for a switch (see [`switch_brief_in`]).
+pub fn switch_brief(pane_id: &str, agent_id: &str) -> Result<String, OperationError> {
+    switch_brief_in(super::live_app::app_io(), pane_id, agent_id)
 }
 
 /// Both sides of a pane's hand-overs (`keep_going_lineage`).

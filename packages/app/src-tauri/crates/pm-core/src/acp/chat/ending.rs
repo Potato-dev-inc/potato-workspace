@@ -20,6 +20,8 @@ pub enum EndReason {
     Done,
     /// The person pressed Stop.
     Stopped,
+    /// The person said no to a question and the agent stopped over it.
+    SaidNo,
     /// The agent ran out of usage (a plan limit, a quota, rate limiting).
     UsageLimit,
     /// The agent went quiet and the turn was stopped.
@@ -41,6 +43,7 @@ impl EndReason {
         match self {
             EndReason::Done => "done",
             EndReason::Stopped => "stopped",
+            EndReason::SaidNo => "said_no",
             EndReason::UsageLimit => "usage_limit",
             EndReason::NoAnswer => "no_answer",
             EndReason::SignedOut => "signed_out",
@@ -79,6 +82,8 @@ pub struct TurnFacts<'a> {
     pub credit: Option<&'a crate::acp::config::DefaultModel>,
     /// The model in use when the turn ended, for that sentence.
     pub model: Option<&'a str>,
+    /// The chat was closed while the app stayed open.
+    pub chat_closed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -93,12 +98,14 @@ pub fn ending_of(summary: &TurnSummary, facts: &TurnFacts) -> Ending {
         return Ending { reason: EndReason::Failed, text };
     }
     if summary.error.as_deref() == Some(crate::acp::session::SESSION_CLOSED) {
-        return Ending { reason: EndReason::Failed, text: "The app closed while this was running.".to_string() };
+        let what = if facts.chat_closed { "The chat was closed" } else { "The app closed" };
+        return Ending { reason: EndReason::Failed, text: format!("{what} while this was running.") };
     }
     let reason = reason_of(summary, facts);
     let text = match reason {
         EndReason::Done => done_line(facts),
         EndReason::Stopped => "You stopped it".to_string(),
+        EndReason::SaidNo => "You said no, so the agent stopped".to_string(),
         EndReason::UsageLimit => format!("{} hit its usage limit", facts.agent.filter(|a| !a.trim().is_empty()).unwrap_or("The agent")),
         EndReason::NoAnswer => format!("No answer for {} min", facts.quiet_minutes.max(1)),
         EndReason::SignedOut => "Probably signed out".to_string(),
@@ -108,6 +115,8 @@ pub fn ending_of(summary: &TurnSummary, facts: &TurnFacts) -> Ending {
             _ => "It stopped at its length limit".to_string(),
         },
         EndReason::Declined => "The agent declined to continue".to_string(),
+        // The agent's own service failed ("Internal error: ... server is unavailable"): its raw words help nobody.
+        EndReason::Failed if !facts.own_cause && internal_error(summary) => format!("{}'s own service had a problem, so the answer did not finish. Try again.", facts.agent.filter(|a| !a.trim().is_empty()).unwrap_or("The agent")),
         EndReason::Failed => format!("Something went wrong: {}", plain_cause(summary.error.as_deref(), facts.own_cause)),
     };
     Ending { reason, text }
@@ -164,8 +173,14 @@ fn credit_text(summary: &TurnSummary, facts: &TurnFacts) -> Option<String> {
     Some(rule.credit_message.replace("{model}", model))
 }
 
+/// JSON-RPC "internal error" (-32603), by code or by the words an agent puts in front of it.
+fn internal_error(summary: &TurnSummary) -> bool {
+    summary.error_code == Some(-32603) || summary.error.as_deref().is_some_and(|e| e.trim_start().starts_with("Internal error"))
+}
+
 fn reason_of(summary: &TurnSummary, facts: &TurnFacts) -> EndReason {
     match summary.stop {
+        StopKind::Cancelled if summary.said_no => EndReason::SaidNo,
         StopKind::Cancelled => EndReason::Stopped,
         StopKind::Hung => EndReason::NoAnswer,
         StopKind::Refusal => EndReason::Declined,
@@ -358,11 +373,11 @@ mod tests {
     use super::*;
 
     fn summary(stop: StopKind) -> TurnSummary {
-        TurnSummary { turn: 1, stop, stop_reason: None, cancel_requested: false, empty: false, error: None, error_code: None }
+        TurnSummary { turn: 1, stop, stop_reason: None, cancel_requested: false, empty: false, error: None, error_code: None, said_no: false }
     }
 
     fn facts() -> TurnFacts<'static> {
-        TurnFacts { files: 0, visible: true, duration_ms: None, agent: Some("Fake A"), quiet_minutes: 5, own_cause: false, credit: None, model: None }
+        TurnFacts { files: 0, visible: true, duration_ms: None, agent: Some("Fake A"), quiet_minutes: 5, own_cause: false, credit: None, model: None, chat_closed: false }
     }
 
     #[test]
@@ -397,11 +412,28 @@ mod tests {
     }
 
     #[test]
+    fn the_agents_own_internal_error_reads_as_one_plain_sentence() {
+        let mut s = summary(StopKind::Failed);
+        s.error = Some("Internal error: OpenCode server is unavailable".into());
+        s.error_code = Some(-32603);
+        let e = ending_of(&s, &facts());
+        assert_eq!((e.reason, e.text.as_str()), (EndReason::Failed, "Fake A's own service had a problem, so the answer did not finish. Try again."));
+    }
+
+    #[test]
     fn done_says_files_and_time_when_known() {
         assert_eq!(ending_of(&summary(StopKind::EndTurn), &TurnFacts { files: 3, duration_ms: Some(120_000), ..facts() }).text, "Done · 3 files · 2 min");
         assert_eq!(ending_of(&summary(StopKind::EndTurn), &TurnFacts { files: 1, duration_ms: Some(45_000), ..facts() }).text, "Done · 1 file · 45 s");
         assert_eq!(ending_of(&summary(StopKind::EndTurn), &facts()).text, "Done");
         assert_eq!(ending_of(&summary(StopKind::EndTurn), &TurnFacts { duration_ms: Some(3_900_000), ..facts() }).text, "Done · 1 h 5 min");
+    }
+
+    #[test]
+    fn a_stop_after_the_persons_no_says_so() {
+        let mut s = summary(StopKind::Cancelled);
+        s.said_no = true;
+        let end = ending_of(&s, &facts());
+        assert_eq!((end.reason, end.text.as_str()), (EndReason::SaidNo, "You said no, so the agent stopped"));
     }
 
     #[test]

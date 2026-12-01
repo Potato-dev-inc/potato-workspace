@@ -17,7 +17,7 @@
 //!
 //! ```compile_fail,E0451
 //! // A permit cannot be built from its parts outside this module.
-//! let permit = puppet_master_app_lib::agent_runs::readiness::TypingPermit {
+//! let permit = pm_core::agent_runs::readiness::TypingPermit {
 //!     pane_id: String::new(),
 //!     output_pos: std::cell::Cell::new(None),
 //!     issued_at: std::time::Instant::now(),
@@ -27,7 +27,7 @@
 //!
 //! ```compile_fail,E0451
 //! // Nor a gate permit (it would let any code press a gate's keys).
-//! let permit = puppet_master_app_lib::agent_runs::readiness::GatePermit {
+//! let permit = pm_core::agent_runs::readiness::GatePermit {
 //!     pane_id: String::new(),
 //!     keys: "\u{1b}",
 //!     output_pos: None,
@@ -37,11 +37,11 @@
 //!
 //! ```compile_fail,E0451
 //! // Nor a verdict that would hand one out.
-//! use puppet_master_app_lib::agent_runs::readiness::{Basis, Readiness, Verdict};
+//! use pm_core::agent_runs::readiness::{Basis, Readiness, Verdict};
 //! let verdict = Verdict {
 //!     readiness: Readiness::Ready,
 //!     basis: Basis::Recognised,
-//!     composer: puppet_master_app_lib::agent_runs::readiness::ComposerState::Empty,
+//!     composer: pm_core::agent_runs::readiness::ComposerState::Empty,
 //!     pane_id: String::new(),
 //!     output_pos: None,
 //!     screen: String::new(),
@@ -51,11 +51,11 @@
 //!
 //! ```compile_fail,E0451
 //! // Nor an answer permit (a person's decision about one prompt on one pane, see `AnswerPermit`).
-//! let permit = puppet_master_app_lib::agent_runs::readiness::AnswerPermit {
+//! let permit = pm_core::agent_runs::readiness::AnswerPermit {
 //!     pane_id: String::new(),
 //!     prompt_id: String::new(),
 //!     fingerprint: String::new(),
-//!     decider: puppet_master_app_lib::agent_runs::readiness::Decider::Desktop,
+//!     decider: pm_core::agent_runs::readiness::Decider::Desktop,
 //!     output_pos: None,
 //!     used: std::cell::Cell::new(false),
 //! };
@@ -65,10 +65,10 @@
 //! private fields:
 //!
 //! ```
-//! fn takes(_typing: &puppet_master_app_lib::agent_runs::readiness::TypingPermit,
-//!          _gate: &puppet_master_app_lib::agent_runs::readiness::GatePermit,
-//!          _answer: &puppet_master_app_lib::agent_runs::readiness::AnswerPermit,
-//!          _verdict: &puppet_master_app_lib::agent_runs::readiness::Verdict) {}
+//! fn takes(_typing: &pm_core::agent_runs::readiness::TypingPermit,
+//!          _gate: &pm_core::agent_runs::readiness::GatePermit,
+//!          _answer: &pm_core::agent_runs::readiness::AnswerPermit,
+//!          _verdict: &pm_core::agent_runs::readiness::Verdict) {}
 //! ```
 
 pub use crate::pty::agent_proc::AgentProcess;

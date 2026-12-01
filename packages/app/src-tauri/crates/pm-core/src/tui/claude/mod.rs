@@ -163,6 +163,10 @@ impl TuiProfile for Claude {
         super::program_on_path("claude")
     }
 
+    fn sign_out_command(&self) -> Option<super::VersionCommand> {
+        Some(super::VersionCommand { program: super::executable("claude").ok()?, args: vec!["auth".into(), "logout".into()] })
+    }
+
     fn version_command(&self) -> Option<super::VersionCommand> {
         Some(super::VersionCommand {
             program: super::executable("claude").ok()?,

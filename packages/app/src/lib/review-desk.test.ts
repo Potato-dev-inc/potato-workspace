@@ -168,12 +168,12 @@ describe('reviewDeskError', () => {
 });
 
 describe('onReviewDeskRefresh', () => {
-  it('listens to the six refresh events of section 3.5 H', () => {
+  it('listens to the refresh events (section 3.5 H, and a restore)', () => {
     listen.mockResolvedValue(vi.fn());
     onReviewDeskRefresh(() => {});
     expect(listen.mock.calls.map((call) => call[0])).toEqual([...REVIEW_REFRESH_EVENTS]);
     expect(REVIEW_DESK_EVENT).toBe('review-desk://changed');
-    expect(REVIEW_REFRESH_EVENTS).toHaveLength(6);
+    expect(REVIEW_REFRESH_EVENTS).toHaveLength(7);
   });
 
   it('calls once, after the debounce, for a burst of events', async () => {
@@ -219,7 +219,7 @@ describe('onReviewDeskRefresh', () => {
     vi.advanceTimersByTime(REVIEW_REFRESH_DEBOUNCE_MS * 2);
 
     expect(cb).not.toHaveBeenCalled();
-    expect(offs).toHaveLength(6);
+    expect(offs).toHaveLength(7);
     for (const off of offs) expect(off).toHaveBeenCalledTimes(1);
   });
 

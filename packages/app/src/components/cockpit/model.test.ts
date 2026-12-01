@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { PaneData } from '../../hooks/usePaneRegistry';
-import { formatElapsed, groupPanes, matchesQuery, paneNames, receiptRows, resetPaneOrdinals, spawnLogLine, spinnerStatus, stateText } from './model';
+import { formatElapsed, groupPanes, liveLine, matchesQuery, paneNames, receiptRows, turnStoppedNow, resetPaneOrdinals, spawnLogLine, spinnerStatus, stateText } from './model';
 
 function pane(id: string, agent: string, status: string): PaneData {
   return {
@@ -103,5 +103,38 @@ describe('cockpit model', () => {
       { key: 'b.c', value: 'x' },
       { key: 'd', value: '1, 2' },
     ]);
+  });
+});
+
+describe('liveLine', () => {
+  it('says what a chat does now', () => {
+    expect(liveLine({ status: 'running', asking: true, editing: 2 })).toBe('Needs you');
+    expect(liveLine({ status: 'running', editing: 1, doing: 'Edit a.ts' })).toBe('Working · editing 1 file');
+    expect(liveLine({ status: 'running', doing: '  ' })).toBe('Working');
+    expect(liveLine({ status: 'idle', doneAgoMs: 120_000 })).toBe('Done · 2 min ago');
+    expect(liveLine({ status: 'idle' })).toBe('Idle');
+    expect(liveLine({ status: 'error', asking: true, doneAgoMs: 1 })).toBe('Error');
+    expect(liveLine({ status: 'away' })).toBe('Away');
+    expect(liveLine({ status: 'idle', stopped: true })).toBe('Stopped');
+    expect(liveLine({ status: 'running', stopped: true })).toBe('Working');
+  });
+});
+
+describe('turnStoppedNow: the summary arrives after the status', () => {
+  const summary = (kind: string) => ({ end: { kind } });
+  it('a finished turn after a stopped one never reads Stopped while its summary is on the way', () => {
+    const old = summary('stopped');
+    expect(turnStoppedNow('idle', old)).toBe(true);
+    expect(turnStoppedNow('running', old)).toBe(false);
+    expect(turnStoppedNow('idle', old)).toBe(false);
+    expect(turnStoppedNow('idle', summary('idle'))).toBe(false);
+  });
+  it('a stopped turn reads Stopped as soon as its summary lands, and after a reload', () => {
+    const old = summary('idle');
+    expect(turnStoppedNow('running', old)).toBe(false);
+    expect(turnStoppedNow('idle', old)).toBe(false);
+    expect(turnStoppedNow('idle', summary('stopped'))).toBe(true);
+    // After a reload nothing was seen at work: the stored summary speaks.
+    expect(turnStoppedNow('idle', summary('stopped'))).toBe(true);
   });
 });

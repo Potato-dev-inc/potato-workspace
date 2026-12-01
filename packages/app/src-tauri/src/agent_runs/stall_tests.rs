@@ -249,3 +249,26 @@ mod wake {
         assert_eq!(tracker.due(&[ask(0)], 60_000, &|_| true).len(), 1);
     }
 }
+
+fn nested(working: bool, settled: Option<&'static str>) -> crate::acp::chat::stall_support::NestedRun {
+    crate::acp::chat::stall_support::NestedRun { pane_id: "p1".into(), parent: "boss".into(), name: "helper".into(), working, settled }
+}
+
+#[test]
+fn a_helper_that_finishes_wakes_its_agent_once() {
+    let mut t = FinishTracker::default();
+    let never = |_: &str, _: u64| false;
+    assert!(t.look(&[nested(true, None)], 1, &never).is_empty(), "still working");
+    assert_eq!(t.look(&[nested(false, Some("finished"))], 2, &never).len(), 1, "turn ended");
+    t.mark_sent("p1");
+    assert!(t.look(&[nested(false, Some("finished"))], 3, &never).is_empty(), "no second note");
+}
+
+#[test]
+fn no_note_when_a_wait_already_returned_the_result_or_the_helper_was_never_seen_working() {
+    let mut t = FinishTracker::default();
+    t.look(&[nested(true, None)], 1, &|_, _| false);
+    assert!(t.look(&[nested(false, Some("finished"))], 2, &|_, since| since == 1).is_empty(), "caller got it");
+    let mut t = FinishTracker::default();
+    assert!(t.look(&[nested(false, Some("finished"))], 2, &|_, _| false).is_empty());
+}

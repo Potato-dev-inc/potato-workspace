@@ -72,14 +72,14 @@ describe('New agent page: pins', () => {
     expect(line()).toBeNull();
   });
 
-  it('shows the pinned model, mode, Force yes, fences and notes, asked for this agent and project', async () => {
+  it('shows the pinned model, mode, Always allow, fences and notes, asked for this agent and project', async () => {
     const { effective } = await mount({ model: 'gpt-5-mini', mode: 'plan', force_yes: true, force_yes_source: 'pin', notes: 'Run the tests first.', fences: ['secrets', 'config/prod.yml'] });
     expect(effective).toHaveBeenCalledWith('alpha', '/work/app');
     const text = line()?.textContent ?? '';
     expect(text).toContain('Pinned for new agents');
     expect(text).toContain('Model gpt-5-mini');
     expect(text).toContain('Mode plan');
-    expect(text).toContain('Force yes on');
+    expect(text).toContain('Always allow on');
     expect(text).toContain('2 fences');
     expect(text).toContain('Notes');
   });

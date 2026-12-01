@@ -92,9 +92,11 @@ const click = async (el: Element | null | undefined) => {
   if (!el) throw new Error('element not found');
   await act(async () => (el as HTMLElement).click());
 };
+/** Run in, Chat | Terminal, the copy switch, Workflow and the shortcut button sit behind "...": open it (once). */
+const openMore = () => act(async () => document.querySelector<HTMLButtonElement>('[data-testid="na-more"][aria-expanded="false"]')?.click());
 const pick = async (name: string) => {
-  await click(byId('na-workflow'));
-  await click([...document.querySelectorAll<HTMLElement>('[role=menuitemradio]')].find((o) => o.textContent === name));
+  await openMore();
+  await click([...byId('na-workflow')!.querySelectorAll<HTMLElement>('[role=radio]')].find((o) => o.textContent === name));
 };
 async function send(text = 'fix login') {
   const area = document.querySelector<HTMLTextAreaElement>('textarea')!;
@@ -109,6 +111,8 @@ describe('New agent page: Workflow dropdown', () => {
   it('is not drawn while the Labs switch is off', async () => {
     workflows = null;
     await mount();
+    await openMore();
+    expect(byId('na-pin')).not.toBeNull(); // the card is open
     expect(byId('na-workflow')).toBeNull();
     expect(byId('na-agent')).not.toBeNull();
   });
@@ -192,7 +196,7 @@ describe('New agent page: crews with no marked front', () => {
   it('shows the empty message only when there really are no crews', async () => {
     workflows = [];
     await mount();
-    await click(byId('na-workflow'));
+    await openMore();
     expect(document.body.textContent).toContain('No workflows yet. Make one on the Crews page.');
   });
 });
@@ -202,7 +206,7 @@ describe('New agent page: crews hidden because they need fixing', () => {
     workflows = [];
     hidden = 2;
     await mount();
-    await click(byId('na-workflow'));
+    await openMore();
     expect(document.body.textContent).toContain('Some crews need fixing on the Crews page.');
     expect(document.body.textContent).not.toContain('No workflows yet');
   });

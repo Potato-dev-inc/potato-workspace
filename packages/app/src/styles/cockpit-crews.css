@@ -35,8 +35,19 @@
 }
 .cockpit .ck-crew-role-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+/* A role's name keeps its words on one line; the agent picker moves under it when there is no room. */
+.cockpit .ck-crew-role-head .ck-crew-result-name {
+  flex: 0 0 auto;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.cockpit .ck-crew-role-head select {
+  flex: 1 1 12em;
+  min-width: 0;
 }
 .cockpit .ck-crew-role-name {
   flex: 1 1 auto;
@@ -56,11 +67,12 @@
 /* Start: a list of crews to pick from, then the folder. */
 .cockpit .ck-crew-item {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
 .cockpit .ck-crew-pick {
-  flex: 1 1 auto;
+  flex: 1 1 15em;
   min-width: 0;
   display: flex;
   align-items: baseline;
@@ -90,6 +102,11 @@
 .cockpit .ck-crew-name {
   font-size: 13px;
   font-weight: 600;
+}
+.cockpit .ck-crew-pick .ck-crew-role-meta {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: normal;
 }
 .cockpit .ck-crew-problem {
   flex-basis: 100%;

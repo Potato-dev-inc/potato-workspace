@@ -1,4 +1,5 @@
 // Pure helpers for the History tab.
+import { paneHeading } from './titles';
 import type { Checkpoint } from '../../lib/cockpit-api';
 import { t } from '../../i18n';
 
@@ -15,19 +16,32 @@ export function formatAgo(ms: number): string {
 
 /**
  * Row title. The backend label is plain English already ("Before turn 3"); the one that says
- * "a prompt" names who asked instead: "Before Claude's question (turn 3)".
+ * "a prompt" names who asked instead: "Before Claude's question (turn 3)". Said in the app's language.
  */
-export function checkpointTitle(c: Pick<Checkpoint, 'label'> & Partial<Pick<Checkpoint, 'kind' | 'turn'>>, agentName = 'the agent'): string {
-  if (c.kind === 'answer' && typeof c.turn === 'number') return `Before ${agentName}'s question (turn ${c.turn})`;
-  return c.label || 'Checkpoint';
+export function checkpointTitle(c: Pick<Checkpoint, 'label'> & Partial<Pick<Checkpoint, 'kind' | 'turn'>>, agentName?: string): string {
+  if (c.kind === 'answer' && typeof c.turn === 'number') return t('r24.hist.question', { agent: agentName ?? t('r24.hist.theAgent'), n: c.turn });
+  for (const [pattern, key] of BACKEND_LABELS) {
+    const m = pattern.exec(c.label);
+    if (m) return t(key, { n: m[1] ?? '' });
+  }
+  return c.label || t('r24.hist.checkpoint');
 }
+
+/** Rust `checkpoints::engine::label_for`: any other label shows as it is. */
+const BACKEND_LABELS = [
+  [/^Before turn (\d+)$/, 'r24.hist.before'],
+  [/^After turn (\d+)$/, 'r24.hist.after'],
+  [/^Before answering a prompt \(turn (\d+)\)$/, 'r24.hist.answer'],
+  [/^Before stopping \(turn (\d+)\)$/, 'r24.hist.stop'],
+  [/^Before undo$/, 'r24.hist.undo'],
+] as const;
 
 /** "3 files +12 −4", or "No file changes". */
 export function formatDelta(c: Pick<Checkpoint, 'files' | 'added' | 'deleted'> & Partial<Pick<Checkpoint, 'kind'>>): string {
   // A "Before undo" row says what was saved before the files went back, not a line count of its own.
   if (c.kind === 'undo' && c.files > 0) return t('r15far.hist.undoSaved', { count: c.files });
-  if (c.files === 0) return 'No file changes';
-  return `${c.files} ${c.files === 1 ? 'file' : 'files'} +${c.added} −${c.deleted}`;
+  if (c.files === 0) return t('inbox.doneNoChanges');
+  return `${t('r11.rd.files', { count: c.files })} +${c.added} −${c.deleted}`;
 }
 
 /**
@@ -71,7 +85,7 @@ export function folderKey(cwd: string | null | undefined): string | null {
 
 /** Display labels of the other panes whose folder is the same as this pane's folder. */
 export function panesSharingFolder(
-  panes: { info: { id: string; cwd: string | null } }[],
+  panes: { info: { id: string; cwd: string | null; title?: string | null } }[],
   names: Map<string, string>,
   paneId: string,
 ): string[] {
@@ -80,7 +94,7 @@ export function panesSharingFolder(
   if (!key) return [];
   return panes
     .filter((p) => p.info.id !== paneId && folderKey(p.info.cwd) === key)
-    .map((p) => names.get(p.info.id) ?? p.info.id);
+    .map((p) => paneHeading(p.info, names.get(p.info.id) ?? p.info.id).primary);
 }
 
 /**
@@ -92,12 +106,15 @@ export function sharedFolderWarning(labels: string[]): string | null {
   const shown = labels.slice(0, 2);
   const rest = labels.length - shown.length;
   let names: string;
-  if (rest > 0) names = `${shown.join(", ")} and ${rest} more`;
-  else if (shown.length === 2) names = `${shown[0]} and ${shown[1]}`;
+  if (rest > 0) names = t('r24.share.more', { names: shown.join(t('r24.share.sep')), n: rest });
+  else if (shown.length === 2) names = t('r24.share.two', { a: shown[0], b: shown[1] });
   else names = shown[0];
-  return labels.length === 1
-    ? `${names} also works in this folder. Its changes since then will be undone too.`
-    : `${names} also work in this folder. Their changes since then will be undone too.`;
+  return t('r24.share.undo', { count: labels.length, names });
+}
+
+/** The newest turn was undone (the turn review says when) and no turn has started since: "Undo last turn" has nothing left to do. */
+export function alreadyUndone(items: Pick<Checkpoint, 'kind' | 'atMs'>[], undoneAtMs: number | undefined): boolean {
+  return undoneAtMs !== undefined && !items.some((c) => c.kind !== 'undo' && c.atMs > undoneAtMs);
 }
 
 /**
@@ -108,6 +125,13 @@ export function lastTurnStart<T extends Pick<Checkpoint, 'turn' | 'kind'>>(items
   const turns = items.filter((c) => c.kind !== 'undo').map((c) => c.turn);
   if (turns.length === 0) return undefined;
   const turn = Math.max(...turns);
-  // Rust `find` walks newest first too, so the first match in list order is the same item.
-  return items.find((c) => c.turn === turn && c.kind === 'before');
+  // The turn's earliest "before" (the list is newest first).
+  const own = items.filter((c) => c.turn === turn && c.kind === 'before').pop();
+  if (own) return own;
+  // No "before" was written because nothing had changed since the turn before ended: it started there.
+  const end = items.findIndex((c) => c.turn === turn && c.kind === 'after');
+  if (end < 0) return undefined;
+  const at = items.findIndex((c, i) => i > end && c.turn !== turn && (c.kind === 'before' || c.kind === 'after'));
+  // An undo since that end moved the files, and what it left has no save point: nothing to go back to.
+  return at < 0 || items.slice(end + 1, at).some((c) => c.kind === 'undo') ? undefined : items[at];
 }

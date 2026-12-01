@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import { ChatComposer } from '../chat/ChatComposer';
 import { ChangesSection } from '../cockpit/rail/ChangesSection';
+import { useTaskView } from '../../lib/task-view';
 import { DragLayer } from './DragLayer';
 import { cancelDrag } from './dragStore';
 import { setFileDropSource, type WindowDropEvent } from '../../lib/fileDrop';
@@ -91,15 +92,20 @@ describe('drop a changed file on the chat box', () => {
     expect(chipNames()).toEqual([]);
   });
 
-  it('a click on the card item still opens Changes and does not drag', async () => {
+  it('a click on the card item still opens the file in the dock and does not drag', async () => {
     const open = vi.fn();
-    await act(async () => root.render(<ChangesSection paneId="p1" status="idle" canCreatePr={false} showDone={false} outputs={[{ path: 'C:/proj/src/a.ts', tool: 'Edit', wrote: true }]} cwd="C:/proj" onOpenChanges={open} />));
+    function Probe() {
+      const file = useTaskView('p1')?.view;
+      return <output>{file?.kind === 'file' ? file.path : ''}</output>;
+    }
+    await act(async () => root.render(<><ChangesSection paneId="p1" status="idle" canCreatePr={false} showDone={false} outputs={[{ path: 'C:/proj/src/a.ts', tool: 'Edit', wrote: true }]} cwd="C:/proj" onOpenChanges={open} /><Probe /></>));
     const item = host.querySelector<HTMLElement>('.rp-row.rp-btn')!;
     await fire(item, 'pointerdown', 20, 20);
     await fire(window, 'pointermove', 22, 21);
     await fire(window, 'pointerup', 22, 21);
     await act(async () => item.click());
-    expect(open).toHaveBeenCalledTimes(1);
+    expect(open).not.toHaveBeenCalled();
+    expect(host.querySelector('output')!.textContent).toBe('src/a.ts');
   });
 
   it('Esc cancels the drag: no chip', async () => {

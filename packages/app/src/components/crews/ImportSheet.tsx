@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useT } from '../../i18n';
 import { DEFAULT_AGENT, crewErrorText, type CrewShareCheck, type CrewsApi } from '../../lib/crews-api';
 import { useSheetKeys } from '../cockpit/Sheet';
+import { backendText } from '../../lib/backendWords';
 
 export function ImportSheet({
   found,
@@ -34,7 +35,7 @@ export function ImportSheet({
         return;
       }
       const first = out.errors[0];
-      setError(first?.code === 'CREW_NAME_TAKEN' ? t('crewcanvas.nameTaken') : (first?.message ?? t('crewcanvas.saveFailed')));
+      setError(first?.code === 'CREW_NAME_TAKEN' ? t('crewcanvas.nameTaken') : (first ? backendText(first.message) : t('crewcanvas.saveFailed')));
     } catch (err) {
       setError(crewErrorText(err) || t('crewcanvas.saveFailed'));
     }
@@ -64,7 +65,7 @@ export function ImportSheet({
             <p>{t('crewimport.problems')}</p>
             <ul>
               {found.problems.map((p, i) => (
-                <li key={`${p.code}-${i}`}>{p.message}</li>
+                <li key={`${p.code}-${i}`}>{backendText(p.message)}</li>
               ))}
             </ul>
           </div>

@@ -231,7 +231,7 @@ export function PhoneChatView({
   const outbox = usePaneOutbox(outboxTransport, paneId, canSend, true);
   const userTexts = useMemo(() => grouped.turns.flatMap((turn) => (turn.user ? [turn.user.text] : [])), [grouped.turns]);
   const { bubbles, hide } = usePendingBubbles(outbox.messages, userTexts);
-  const pending = canSend ? <PendingMessages messages={bubbles} onCancel={outbox.cancel} onHold={outbox.hold} onEdit={outbox.edit} onHide={hide} onRetry={(text) => outbox.send(text)} onStartFresh={canType && bridge?.acpCancel ? () => void bridge.acpCancel?.(paneId).catch(() => undefined) : undefined} /> : undefined;
+  const pending = canSend ? <PendingMessages messages={bubbles} onCancel={outbox.cancel} onHold={outbox.hold} onEdit={outbox.edit} onHide={hide} onRetry={outbox.send} onStartFresh={canType && bridge?.acpCancel ? () => void bridge.acpCancel?.(paneId).catch(() => undefined) : undefined} /> : undefined;
   const t = useT();
   const dockState = usePhoneDockState(paneId);
 
@@ -267,11 +267,12 @@ export function PhoneChatView({
   // What the header and drawer say about this chat: a message on its way, how long the last turn took, the plan size, a label.
   const sending = outbox.messages.some((m) => m.state === 'sending');
   const lastEnded = lastTurn?.end ? lastTurn : null;
+  const stopped = !working && (lastEnded?.ending?.reason === 'stopped' || lastEnded?.outcome === 'interrupted');
   const planTotal = useMemo(() => currentPlan(grouped.turns).length || null, [grouped.turns]);
   const firstText = grouped.turns.find((turn) => turn.user)?.user?.text ?? null;
   useEffect(() => {
-    publishChatMeta(paneId, { sending, doneMs: working ? null : (lastEnded?.durationMs ?? null), total: planTotal, label: labelFromMessage(firstText) });
-  }, [paneId, sending, working, lastEnded?.durationMs, planTotal, firstText]);
+    publishChatMeta(paneId, { sending, doneMs: working ? null : (lastEnded?.durationMs ?? null), stopped, total: planTotal, label: labelFromMessage(firstText) });
+  }, [paneId, sending, working, lastEnded?.durationMs, stopped, planTotal, firstText]);
   const readAll = useCallback((turnId: string) => {
     const node = document.querySelector(`[data-turn-id="${turnId.replace(/["\\]/g, '')}"]`);
     node?.scrollIntoView?.({ block: 'start' });

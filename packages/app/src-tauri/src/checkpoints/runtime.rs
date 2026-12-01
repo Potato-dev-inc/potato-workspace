@@ -96,6 +96,8 @@ pub const TOO_BIG_RECHECK_MS: u64 = 5 * 60_000;
 struct State {
     last_status: HashMap<String, String>,
     last_at: HashMap<String, u64>,
+    /// When each (pane, kind) was last captured, and for which turn: the debounce of a pane that has turn numbers.
+    edges: HashMap<(String, &'static str), (u64, u32)>,
 }
 
 pub struct Runtime {
@@ -210,17 +212,27 @@ impl Runtime {
                 return Err(Outcome::TooBig(known.bytes));
             }
         }
+        let turn = self.env.turn_hint(pane_id, kind);
         {
             let mut state = self.state.lock();
-            if let Some(last) = state.last_at.get(pane_id) {
-                let age = now.saturating_sub(*last);
+            let edge = (pane_id.to_string(), kind.as_str());
+            // With turn numbers, only a repeat of the same edge of the same turn waits: a new turn's start, and a turn's
+            // end, must be saved at once, or what the person changes in between is credited to the agent.
+            let last = match turn {
+                Some(turn) => state.edges.get(&edge).filter(|(_, t)| *t == turn).map(|(at, _)| *at),
+                None => state.last_at.get(pane_id).copied(),
+            };
+            if let Some(last) = last {
+                let age = now.saturating_sub(last);
                 if age < DEBOUNCE_MS && !bypass_debounce {
                     return Err(Outcome::Debounced { retry_in_ms: DEBOUNCE_MS - age });
                 }
             }
             state.last_at.insert(pane_id.to_string(), now);
+            if let Some(turn) = turn {
+                state.edges.insert(edge, (now, turn));
+            }
         }
-        let turn = self.env.turn_hint(pane_id, kind);
         match engine::snapshot_numbered(&project, pane_id, kind, note, now, &self.limits(), turn) {
             Ok(snapshot) => {
                 if self.too_big.lock().remove(&project).is_some() {
@@ -250,6 +262,10 @@ impl Runtime {
     /// Add a journal row for a save point that was really created. A journal that cannot be written
     /// is logged and ignored: it never breaks a snapshot.
     fn note_created(&self, project: &std::path::Path, key: &str, c: &Checkpoint, agent_type: &str) {
+        // A turn that ended without changing anything is not a moment of the day.
+        if c.kind == "after" && c.files == 0 {
+            return;
+        }
         let Some(journal) = self.journal() else { return };
         let who = crate::timeline::Who { agent_type: agent_type.to_string(), chat_title: self.env.pane_title(key).unwrap_or_default(), via_phone: false };
         let row = crate::timeline::Row::from_checkpoint(&project.to_string_lossy(), key, c, &who);
@@ -289,6 +305,12 @@ impl Runtime {
     /// Go back to the save point `key`/`id` of `project` from the Today page. The chat that made it may be
     /// closed. Refused while any chat works in the folder. The safety copy goes to the `day` series.
     pub fn go_back(&self, project: &std::path::Path, key: &str, id: &str) -> Result<RestoreReport, CheckpointError> {
+        self.go_back_with(project, key, id, false)
+    }
+
+    /// [`Runtime::go_back`]; refused with `ChangedSince` when edits made after the agent finished would be replaced,
+    /// unless `force` (the person has seen which and said to replace them).
+    pub fn go_back_with(&self, project: &std::path::Path, key: &str, id: &str, force: bool) -> Result<RestoreReport, CheckpointError> {
         if !self.env.settings().enabled {
             return Err(CheckpointError::Disabled);
         }
@@ -298,8 +320,15 @@ impl Runtime {
         if let Some(busy) = self.busy_in_folder(project) {
             return Err(busy);
         }
+        if !force {
+            let edited = engine::edited_since(project, key, id, &self.limits())?;
+            if !edited.is_empty() {
+                return Err(CheckpointError::ChangedSince(edited));
+            }
+        }
         let target = engine::list(project, key).ok().and_then(|items| items.into_iter().find(|c| c.id == id));
         let report = engine::restore_at(project, key, id, false, self.env.now_ms(), &self.limits())?;
+        files_restored(key);
         if let Some(made) = &report.safety_made {
             self.note_created(project, engine::DAY_KEY, made, "");
         }
@@ -367,20 +396,31 @@ impl Runtime {
         engine::last_turn_patch(&project, pane_id, max_bytes)
     }
 
-    /// Restore files to checkpoint `id`. Refused while the pane is running.
+    /// Restore files to checkpoint `id`. Refused while the pane is running, and with `ChangedSince` when edits made
+    /// after the agent finished would be replaced.
     pub fn restore(&self, pane_id: &str, id: &str) -> Result<RestoreReport, CheckpointError> {
+        self.restore_with(pane_id, id, false)
+    }
+
+    /// [`Runtime::restore`]; `force`: the person has seen which newer edits go and said to replace them.
+    pub fn restore_with(&self, pane_id: &str, id: &str, force: bool) -> Result<RestoreReport, CheckpointError> {
         let (project, pane) = self.project_of(pane_id)?;
         if pane.status == "running" && self.env.run_open(pane_id, &pane) {
             return Err(CheckpointError::RunOpen);
         }
+        if !force && pane.status != "running" {
+            let edited = engine::edited_since(&project, pane_id, id, &self.limits())?;
+            if !edited.is_empty() {
+                return Err(CheckpointError::ChangedSince(edited));
+            }
+        }
         // Read before the files move. Best effort: a target that cannot be found is simply not noted.
         let target = self.list(pane_id).ok().and_then(|items| items.into_iter().find(|c| c.id == id));
         let report = engine::restore(&project, pane_id, id, pane.status == "running", self.env.now_ms(), &self.limits())?;
+        files_restored(pane_id);
         if let Some(made) = &report.safety_made {
             self.note_created(&project, pane_id, made, &pane.agent_type);
         }
-        // The safety snapshot counts as this pane's latest automatic snapshot.
-        self.state.lock().last_at.insert(pane_id.to_string(), self.env.now_ms());
         // Scores counts the turns this Undo put back. Best effort: a log error never breaks Undo.
         if let Some(target) = target {
             crate::scores::undo_log::note_restore(pane_id, &target.kind, target.at_ms, self.env.now_ms());
@@ -401,14 +441,13 @@ impl Runtime {
     }
 
     /// Put one file back to its state in checkpoint `before_id`. Refused while the pane is working.
-    pub fn put_back(&self, pane_id: &str, before_id: &str, path: &str) -> Result<super::turn_review::PutBackReport, CheckpointError> {
+    pub fn put_back(&self, pane_id: &str, before_id: &str, path: &str, force: bool) -> Result<super::turn_review::PutBackReport, CheckpointError> {
         let (project, pane) = self.project_of(pane_id)?;
         if pane.status == "running" && self.env.run_open(pane_id, &pane) {
             return Err(CheckpointError::RunOpen);
         }
-        let report = super::turn_review::put_back(&project, pane_id, before_id, path, pane.status == "running", self.env.now_ms(), &self.limits())?;
-        // The safety snapshot counts as this pane's latest automatic snapshot.
-        self.state.lock().last_at.insert(pane_id.to_string(), self.env.now_ms());
+        let report = super::turn_review::put_back(&project, pane_id, before_id, path, pane.status == "running", self.env.now_ms(), &self.limits(), force)?;
+        files_restored(pane_id);
         Ok(report)
     }
 
@@ -434,12 +473,12 @@ impl Runtime {
         engine::before_of(&items, started_at_ms).map(|c| c.id.clone())
     }
 
-    /// The id of the newest "after" checkpoint (the end of the latest finished turn). `None` = checkpoints
+    /// The id of the newest "after" checkpoint of a turn that was not undone. `None` = checkpoints
     /// are off or the pane has no finished turn yet (Review Desk: the end of a range of turns).
     #[allow(dead_code)] // read by Review Desk (its gather and detail)
     pub fn last_after_id(&self, pane_id: &str) -> Option<String> {
-        let items = self.list(pane_id).ok()?;
-        engine::latest_after(&items).map(|c| c.id.clone())
+        let (project, _) = self.project_of(pane_id).ok()?;
+        super::turn_review::last_standing_after(&project, pane_id)
     }
 
     /// Restore to the newest checkpoint taken before the latest turn (for "Undo last turn").
@@ -450,11 +489,26 @@ impl Runtime {
     }
 }
 
+/// Tells every window that a restore or a Put back moved a chat's files, whoever asked (this window, another, the phone).
+fn files_restored(pane_id: &str) {
+    pm_core::host::emit("checkpoints://restored", serde_json::json!({ "paneId": pane_id }));
+}
+
 /// The checkpoint that marks the start of the latest turn: the earliest "before" checkpoint of
 /// the highest turn number.
 pub fn last_turn_start(items: &[Checkpoint]) -> Option<&Checkpoint> {
     let turn = items.iter().filter(|c| c.kind != "undo").map(|c| c.turn).max()?;
-    items.iter().find(|c| c.turn == turn && c.kind == "before")
+    if let Some(own) = items.iter().find(|c| c.turn == turn && c.kind == "before") {
+        return Some(own);
+    }
+    // No "before" was written because nothing had changed since the turn before ended: it started there.
+    let end = items.iter().position(|c| c.turn == turn && c.kind == "after")?;
+    let prev = items[..end].iter().rev().find(|c| c.turn != turn && (c.kind == "before" || c.kind == "after"))?;
+    // An undo since that end moved the files: the turn started from what the undo left, not from where the last turn ended.
+    // That state has no save point of its own, so there is nothing to go back to.
+    let id = |c: &Checkpoint| c.id.parse::<u64>().unwrap_or(0);
+    let undone_after = items.iter().any(|c| c.kind == "undo" && id(c) > id(prev) && id(c) < id(&items[end]));
+    (!undone_after).then_some(prev)
 }
 
 struct LiveEnv;

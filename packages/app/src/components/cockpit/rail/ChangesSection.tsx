@@ -6,7 +6,8 @@ import { errorCode, errorSentence } from '../../../lib/sayError';
 import { plainMergeError } from '../Changes';
 import { useT } from '../../../i18n';
 import { useHost } from '../../../lib/host/context';
-import { openFileTab } from '../../../lib/file-tabs';
+import { useGoneFiles, useWatchedFiles } from '../../../lib/gone-files';
+import { openFileSide } from '../../../lib/file-tabs';
 import type { OutputFile } from '../../../lib/sessionChatModel';
 import { dropStaleDecisions, isPutBack, keepFile, stateOf, useReviewMarks, useTurnReview, type ReviewFile } from '../../../lib/turn-review';
 import { dragSourceProps } from '../../dnd/dragSourceProps';
@@ -104,7 +105,7 @@ export function ChangesSection({
   const local = useHost().place.kind === 'local';
   const ownApi = useWorktreeApi(paneId);
   const mergeApi: Pick<typeof cockpitApi, 'worktreeMerge'> = givenMerge ?? ownApi;
-  const { load } = useTurnReview(paneId, `${status}|${turnKey}`, undefined, status !== 'running');
+  const { load, reload } = useTurnReview(paneId, `${status}|${turnKey}`, undefined, status !== 'running');
   useReviewMarks();
   const [thenOpen, setThenOpen] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -114,15 +115,27 @@ export function ChangesSection({
   useEffect(() => dropStaleDecisions(paneId, turnFiles), [paneId, turnFiles]);
   // A file put back is no longer a change (its Undo brings it back); the chat's write events still name it, so they are filtered too.
   const reviewFiles = turnFiles.filter((f) => stateOf(paneId, f).decision !== 'back');
-  const rows = changeRows(reviewFiles, outputs.filter((o) => (!local || insideProject(cwd, o.path)) && !isPutBack(paneId, relativeTo(cwd, o.path), o.at ?? null)));
+  // Only the last turn is known to have changed nothing: "No changes yet" would deny an earlier turn's edit.
+  const lastTurnOnly = load.state === 'ready' && !load.review.undoneAtMs && turnFiles.length === 0 && !worktree;
+  // A review that exists and lists no files (a read-only turn) agrees with Review: the chat's older writes do not make "Changes" say 1 file.
+  // A chat on a copy keeps them: its unmerged work needs Review and Create PR.
+  const rows = changeRows(reviewFiles, lastTurnOnly ? [] : outputs.filter((o) => (!local || insideProject(cwd, o.path)) && !isPutBack(paneId, relativeTo(cwd, o.path), o.at ?? null)));
+  const goneOf = useGoneFiles();
+  useWatchedFiles(paneId, 'chg', cwd, local ? rows.map((r) => relativeTo(cwd, r.path)) : []);
   const totals = changeTotals(rows);
   const top = topChanges(rows).slice(0, SHOWN);
   const empty = rows.length === 0;
   const keptPaths = new Set(reviewFiles.filter((f) => stateOf(paneId, f).decision === 'kept').map((f) => f.path));
-  const allKept = reviewFiles.length > 0 && keptPaths.size === reviewFiles.length;
+  const changedPaths = new Set(reviewFiles.filter((f) => f.changedSince).map((f) => f.path));
+  // A file changed after the turn cannot be kept: it does not hold the others back.
+  const keepable = reviewFiles.length - changedPaths.size;
+  const allKept = keepable > 0 && keptPaths.size === keepable;
 
   /** Marks every file of the turn as kept: the same Keep as Review's file-by-file list. */
-  const markAllKept = () => reviewFiles.forEach((f) => keepFile(paneId, f));
+  const markAllKept = () => {
+    reviewFiles.forEach((f) => keepFile(paneId, f));
+    reload();
+  };
   const keepAll = async () => {
     setKeepError(null);
     if (!worktree) {
@@ -151,7 +164,7 @@ export function ChangesSection({
   return (
     <RailSection id="chg" title={t('rail.chg.title')} summary={summary}>
       {empty ? (
-        <div className="rp-row is-empty">{t('rail.chg.none')}</div>
+        <div className="rp-row is-empty">{t(lastTurnOnly ? 'review.none' : 'rail.chg.none')}</div>
       ) : (
         <>
           <div className="rp-row" data-testid="rail-changes-total">
@@ -160,26 +173,32 @@ export function ChangesSection({
               <Numbers added={totals.added} deleted={totals.deleted} />
             </span>
           </div>
-          {top.map((row) => (
-            <button
-              key={row.path}
-              type="button"
-              className="rp-row rp-btn"
-              title={row.path}
-              onClick={() => (onOpenChanges ? onOpenChanges() : openFileTab(paneId, relativeTo(cwd, row.path)))}
-              {...dragSourceProps({ kind: 'file', id: row.path, label: baseName(row.path), meta: { abs: row.path } })}
-            >
-              {row.status && <span className={`rp-mk is-${row.status.toLowerCase()}`}>{row.status.charAt(0)}</span>}
-              <FileGlyph name={row.path} />
-              <span className="rp-name">{baseName(row.path)}</span>
-              {row.lineEndingsOnly ? <span className="rp-v is-dim rp-small">{t('rail.chg.lineEndings')}</span> : <Numbers added={row.added} deleted={row.deleted} />}
-              {keptPaths.has(row.path) && (
-                <span className="rp-v is-ok rp-small" data-testid="rail-row-kept">
-                  {t('rail.chg.kept')}
-                </span>
-              )}
-            </button>
-          ))}
+          {top.map((row) => {
+            // Deleted after the turn: the turn's own letter and numbers no longer say what is there.
+            const gone = row.status !== 'D' && goneOf(paneId, relativeTo(cwd, row.path)) !== null;
+            const letter = gone ? 'D' : row.status.charAt(0);
+            return (
+              <button
+                key={row.path}
+                type="button"
+                className="rp-row rp-btn"
+                title={row.path}
+                onClick={() => openFileSide(paneId, relativeTo(cwd, row.path))}
+                {...dragSourceProps({ kind: 'file', id: row.path, label: baseName(row.path), meta: { abs: row.path } })}
+              >
+                {letter && <span className={`rp-mk is-${letter.toLowerCase()}`}>{letter}</span>}
+                <FileGlyph name={row.path} />
+                <span className="rp-name" style={gone ? { textDecoration: 'line-through' } : undefined}>{baseName(row.path)}</span>
+                {gone ? <span className="rp-v is-dim rp-small">{t('rail.out.gone')}</span> : row.lineEndingsOnly ? <span className="rp-v is-dim rp-small">{t('rail.chg.lineEndings')}</span> : <Numbers added={row.added} deleted={row.deleted} />}
+                {changedPaths.has(row.path) && <span className="rp-v is-dim rp-small">{t('review.changedAfter')}</span>}
+                {keptPaths.has(row.path) && (
+                  <span className="rp-v is-ok rp-small" data-testid="rail-row-kept">
+                    {t('rail.chg.kept')}
+                  </span>
+                )}
+              </button>
+            );
+          })}
           {rows.length > SHOWN && onOpenChanges && (
             <button type="button" className="rp-row rp-more" onClick={onOpenChanges}>
               {t('rail.chg.showAll', { n: rows.length })}
@@ -195,7 +214,7 @@ export function ChangesSection({
               {t('rail.chg.review')}
             </button>
           )}
-          {reviewFiles.length > 0 &&
+          {keepable > 0 &&
             (allKept ? (
               <span className="rp-v is-ok rp-small rp-kept-all" role="status">
                 {t('rail.chg.kept')}

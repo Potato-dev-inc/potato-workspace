@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// P4a: Ask aside, Share, Hand off, closed chats and chat search on a chat of another PC. Each goes through the far host to the far call
+// P4a: Side question, Share, Pass to another agent, closed chats and chat search on a chat of another PC. Each goes through the far host to the far call
 // table (`pclink/calls.rs`, the `P4a` block); this PC only draws, and saves a shared chat with its own Save dialog.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -44,7 +44,7 @@ describe('the P4a rows', () => {
   });
 });
 
-describe('Ask aside', () => {
+describe('Side question', () => {
   it('asks the far PC with the same args as a local ask, the pane id turned into that PC\'s own', async () => {
     const { host, request } = setup();
     request.mockResolvedValue({ status: 200, body: { answer: 'a' } } as never);
@@ -147,7 +147,7 @@ describe('chat search across places', () => {
   });
 });
 
-describe('Hand off on a far chat', () => {
+describe('Pass to another agent on a far chat', () => {
   it('every step goes to the far PC under the pane\'s own id, and the second agent starts there on the same project', async () => {
     const { host, client, request } = setup();
     request.mockImplementation((async (_n: string, _m: string, path: string) => {

@@ -33,5 +33,5 @@ pub async fn agent_login_states(fresh: Option<bool>) -> Result<Vec<crate::usage:
 pub(crate) fn login_states(fresh: bool) -> Vec<crate::usage::OwnSignIn> {
     let env = |key: &str| std::env::var(key).ok();
     let probe = crate::usage::HiddenProbe { reuse: !fresh };
-    crate::usage::own_sign_ins(&crate::usage::live_agents(), &env, crate::project_path::home_dir().as_deref(), &probe)
+    crate::usage::own_sign_ins(&crate::usage::live_agents(), &env, crate::project_path::home_dir().as_deref(), &probe, &crate::usage::login_read_states())
 }

@@ -466,8 +466,10 @@ fn an_invite_needs_its_code_its_link_and_the_admins_yes() {
     assert!(inv.is_open(NOW) && !inv.is_open(NOW + invite::INVITE_TTL_MS + 1), "10 minutes");
     let link = membership::invite_link(&roster, &maya, Some("https://relay.example.com"), None, &inv.id).unwrap();
     let url = link.to_url();
-    assert!(url.starts_with("pm://team/join?") && !url.contains(&code), "the code is not in the link");
+    assert!(url.starts_with("https://relay.example.com/join#v=1&") && !url.contains(&code), "the code is not in the link");
     assert_eq!(InviteLink::parse(&url).unwrap(), link);
+    let old = InviteLink::parse(" pm://team/join?v=1&t=secret ").unwrap_err();
+    assert!(old.starts_with("This invite is from an older Potato Workspace.") && !old.contains("secret"), "{old}");
     // A link whose team id doesn't match its admin key.
     let tampered = url.replace(&format!("a={}", link.root), &format!("a={}", key_id(&ed25519_dalek::SigningKey::from_bytes(&[8; 32]))));
     assert!(InviteLink::parse(&tampered).is_err());
@@ -607,6 +609,59 @@ fn relay_end_to_end_create_invite_join_push_and_card_with_metadata_only_on_the_r
 
     leo_wire.stop();
     poll_wire.stop();
+}
+
+/// "My domain": the admin's app talks to its own relay over loopback, a teammate through the phone server.
+#[test]
+fn through_my_domain_two_apps_exchange_a_card() {
+    use crate::team::own_relay;
+    let _turn = own_relay::TEST_TURN.lock();
+    let dir = std::env::temp_dir().join(format!("pm-own-relay-e2e-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let pwa = crate::pwa_server::spawn_test_server(dir.clone(), dir.join("bridge.port"));
+    let public = format!("http://{pwa}");
+    *own_relay::TEST_DOMAIN.lock() = Some(public.clone());
+    own_relay::enable(&dir).unwrap();
+    let dial = own_relay::dial_for(&public);
+    assert_ne!(dial, public, "this app dials the relay directly");
+    assert_eq!(own_relay::dial_for("https://other.example.com"), "https://other.example.com");
+    assert_eq!(crate::team::transport::relay::check_health(&dial).unwrap(), dial);
+    let wire = |team: &str, keys: &KeyStore| -> Arc<dyn TeamTransport> {
+        Arc::new(RelayTransport::new(&dial, team, keys.device_sign().unwrap()).unwrap().shown_as(&public))
+    };
+
+    let maya = person("maya");
+    let mut roster = membership::create_team("Acme", "Maya", &maya, |team| Ok(wire(team, &maya)), NOW).unwrap();
+    let maya_wire = wire(&roster.team, &maya);
+    assert_eq!(maya_wire.detail().unwrap().host, Some(pwa.to_string()), "the status names the domain, not the loopback port");
+    let (inv, code) = invite::new_invite(now());
+    let link = membership::invite_link(&roster, &maya, Some(&public), None, &inv.id).unwrap();
+    let leo = person("leo");
+    let leo_wire = RelayTransport::new(&public, &link.team, leo.device_sign().unwrap()).unwrap();
+    membership::send_join(&link, &code, "Leo", None, &leo, &leo_wire, now()).unwrap();
+    let request = maya_wire.joins().unwrap().iter().find_map(|j| invite::open_join(&maya.device_kem().unwrap(), j)).unwrap();
+    membership::approve(&mut roster, &request, &maya, maya_wire.as_ref(), now()).unwrap();
+    let leo_roster = membership::try_finish_join(&link, &leo, &leo_wire).unwrap().expect("Leo is in");
+
+    let leo_rx = leo_wire.subscribe(0).unwrap();
+    let event = event_from(&maya, &roster.team, now());
+    let sealed = Session::new(roster.clone(), maya.clone()).seal(&Payload::Event { event: event.clone() }, 1, now()).unwrap();
+    maya_wire.send(&sealed).unwrap();
+    let inbound = loop {
+        let inbound = leo_rx.recv_timeout(Duration::from_secs(20)).expect("an envelope arrives");
+        if inbound.envelope.id == event.id {
+            break inbound;
+        }
+    };
+    assert_eq!(leo_wire.status(), "live", "the WebSocket goes through the domain");
+    let verified = opened_event(Session::new(leo_roster.clone(), leo.clone()).open(&inbound.envelope, &mut SeqTracker::default(), now()));
+    let mut store = TeamStore::default();
+    assert!(matches!(ingest(&mut store, &config_for(&leo, &leo_roster, "Leo"), verified, now()), Ingested::Card(_)));
+
+    leo_wire.stop();
+    own_relay::disable();
+    *own_relay::TEST_DOMAIN.lock() = None;
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

@@ -67,7 +67,7 @@ export const settingsRows = {
   "settings.row.shortcut-next-needs-me.hint": "Works while Potato Workspace is in front.",
   "settings.row.shortcut-mode-toggle.label": "Switch between one window at a time and a window per agent, from any app",
   "settings.row.shortcut-mode-toggle.hint": "Works from any app, even when this window is hidden.",
-  "settings.row.shortcut-ask-aside.label": "Ask aside: a side question that does not write into the chat",
+  "settings.row.shortcut-ask-aside.label": "Side question: a side question that does not write into the chat",
   "settings.row.shortcut-ask-aside.hint": "Works while Potato Workspace is in front.",
   "settings.row.shortcut-remember.label": "Remember the selected text for all agents",
   "settings.row.shortcut-remember.hint": "Works while Potato Workspace is in front.",

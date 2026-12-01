@@ -18,6 +18,7 @@
     "id": "t:toolu_01MoD8SXECMPsAAfsTc2UDpQ",
     "input": {
       "file_path": "D:\\pm-hunt\\demo-a\\spike.txt",
+      "line": 1,
       "new_string": "ok",
       "old_string": ""
     },

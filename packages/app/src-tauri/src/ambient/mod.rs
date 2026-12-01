@@ -40,6 +40,12 @@ pub fn window_title(agent_id: &str, pane_id: &str, title: Option<&str>) -> Strin
 
 /// A title changed: refresh every window's pane list, the pop-out window title and the tray menu.
 pub fn announce_title_change(app: &AppHandle, pane_id: &str) {
+    // A saved chat keeps its title across a restart.
+    let conversations = crate::acp::conversations::global();
+    let (title, user) = (store::get(pane_id), store::is_user_set(pane_id));
+    if conversations.record(pane_id).is_some_and(|r| r.title != title || r.title_user != user) {
+        conversations.update(pane_id, |r| (r.title, r.title_user) = (title, user));
+    }
     if let Some(window) = app.get_webview_window(&crate::pane_windows::window_label(pane_id)) {
         let agent = app
             .try_state::<crate::AppState>()

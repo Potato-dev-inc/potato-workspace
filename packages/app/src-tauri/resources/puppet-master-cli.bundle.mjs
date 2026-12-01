@@ -12,7 +12,7 @@ import { existsSync as existsSync2, readFileSync as readFileSync3 } from "node:f
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 import { dirname as dirname3, join as join3, resolve as resolve3 } from "node:path";
 
-// node_modules/zod/v3/external.js
+// ../integ2/node_modules/zod/v3/external.js
 var external_exports = {};
 __export(external_exports, {
   BRAND: () => BRAND,
@@ -124,7 +124,7 @@ __export(external_exports, {
   void: () => voidType
 });
 
-// node_modules/zod/v3/helpers/util.js
+// ../integ2/node_modules/zod/v3/helpers/util.js
 var util;
 (function(util2) {
   util2.assertEqual = (_) => {
@@ -258,7 +258,7 @@ var getParsedType = (data) => {
   }
 };
 
-// node_modules/zod/v3/ZodError.js
+// ../integ2/node_modules/zod/v3/ZodError.js
 var ZodIssueCode = util.arrayToEnum([
   "invalid_type",
   "invalid_literal",
@@ -376,7 +376,7 @@ ZodError.create = (issues) => {
   return error;
 };
 
-// node_modules/zod/v3/locales/en.js
+// ../integ2/node_modules/zod/v3/locales/en.js
 var errorMap = (issue, _ctx) => {
   let message;
   switch (issue.code) {
@@ -479,7 +479,7 @@ var errorMap = (issue, _ctx) => {
 };
 var en_default = errorMap;
 
-// node_modules/zod/v3/errors.js
+// ../integ2/node_modules/zod/v3/errors.js
 var overrideErrorMap = en_default;
 function setErrorMap(map) {
   overrideErrorMap = map;
@@ -488,7 +488,7 @@ function getErrorMap() {
   return overrideErrorMap;
 }
 
-// node_modules/zod/v3/helpers/parseUtil.js
+// ../integ2/node_modules/zod/v3/helpers/parseUtil.js
 var makeIssue = (params) => {
   const { data, path, errorMaps, issueData } = params;
   const fullPath = [...path, ...issueData.path || []];
@@ -598,14 +598,14 @@ var isDirty = (x) => x.status === "dirty";
 var isValid = (x) => x.status === "valid";
 var isAsync = (x) => typeof Promise !== "undefined" && x instanceof Promise;
 
-// node_modules/zod/v3/helpers/errorUtil.js
+// ../integ2/node_modules/zod/v3/helpers/errorUtil.js
 var errorUtil;
 (function(errorUtil2) {
   errorUtil2.errToObj = (message) => typeof message === "string" ? { message } : message || {};
   errorUtil2.toString = (message) => typeof message === "string" ? message : message?.message;
 })(errorUtil || (errorUtil = {}));
 
-// node_modules/zod/v3/types.js
+// ../integ2/node_modules/zod/v3/types.js
 var ParseInputLazyPath = class {
   constructor(parent, value, path, key) {
     this._cachedPath = [];
@@ -4053,14 +4053,14 @@ var coerce = {
 };
 var NEVER = INVALID;
 
-// packages/shared/dist/agents.js
+// ../integ2/packages/shared/dist/agents.js
 var AGENT_ID_PATTERN = /^[a-z][a-z0-9_]{1,31}$/;
 var AgentTypeSchema = external_exports.string().regex(AGENT_ID_PATTERN, "agent_type must match ^[a-z][a-z0-9_]{1,31}$");
 function getDefaultTerminalAgentType(_platform) {
   return "opencode_native";
 }
 
-// packages/shared/dist/protocol.js
+// ../integ2/packages/shared/dist/protocol.js
 var PaneStatusSchema = external_exports.enum(["running", "waiting_input", "error", "idle"]);
 var PanePlaceSchema = external_exports.object({
   kind: external_exports.string(),
@@ -4134,7 +4134,7 @@ var BRIDGE_PANE_KEY_HEADER = "X-Potato-Workspace-Pane-Key";
 var BRIDGE_PANE_KEY_ENV = "POTATO_WORKSPACE_PANE_KEY";
 var BRIDGE_HTTP_PORT_RANGE = { min: 17421, max: 17499 };
 
-// packages/shared/dist/schemas.js
+// ../integ2/packages/shared/dist/schemas.js
 var SettingsSchema = external_exports.object({
   anthropic_api_key: external_exports.string().optional(),
   openai_api_key: external_exports.string().optional(),
@@ -4165,6 +4165,8 @@ var SettingsSchema = external_exports.object({
   confirm_close_running_pane: external_exports.boolean().default(true),
   /** Keep the PC awake (the screen may still turn off) while an agent works, so locking it does not stop the agents (Rust: keep_awake). */
   keep_awake_while_working: external_exports.boolean().default(true),
+  /** A small card jumps out over the work area when an agent is blocked on a question only the Inbox shows (components/cockpit/JumpOutCard). */
+  jump_out_cards_enabled: external_exports.boolean().default(true),
   /** The agent that started a helper may answer its safe questions: allow once and any no; the rest goes to the person (Rust: acp::chat::helper_answers). */
   helper_answers_enabled: external_exports.boolean().default(true),
   /** The "Used" strip at the bottom of the sidebar: plan usage per signed-in agent (Rust: usage). */
@@ -4294,7 +4296,7 @@ var SettingsSchema = external_exports.object({
   agent_default_models: external_exports.record(external_exports.string().max(120)).optional()
 });
 
-// packages/shared/dist/mobile-pairing.js
+// ../integ2/packages/shared/dist/mobile-pairing.js
 var PairingQrPayloadSchema = external_exports.object({
   v: external_exports.literal(1),
   /** PWA origin or `/bridge` base URL the phone should use. */
@@ -4348,7 +4350,7 @@ var PairingSessionInfoSchema = external_exports.object({
   bridge_url: external_exports.string().url()
 });
 
-// packages/shared/dist/orchestrator-panes.js
+// ../integ2/packages/shared/dist/orchestrator-panes.js
 var ORCHESTRATOR_PANE_PREFIX = "potato-workspace-orchestrator-";
 function isOrchestratorPaneId(paneId) {
   return paneId.startsWith(ORCHESTRATOR_PANE_PREFIX);
@@ -4373,7 +4375,7 @@ import { createConnection } from "node:net";
 import { dirname as dirname2, join as join2, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// packages/shared/dist/bridge-port.js
+// ../integ2/packages/shared/dist/bridge-port.js
 import { readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -5670,6 +5672,7 @@ var EXPORTABLE_SETTINGS = [
   "desktop_pet_size",
   "desktop_pet_quiet",
   "keep_awake_while_working",
+  "jump_out_cards_enabled",
   "helper_answers_enabled",
   "early_versions_enabled"
 ];

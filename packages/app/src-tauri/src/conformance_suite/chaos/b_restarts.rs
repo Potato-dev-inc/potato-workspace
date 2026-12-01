@@ -10,6 +10,7 @@ use crate::conformance_suite::rig::{temp_dir, wait_until, AcpRig, ChatRig};
 use crate::proc_util::pid_alive;
 use crate::pty::proc_tree::kill_process_tree;
 use serde_json::Value;
+use std::sync::atomic::Ordering;
 
 fn items_of(chat: &AcpChat) -> Vec<Value> {
     chat.items().iter().filter_map(|i| serde_json::to_value(i).ok()).collect()
@@ -88,6 +89,23 @@ fn chaos_turn_cut_by_a_quit_is_marked() {
     // After a reopen the session counts its turns from 1 again, so `turn_over` would see the old `end:1`: wait for the answer itself.
     rig.send("stream 2").expect("the message is sent");
     assert!(wait_until(30, || rig.last_answer().as_deref() == Some("w0 w1 ")), "{:#?}", rig.items());
+}
+
+// The person closes the pane while a turn runs: the line says what happened (not that the app closed), and the windows are
+// told once the record is closed (the pane leaves the list well before that, so an earlier read still sees it open).
+#[test]
+fn chaos_turn_cut_by_closing_the_chat_says_so() {
+    let rig = ChatRig::with_store("", 1);
+    let id = rig.conversation_ids().remove(0);
+    let chat = rig.chat_of(&id).expect("the chat");
+    chat.send("slow").expect("the slow turn starts");
+    assert!(wait_until(10, || chat.session().snapshot().turn_in_flight()), "the slow turn runs");
+    let told = rig.host.conversation_changes.load(Ordering::SeqCst);
+    crate::acp::chat::on_pane_gone(&id, false);
+    let notices: Vec<String> = items_of(&chat).iter().filter(|i| i["kind"] == "notice").filter_map(|i| i["text"].as_str().map(str::to_string)).collect();
+    assert!(notices.iter().any(|n| n == "The chat was closed while this was running."), "notices {notices:?}");
+    assert!(!notices.iter().any(|n| n.starts_with("The app closed")), "notices {notices:?}");
+    assert_eq!(rig.host.conversation_changes.load(Ordering::SeqCst), told + 1, "the lists of closed chats are told to read again");
 }
 
 // B05 "the answer arrives; no error (pin off)"

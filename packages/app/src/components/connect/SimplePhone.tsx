@@ -38,6 +38,8 @@ export interface SimplePhoneProps {
   paused?: boolean;
   /** The hero: the giant code in the middle of the page. Off: the smaller code inside the "Add a phone" sheet. */
   giant?: boolean;
+  /** Already asked for (the "Add a phone" sheet): no Show code press. */
+  asked?: boolean;
 }
 
 /** True while this window is visible and not blurred (codes are made and renewed only then). */
@@ -59,7 +61,7 @@ function useLooking(): [boolean, (v: boolean) => void] {
   return [on, setOn];
 }
 
-export function SimplePhone({ tunnel, phones, publicPwaUrl, devServerPort, ready, paused = false, giant = false }: SimplePhoneProps) {
+export function SimplePhone({ tunnel, phones, publicPwaUrl, devServerPort, ready, paused = false, giant = false, asked: askedIn = false }: SimplePhoneProps) {
   const t = useT();
   const [looking, setLooking] = useLooking();
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -74,20 +76,23 @@ export function SimplePhone({ tunnel, phones, publicPwaUrl, devServerPort, ready
   const [tries, setTries] = useState(0);
   const [fixing, setFixing] = useState(false);
   const [, setFixErr] = useState<string | null>(null);
+  // The hero on the page waits for a press; nothing starts before it.
+  const [pressed, setPressed] = useState(false);
+  const asked = pressed || askedIn;
 
   useEffect(() => watchTunnelDevInfo(setDevInfo), []);
 
   // First use: start the quick address without asking, once. (The app usually has done it already.)
   const started = useRef(false);
   useEffect(() => {
-    if (started.current || !status) return;
+    if (!asked || started.current || !status) return;
     started.current = true;
     if (status.mode === 'quick' && status.state === 'stopped' && !status.problem) {
       void Promise.resolve()
         .then(() => tunnel.restart())
         .then(setStatus, () => undefined);
     }
-  }, [status, tunnel, setStatus]);
+  }, [asked, status, tunnel, setStatus]);
 
   const port = parseDevServerPort(devServerPort);
   const primary = resolvePhoneAddress(devInfo, publicPwaUrl, port, status);
@@ -102,7 +107,7 @@ export function SimplePhone({ tunnel, phones, publicPwaUrl, devServerPort, ready
   const waiting = !problem && !reachable;
 
   // Make (and renew) the code while the address is usable. Opening this tab is the "Pair a phone" press here.
-  const key = ready && reachable && !problem && !paused && looking ? `${addr.origin}|${addr.bridgeUrl}|${nonce}` : null;
+  const key = asked && ready && reachable && !problem && !paused && looking ? `${addr.origin}|${addr.bridgeUrl}|${nonce}` : null;
   useEffect(() => {
     if (!key) {
       setSession(null);
@@ -213,10 +218,15 @@ export function SimplePhone({ tunnel, phones, publicPwaUrl, devServerPort, ready
 
   return (
     <div className={`cn-simple${giant ? ' cn-simple--giant' : ''}`} data-testid="connect-simple" data-state={problem ? 'problem' : waiting ? 'starting' : rescan ? 'rescan' : count > 0 ? 'connected' : 'ready'}>
-      {!problem && (
+      {asked && !problem && (
         <p className="cn-simple-lead" data-testid="connect-simple-lead">
           {t('connect.simple.lead')}
         </p>
+      )}
+      {!asked && (
+        <button type="button" className="ck-btn ck-btn--primary" data-testid="connect-show-code" disabled={!ready || paused} onClick={() => setPressed(true)}>
+          {t('connect.simple.showCode')}
+        </button>
       )}
       <div className="cn-qr" hidden={!session || problem || paused || !looking}>
         <canvas ref={canvasRef} className="cn-qr-canvas" aria-label={t('connect.simple.qrAria')} data-testid="connect-qr" />
@@ -231,7 +241,7 @@ export function SimplePhone({ tunnel, phones, publicPwaUrl, devServerPort, ready
           {t('connect.simple.caps')}
         </p>
       )}
-      {(problem || waiting || rescan) && (
+      {asked && (problem || waiting || rescan) && (
         <p className="cn-simple-status" role="status" data-testid="connect-simple-status">
           <span className="cn-dot" aria-hidden="true" data-on="false" />
           {line}

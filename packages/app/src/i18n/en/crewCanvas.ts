@@ -152,7 +152,7 @@ export const crewCanvas = {
   "crewcanvas.share.failed": "Could not save the file.",
   "crewgallery.empty": "No crew of yours yet. Start from a ready-made one.",
   "crewgallery.about.template:how-we-work": "A lead, a scout, three workers and a checker. Work goes to the cheapest role that can finish it.",
-  "crewgallery.about.template:our-way": "How the founder works: a lead, a scout, workers by difficulty, a designer and a checker.",
+  "crewgallery.about.template:our-way": "A big crew: a lead, a scout, workers by difficulty, a designer and a checker.",
   "crewgallery.about.starter:builder-reviewer": "One builds the change, the other reviews it.",
   "crewgallery.about.starter:fix-the-tests": "One agent fixes failing tests, another checks the fix.",
   "crewgallery.about.starter:research-write": "One agent researches, another writes it up.",

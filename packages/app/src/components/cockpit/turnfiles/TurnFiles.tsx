@@ -14,7 +14,9 @@ import { errorSentence } from '../../../lib/sayError';
 import {
   clearDecision,
   countsFor,
+  isChangedSince,
   keepFile,
+  noteUndoBar,
   lookedAt,
   paneFilesTouched,
   putBackMark,
@@ -65,18 +67,28 @@ export function TurnFiles({
   // A far chat's review, patches and Put back go to its own PC: the api is the host's unless a test gives one.
   const host = useHost();
   const api = useMemo(() => given ?? turnReviewApiFor(host), [given, host]);
-  const { load, reload } = useTurnReview(paneId, status, api);
+  // The turn's save point is written a moment after the agent stops: read again until it is there.
+  const { load, reload } = useTurnReview(paneId, status, api, status !== 'running');
   useReviewMarks();
   const opener = useOpenInEditor(paneId, editor);
   const [active, setActive] = useState(0);
   const [open, setOpen] = useState<string | null>(null);
   const [patches, setPatches] = useState<Record<string, string | null>>({});
   const [notice, setNotice] = useState<string | null>(null);
+  // A change refused because newer text would be lost: what to run if the person says to replace it.
+  const [ask, setAsk] = useState<{ name: string; replace: () => void } | null>(null);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const rootRef = useRef<HTMLElement>(null);
   const running = status === 'running';
   const review: TurnReviewData | null = load.state === 'ready' ? load.review : null;
   const files = review?.files ?? [];
-  const known = load.state === 'ready' ? files.length : null;
+  const known = load.state === 'ready' && !review?.undoneAtMs ? files.length : null;
   useEffect(() => onCount?.(known), [known]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A new turn is a new list: forget the open diff and the cursor.
@@ -85,6 +97,7 @@ export function TurnFiles({
     setOpen(null);
     setPatches({});
     setActive(0);
+    setAsk(null);
   }, [turnKey, paneId]);
 
   const focusRow = (path: string) => {
@@ -122,12 +135,24 @@ export function TurnFiles({
     markStep('review');
     keepFile(paneId, f);
     setNotice(null);
+    // Read the disk again: a file that changed since this list was read must not stay "Kept".
+    reload();
   };
 
   const bringBack = useCallback(
-    async (f: ReviewFile, safetyId: string | null) => {
-      if (!review || !safetyId) return clearDecision(paneId, f.path);
-      await api.putBack(paneId, safetyId, f.path);
+    async (f: ReviewFile, safetyId: string | null, force?: boolean): Promise<void> => {
+      if (!review) return;
+      // After a reload no safety point is remembered: the end of the turn holds the agent's version.
+      const from = safetyId ?? review.afterId;
+      try {
+        await (force ? api.putBack(paneId, from, f.path, true) : api.putBack(paneId, from, f.path));
+      } catch (err) {
+        // With the list gone there is nowhere to ask: the undo bar says it failed.
+        if (!isChangedSince(err) || !mounted.current) throw err;
+        setAsk({ name: splitPath(f.path).name, replace: () => void bringBack(f, safetyId, true).catch((e: unknown) => setNotice(errorSentence(e))) });
+        reload();
+        return;
+      }
       clearDecision(paneId, f.path);
       paneFilesTouched(paneId);
       reload();
@@ -135,25 +160,33 @@ export function TurnFiles({
     [api, paneId, reload, review],
   );
 
-  const putBack = async (f: ReviewFile) => {
+  const putBack = async (f: ReviewFile, force?: boolean) => {
     if (!review || running) return;
     const name = splitPath(f.path).name;
+    setAsk(null);
+    // The row says "Put back" at once; the mark is taken back if the call fails.
+    const rollback = putBackMark(paneId, f, null);
     try {
-      const report = await api.putBack(paneId, review.beforeId, f.path);
+      const report = await (force ? api.putBack(paneId, review.beforeId, f.path, true) : api.putBack(paneId, review.beforeId, f.path));
       markStep('review');
       putBackMark(paneId, f, report.safetyId);
       setNotice(null);
       const text =
         report.action === 'removed' ? t('review.putBackRemoved', { name }) : report.action === 'nothing' ? t('review.putBackNothing', { name }) : t('review.putBackDone', { name });
       paneFilesTouched(paneId);
-      showUndo({
+      const bar = showUndo({
         text,
         undo: report.action === 'nothing' ? undefined : () => bringBack(f, report.safetyId),
         failText: t('undo.failed'),
       });
+      noteUndoBar(paneId, f.path, bar);
       reload();
     } catch (err) {
-      setNotice(t('review.putBackFailed', { name, reason: errorSentence(err) }));
+      rollback();
+      if (isChangedSince(err)) {
+        setAsk({ name, replace: () => void putBack(f, true) });
+        reload();
+      } else setNotice(t('review.putBackFailed', { name, reason: errorSentence(err) }));
     }
   };
 
@@ -214,8 +247,20 @@ export function TurnFiles({
       </section>
     );
   }
-  if (!review && whenNone) return <>{whenNone}</>;
-  if (!review) {
+  if (review?.undoneAtMs) {
+    return (
+      <section className="ck-tf" aria-label={t('review.title')} data-testid="turn-files">
+        <header className="ck-tf-head">
+          <h3 className="ck-caption">{t('review.title')}</h3>
+          <span className="ck-tf-badge ck-tf-badge--quiet" data-testid="turn-files-undone">{t('review.undone')}</span>
+        </header>
+      </section>
+    );
+  }
+  // A read-only turn's review lists no files: the same words as no review.
+  const nothing = !review || files.length === 0;
+  if (nothing && whenNone) return <>{whenNone}</>;
+  if (nothing) {
     return (
       <section className="ck-tf" aria-label={t('review.title')} data-testid="turn-files">
         <h3 className="ck-caption">{t('review.title')}</h3>
@@ -279,13 +324,17 @@ export function TurnFiles({
                   {s.decision === 'back' && <span className="ck-tf-badge">{t('review.stateBack')}</span>}
                   {s.look === 'looked' && !s.decision && <span className="ck-tf-badge ck-tf-badge--quiet">{t('review.stateLooked')}</span>}
                   {s.look === 'changed' && <span className="ck-tf-badge ck-tf-badge--warn">{t('review.changedSince')}</span>}
+                  {f.changedSince && <span className="ck-tf-badge ck-tf-badge--warn">{t('review.changedAfter')}</span>}
                 </button>
                 <span className="ck-tf-actions">
-                  <button type="button" className="ck-btn ck-btn--sm ck-btn--secondary" aria-pressed={s.decision === 'kept'} title={t('review.keepTip')} onClick={() => keep(f)}>
+                  <button type="button" className="ck-btn ck-btn--sm ck-btn--secondary" aria-pressed={s.decision === 'kept'} disabled={s.decision === 'back' || !!f.changedSince} title={s.decision === 'back' ? t('review.keepWhyNot') : f.changedSince ? t('review.keepChangedWhy') : t('review.keepTip')} onClick={() => keep(f)}>
                     {t('review.keep')}
                   </button>
                   {s.decision === 'back' ? (
-                    <button type="button" className="ck-btn ck-btn--sm ck-btn--secondary" disabled={running} onClick={() => void bringBack(f, s.safetyId).catch((err: unknown) => setNotice(errorSentence(err)))}>
+                    <button type="button" className="ck-btn ck-btn--sm ck-btn--secondary" disabled={running} onClick={() => {
+                      setAsk(null);
+                      void bringBack(f, s.safetyId).catch((err: unknown) => setNotice(errorSentence(err)));
+                    }}>
                       {t('common.undo')}
                     </button>
                   ) : (
@@ -339,6 +388,27 @@ export function TurnFiles({
         })}
       </ul>
       {review.truncated && <p className="ck-sub">{t('review.truncated', { count: files.length })}</p>}
+      {ask && (
+        <div className="ck-tf-ask" role="alert" data-testid="turn-files-ask">
+          <p className="ck-sub">{t('review.askChanged', { name: ask.name })}</p>
+          <span className="ck-tf-actions">
+            <button type="button" className="ck-btn ck-btn--sm ck-btn--secondary" autoFocus onClick={() => setAsk(null)}>
+              {t('review.askKeep')}
+            </button>
+            <button
+              type="button"
+              className="ck-btn ck-btn--sm ck-btn--plain"
+              disabled={running}
+              onClick={() => {
+                setAsk(null);
+                ask.replace();
+              }}
+            >
+              {t('review.askReplace')}
+            </button>
+          </span>
+        </div>
+      )}
       {notice && (
         <p className="ck-sub ck-tf-notice" role="status">
           {notice}

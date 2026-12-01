@@ -56,6 +56,8 @@ export const settingsAgentPage: Partial<Record<EnglishKey, string>> = {
   'agentCard.usage': '用量',
   'agentCard.usedPercent': '{name}：已用 {percent}%',
   'agentCard.signOutAria': '登出 {label}',
+  'agentCard.signOutOwnAsk': '要在這台電腦登出 {label} 嗎？使用它的終端機也會一起登出。',
+  'agentCard.signedOutOwn': '已登出 {label}。',
   'agentCard.signOutOwn': '這個 AI 助理使用它自己的登入，請在 AI 助理裡登出。',
   'agentCard.signIn': '登入',
   'agentCard.signedIn': '已登入',

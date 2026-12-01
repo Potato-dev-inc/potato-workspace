@@ -78,3 +78,23 @@ describe('far chat Put back', () => {
     expect([...el.querySelectorAll('.rp-row.rp-btn')].some((b) => b.getAttribute('title')?.endsWith('r11.txt'))).toBe(false);
   });
 });
+
+describe('far chat after a reload', () => {
+  it('a file the far PC says is put back cannot be kept', async () => {
+    const reply = { ...REVIEW, files: [{ ...REVIEW.files[0]!, putBack: true }] };
+    const host = { ...far, invoke: vi.fn(async (cmd: string) => (cmd === 'checkpoint_turn_review' ? reply : null)) } as unknown as Host;
+    await act(async () =>
+      root.render(
+        <HostProvider host={host}>
+          <TurnFiles paneId="far:n1:12" status="idle" />
+        </HostProvider>,
+      ),
+    );
+    await act(async () => {
+      await new Promise((r) => setImmediate(r));
+    });
+    const keep = [...el.querySelectorAll('button')].find((b) => b.textContent === 'Keep')!;
+    expect(keep.disabled).toBe(true);
+    expect(el.querySelector('[data-testid="turn-file"]')!.getAttribute('data-decision')).toBe('back');
+  });
+});

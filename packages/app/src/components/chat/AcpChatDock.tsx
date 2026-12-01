@@ -9,6 +9,7 @@ import { useAcpChatState } from '../../hooks/useAcpChatState';
 import { driveStrip, errorSentence, interruptedStrip, permissionCards, quietStrip, runStrip, stoppedStrip, tauriAcpChatApi, type AcpChatApi } from '../../lib/acpChat';
 import { kindWords, permissionOf } from '../../lib/decisionCard';
 import { DecisionCard, type DecisionAnswer } from './DecisionCard';
+import { AskUserCard, isPlainAsk } from './AskUserCard';
 import { AgentAnsweringSwitch } from './AgentAnsweringSwitch';
 import { ErrorCard } from '../common/ErrorCard';
 import { useT } from '../../i18n';
@@ -65,7 +66,7 @@ export function AcpChatDock({ c, paneId, paneName, api = tauriAcpChatApi, stoppe
     setContinuing(true);
     setContinueError(null);
     api
-      .continueTurn(paneId)
+      .continueTurn(paneId, state?.interruptedRequest)
       .catch((e) => setContinueError(errorSentence(e)))
       .finally(() => setContinuing(false));
   };
@@ -111,6 +112,7 @@ export function AcpChatDock({ c, paneId, paneName, api = tauriAcpChatApi, stoppe
   };
 
   const cards = permissionCards(c.asked.questions, paneId, state && !state.closed ? (state.permissions ?? []).map((p) => p.questionId) : []);
+  const asks = c.asked.questions.filter((q) => q.pane_id === paneId && isPlainAsk(q));
   const autoAllow = state && !state.closed ? (state.autoAllow ?? []) : [];
   // "Don't ask again" first tells the chat to remember the kind, then answers; a refusal still lets the answer go.
   const answerCard = (id: string, { choiceId, remember }: DecisionAnswer, kind: string | null) => {
@@ -147,7 +149,7 @@ export function AcpChatDock({ c, paneId, paneName, api = tauriAcpChatApi, stoppe
   // The first other agent that can open a visible chat or terminal; none: the card offers only "Sign in again".
   const otherAgent = signIn ? (c.launchEntries ?? []).find((e) => e.type !== signIn.agent && !e.disabled && !e.shell) : undefined;
   const waking = !quiet && strip?.waking ? strip : null;
-  if (cards.length === 0 && !waking && !quiet && !signIn && !lentSignedOut && !stopped && !interrupted && autoAllow.length === 0 && !orphan && !drive && !paused) return null;
+  if (cards.length === 0 && asks.length === 0 && !waking && !quiet && !signIn && !lentSignedOut && !stopped && !interrupted && autoAllow.length === 0 && !orphan && !drive && !paused) return null;
   const keepWaiting = () => {
     api.keepWaiting?.(paneId).catch(() => undefined);
   };
@@ -180,6 +182,9 @@ export function AcpChatDock({ c, paneId, paneName, api = tauriAcpChatApi, stoppe
           />
         );
       })}
+      {asks.slice(0, 1).map((q) => (
+        <AskUserCard key={q.id} q={q} onAnswer={(a) => void c.asked.answerQuestion(q.id, a)} onDismiss={() => void c.asked.dismissQuestion(q.id)} />
+      ))}
       {cards.length > 0 && <AgentAnsweringSwitch paneId={paneId} state={state} api={api} />}
       {signIn && (
         <SignInFixCard
@@ -238,11 +243,11 @@ export function AcpChatDock({ c, paneId, paneName, api = tauriAcpChatApi, stoppe
       {interrupted && !strip && (
         <div className="ck-acp-strip" data-testid="acp-interrupted">
           <span className="ck-acp-strip-text" role="status">
-            {continueError ? `${interrupted.text} ${continueError}` : interrupted.text}
+            {continueError ? `${t('pending.appClosed')} ${continueError}` : t('pending.appClosed')}
           </span>
           {api.continueTurn && (
             <button type="button" className="ck-btn ck-btn--secondary ck-acp-stop" onClick={continueTurn} disabled={continuing}>
-              {continuing ? 'Sending…' : 'Continue'}
+              {continuing ? t('pending.sending') : t('pending.continue')}
             </button>
           )}
         </div>

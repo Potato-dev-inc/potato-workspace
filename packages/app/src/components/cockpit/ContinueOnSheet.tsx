@@ -7,15 +7,14 @@ import { keepGoingContinue, keepGoingSettingsGet, keepGoingTargetKey, keepGoingT
 import '../../styles/cockpit-keep-going.css';
 import { Sheet } from './Sheet';
 import { t } from '../../i18n';
-
-const GENERIC_ERROR = 'Something went wrong. Try again.';
+import { backendText } from '../../lib/backendWords';
 
 /** Backend errors read `CODE: message`. The person sees only the message, in plain words. */
 function friendlyError(err: unknown): string {
   const raw = errorSentence(err);
   const text = raw.replace(/^[A-Z][A-Z0-9_]{2,}:\s*/, '').trim();
-  if (!text || /^[A-Z][A-Z0-9_]+$/.test(text)) return GENERIC_ERROR;
-  return text;
+  if (!text || /^[A-Z][A-Z0-9_]+$/.test(text)) return t('common.err.generic');
+  return backendText(text);
 }
 
 /** The clock time of a moment, as "17:05". */
@@ -86,14 +85,14 @@ export function ContinueOnSheet({
   return (
     <Sheet onClose={busy ? undefined : onClose} labelledBy="ck-keep-going-title" className="ck-keep-going-sheet" role="dialog">
       <h3 className="ck-section" id="ck-keep-going-title">
-        Continue on another agent
+        {t('r25.cont.title')}
       </h3>
       {offers === null && !loadError && <p className="ck-sub">{t('r21.sw.lookingAtYourAgents')}</p>}
       {offers !== null && offers.length === 0 && (
-        <p className="ck-sub">No other agent can run in this folder yet. Pick one in Settings &gt; Agents &gt; Keep going.</p>
+        <p className="ck-sub">{t('r25.cont.none')}</p>
       )}
       {offers !== null && offers.length > 0 && (
-        <div className="ck-keep-going-list" role="radiogroup" aria-label="Agent">
+        <div className="ck-keep-going-list" role="radiogroup" aria-label={t('r25.cont.agent')}>
           {offers.map((o) => {
             const key = keepGoingTargetKey(o.target);
             return (
@@ -107,7 +106,7 @@ export function ContinueOnSheet({
                   onChange={() => setPicked(key)}
                 />
                 <span className="ck-keep-going-name">{o.label}</span>
-                <span className="ck-keep-going-state">{o.ok ? 'Ready' : (o.whyNot ?? 'Not available right now')}</span>
+                <span className="ck-keep-going-state">{o.ok ? t('r25.cont.ready') : (backendText(o.whyNot) || t('r25.cont.notNow'))}</span>
               </label>
             );
           })}
@@ -116,12 +115,12 @@ export function ContinueOnSheet({
       {resetAtMs !== undefined && settings && (
         <label className="ck-keep-going-back">
           <input type="checkbox" checked={settings.ask_back} disabled />
-          <span>Ask me to move it back at {clockText(resetAtMs)}</span>
-          <span className="ck-sub">Set in Settings &gt; Agents &gt; Keep going.</span>
+          <span>{t('r25.cont.askBack', { time: clockText(resetAtMs) })}</span>
+          <span className="ck-sub">{t('r25.cont.setIn')}</span>
         </label>
       )}
       <p className="ck-sub ck-keep-going-copy">
-        The agent gets a short brief. {fromLabel} in this pane is stopped first. Potato Workspace never answers its questions for you.
+        {t('r25.cont.brief', { from: fromLabel })}
       </p>
       {loadError && (
         <p className="ck-memory-msg ck-memory-err" role="alert">
@@ -135,10 +134,10 @@ export function ContinueOnSheet({
       )}
       <div className="ck-sheet-actions">
         <button type="button" className="ck-btn ck-btn--plain" onClick={onClose} disabled={busy}>
-          Cancel
+          {t('r25.cancel')}
         </button>
         <button type="button" className="ck-btn ck-btn--sm ck-btn--primary" disabled={!canContinue} onClick={() => void go()}>
-          {busy ? 'Starting…' : chosen ? `Continue on ${chosen.label}` : 'Continue'}
+          {busy ? t('r25.starting') : chosen ? t('r25.cont.on', { name: chosen.label }) : t('r25.cont.go')}
         </button>
       </div>
     </Sheet>

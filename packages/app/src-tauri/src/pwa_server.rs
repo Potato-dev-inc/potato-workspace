@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
 
+mod team_relay;
 pub(crate) mod tunnel_listener;
 
 const HOST: &str = "127.0.0.1";
@@ -228,6 +229,11 @@ fn handle_connection(
     let method = parts.next().unwrap_or("GET");
     let target = parts.next().unwrap_or("/");
     let (path, query) = split_target(target);
+    // The team relay behind "My domain": its own gate, caps and slots, and it never reaches the bridge.
+    if team_relay::is_path(path) {
+        let request = team_relay::Request { method, path, query, headers_raw: &headers_raw, leftover: &buf[header_end + 4..], started, remote: remote.is_some() };
+        return team_relay::serve(&mut stream, request, (_slot, anon_slot));
+    }
     // Trusted: a paired device's token (known, not merely present) or this computer's own app. Those leave the
     // anonymous pool, may send 16 MB and get the full read deadline. The bridge still does its own auth afterwards.
     let has_bearer = known_device_token(&headers_raw)
@@ -251,19 +257,7 @@ fn handle_connection(
     }
     if let Some(remote) = remote {
         if let Some((status, message)) = remote.gate(method, path, &headers_raw) {
-            let sent = write_text(&mut stream, status, message);
-            // The request's body is still unread. Closing now would reset the connection and the reply could be lost, so read what is left first.
-            let _ = stream.shutdown(std::net::Shutdown::Write);
-            let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(500)));
-            let mut sink = [0_u8; 4096];
-            let mut drained = 0_usize;
-            while drained < 64 * 1024 {
-                match stream.read(&mut sink) {
-                    Ok(0) | Err(_) => break,
-                    Ok(n) => drained += n,
-                }
-            }
-            return sent;
+            return refuse_unread(&mut stream, status, message);
         }
     }
 
@@ -346,6 +340,24 @@ fn handle_connection(
     }
 
     serve_static(&mut stream, dist_root, path, method)
+}
+
+/// A refusal sent while the request's body may still be coming. Closing at once would reset the connection and the
+/// reply could be lost, so a little of what is left is read first.
+fn refuse_unread(stream: &mut TcpStream, status: u16, message: &str) -> Result<(), String> {
+    let sent = write_text(stream, status, message);
+    let _ = stream.shutdown(std::net::Shutdown::Write);
+    let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(500)));
+    let started = std::time::Instant::now();
+    let mut sink = [0_u8; 4096];
+    let mut drained = 0_usize;
+    while drained < 64 * 1024 && started.elapsed() < std::time::Duration::from_secs(2) {
+        match stream.read(&mut sink) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => drained += n,
+        }
+    }
+    sent
 }
 
 /// `POST /bridge/pcdoor` on the tunnel listener. The answer is always JSON; a failure to prove who asks is the same flat 401 every time.
@@ -597,13 +609,17 @@ fn proxy_upgrade(
             .write_all(leftover)
             .map_err(|err| format!("write bridge upgrade body: {err}"))?;
     }
+    pipe_both(stream, upstream)
+}
 
+/// Copy bytes both ways until either side closes.
+fn pipe_both(stream: &mut TcpStream, mut upstream: TcpStream) -> Result<(), String> {
     let mut client_reader = stream
         .try_clone()
         .map_err(|err| format!("clone client socket: {err}"))?;
     let mut upstream_writer = upstream
         .try_clone()
-        .map_err(|err| format!("clone bridge socket: {err}"))?;
+        .map_err(|err| format!("clone upstream socket: {err}"))?;
     let client_shutdown = stream
         .try_clone()
         .map_err(|err| format!("clone client socket: {err}"))?;
@@ -628,7 +644,7 @@ fn proxy_bridge(
     headers_raw: &str,
     body: &[u8],
 ) -> Result<(), String> {
-    let Some((mut upstream, bridge_addr)) = connect_bridge(stream, bridge_port_file)? else {
+    let Some((upstream, bridge_addr)) = connect_bridge(stream, bridge_port_file)? else {
         return Ok(());
     };
 
@@ -649,21 +665,26 @@ fn proxy_bridge(
     }
     request.push_str(&format!("Host: {bridge_addr}\r\n"));
     push_proxy_marker(&mut request);
+    pipe_response(stream, upstream, request, body)
+}
+
+/// Send a request (`request` is the head without its length lines) and copy the whole reply back.
+fn pipe_response(stream: &mut TcpStream, mut upstream: TcpStream, mut request: String, body: &[u8]) -> Result<(), String> {
     request.push_str(&format!("Content-Length: {}\r\n", body.len()));
     request.push_str("Connection: close\r\n\r\n");
     upstream
         .write_all(request.as_bytes())
-        .map_err(|err| format!("write bridge request: {err}"))?;
+        .map_err(|err| format!("write upstream request: {err}"))?;
     if !body.is_empty() {
         upstream
             .write_all(body)
-            .map_err(|err| format!("write bridge body: {err}"))?;
+            .map_err(|err| format!("write upstream body: {err}"))?;
     }
 
     let mut response = Vec::new();
     upstream
         .read_to_end(&mut response)
-        .map_err(|err| format!("read bridge response: {err}"))?;
+        .map_err(|err| format!("read upstream response: {err}"))?;
     stream
         .write_all(&with_security_headers(response))
         .map_err(|err| format!("write proxy response: {err}"))?;
@@ -790,6 +811,7 @@ fn write_bytes(
         401 => "Unauthorized",
         404 => "Not Found",
         405 => "Method Not Allowed",
+        411 => "Length Required",
         413 => "Payload Too Large",
         421 => "Misdirected Request",
         429 => "Too Many Requests",

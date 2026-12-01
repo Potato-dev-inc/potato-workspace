@@ -1,5 +1,5 @@
-// The agent row of the sidebar (the clickable part): mark, title, one sub line, the helper count, and the one thing on the right
-// (needs you, error, or the time it has worked). One component for BOTH This PC and another PC's section, so the rows are identical;
+// The agent row of the sidebar (the clickable part): mark, title, the live line, the helper count, and on the right
+// the time it has worked. One component for BOTH This PC and another PC's section, so the rows are identical;
 // everything around it (hover buttons, menus, drag, peek) stays with the caller.
 import type { ReactNode } from 'react';
 import { useT } from '../../i18n';
@@ -17,6 +17,8 @@ export interface AgentRowButtonProps {
   rowTip?: string;
   /** The sub line, or any node that replaces it (a live "doing" line). */
   sub: ReactNode;
+  /** The live second line (`RowLive`). */
+  live: ReactNode;
   active: boolean;
   asking: boolean;
   /** Mark of a spin-off nested under its agent ("↳"). */
@@ -36,7 +38,7 @@ export interface AgentRowButtonProps {
   onContextMenu?: (e: React.MouseEvent<HTMLButtonElement>) => void;
 }
 
-export function AgentRowButton({ id, status, agentType, agentLabel, title, tip, rowTip, sub, active, asking, nested, helperCount = 0, elapsed, extra, below, disabled, onClick, buttonProps, onContextMenu }: AgentRowButtonProps) {
+export function AgentRowButton({ id, status, agentType, agentLabel, title, tip, rowTip, sub, live, active, asking, nested, helperCount = 0, elapsed, extra, below, disabled, onClick, buttonProps, onContextMenu }: AgentRowButtonProps) {
   const t = useT();
   const pill = asking && status !== 'error';
   const broken = status === 'error';
@@ -47,7 +49,7 @@ export function AgentRowButton({ id, status, agentType, agentLabel, title, tip, 
       type="button"
       data-pane-row={id}
       disabled={disabled}
-      className={`ck-row ck-row--slim${active ? ' is-active' : ''}${asking ? ' is-needs' : ''}${broken ? ' is-error' : ''}${calm ? (status === 'idle' ? ' is-idle' : ' is-ended') : ''}`}
+      className={`ck-row ck-row--slim ck-row--live${active ? ' is-active' : ''}${asking ? ' is-needs' : ''}${broken ? ' is-error' : ''}${calm ? (status === 'idle' ? ' is-idle' : ' is-ended') : ''}`}
       onClick={onClick}
       {...buttonProps}
       onContextMenu={onContextMenu}
@@ -66,6 +68,7 @@ export function AgentRowButton({ id, status, agentType, agentLabel, title, tip, 
         )}
         <span className="ck-row-title">{title}</span>
         {sub}
+        {live}
         {below}
       </span>
       {extra}
@@ -74,8 +77,8 @@ export function AgentRowButton({ id, status, agentType, agentLabel, title, tip, 
           {helperCount}
         </span>
       )}
-      {/* The right side says one thing: the chip when it needs you or is broken, the time while it works, else nothing. */}
-      {pill ? <span className="ck-row-pill">{t('sidebar.needsYou')}</span> : broken ? <span className="ck-row-pill ck-row-pill--error">{t('sidebar.error')}</span> : working ? <span className="ck-row-time">{elapsed ?? ''}</span> : null}
+      {/* The live line says the state; the right side only adds the time while it works. */}
+      {working && <span className="ck-row-time">{elapsed ?? ''}</span>}
     </button>
   );
 }

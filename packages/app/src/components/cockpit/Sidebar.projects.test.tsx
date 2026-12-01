@@ -111,7 +111,7 @@ describe('sidebar: Projects view', () => {
     expect(titles(group('docs'))).toEqual(['Gamma']);
     expect(titles(group('Other'))).toEqual(['Delta']);
     // Only the row that needs the person says so (the pill); the groups are not headed "Needs you".
-    expect(host.querySelectorAll('.ck-row-pill')).toHaveLength(1);
+    expect(host.querySelectorAll('.ck-row-live--needs')).toHaveLength(1);
     expect(q('.ck-sechead-text')!.textContent).toBe('Projects');
   });
 
@@ -138,7 +138,7 @@ describe('sidebar: Projects view', () => {
     // No two-letter tag any more: the agent's name is in the tooltip, and a needs-you row says so in a pill instead of the time.
     expect(alpha.querySelector('.ck-row-tag')).toBeNull();
     expect(alpha.querySelector('.ck-row-main')!.getAttribute('title')).toContain('Codex');
-    expect(alpha.querySelector('.ck-row-pill')!.textContent).toBe('Needs you');
+    expect(alpha.querySelector('.ck-row-live--needs')!.textContent).toBe('Needs you');
     expect(alpha.querySelector('.ck-row-time')).toBeNull();
   });
 
@@ -289,7 +289,7 @@ describe('sidebar: the row menu', () => {
     expect(q('[role="menu"]')).toBeNull();
     await click(byLabel('More for Beta'));
     const items = [...host.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent);
-    expect(items).toContain('Handoff from here');
+    expect(items).toContain('Pass to another agent');
     expect(items).toContain('Pin');
   });
 });

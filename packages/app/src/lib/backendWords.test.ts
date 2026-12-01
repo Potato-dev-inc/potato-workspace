@@ -15,7 +15,7 @@ describe('backendText', () => {
     setLanguagePref('zh-TW', false);
     expect(backendText('Installed.')).toBe('已安裝。');
     expect(backendText('Counting Undo since 24 November 2026. Earlier undos were not recorded.')).toContain('2026年11月24日');
-    expect(backendText('1 turn had no file information, so they add no files.')).toContain('1 個回合');
+    expect(backendText('1 turn had no file information, so they add no files.')).toContain('1 輪');
     expect(backendText('7 records could not be read. Their turns are not counted.')).toContain('7 筆紀錄');
     expect(backendText('something new')).toBe('something new');
   });

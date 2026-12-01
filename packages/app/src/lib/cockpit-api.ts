@@ -164,7 +164,8 @@ export interface RestoreReport {
 export interface CheckpointsApi {
   checkpointsList: (paneId: string) => Promise<CheckpointList>;
   checkpointDiff: (paneId: string, id: string) => Promise<FileChange[]>;
-  checkpointRestore: (paneId: string, id: string) => Promise<RestoreReport>;
+  /** Refused with `CHANGED_SINCE` when newer edits would be lost, unless `force`. */
+  checkpointRestore: (paneId: string, id: string, force?: boolean) => Promise<RestoreReport>;
   checkpointUndoLast: (paneId: string) => Promise<RestoreReport>;
 }
 
@@ -173,7 +174,7 @@ export const checkpointsApiFor = (host: Host): CheckpointsApi =>
   forHost<CheckpointsApi>(host, cockpitApi, (h) => ({
     checkpointsList: (paneId) => h.invoke<CheckpointList>('checkpoints_list', { paneId }),
     checkpointDiff: (paneId, id) => h.invoke<FileChange[]>('checkpoint_diff', { paneId, id }),
-    checkpointRestore: (paneId, id) => h.invoke<RestoreReport>('checkpoint_restore', { paneId, id }),
+    checkpointRestore: (paneId, id, force) => h.invoke<RestoreReport>('checkpoint_restore', { paneId, id, ...(force && { force }) }),
     checkpointUndoLast: (paneId) => h.invoke<RestoreReport>('checkpoint_undo_last', { paneId }),
   }));
 
@@ -222,7 +223,8 @@ export interface TurnSummary {
   /** null = unknown (no checkpoints for this pane). */
   files: TurnFileStats | null;
   approvals: TurnApproval[];
-  end: { kind: "idle" | "waiting_input" | "error" | string; prompt?: string };
+  /** `stopped`: the person stopped the turn, or closed the agent in the middle of it. */
+  end: { kind: "idle" | "waiting_input" | "error" | "stopped" | string; prompt?: string };
   receipt?: { checks: string; outcome: string };
   /** One plain sentence, ready to show. */
   sentence: string;
@@ -327,7 +329,7 @@ export const cockpitApi = {
   paneTranscript: (paneId: string) => call<PaneTranscript | null>('pane_transcript', { paneId }),
   checkpointsList: (paneId: string) => call<CheckpointList>('checkpoints_list', { paneId }),
   checkpointDiff: (paneId: string, id: string) => call<FileChange[]>('checkpoint_diff', { paneId, id }),
-  checkpointRestore: (paneId: string, id: string) => call<RestoreReport>('checkpoint_restore', { paneId, id }),
+  checkpointRestore: (paneId: string, id: string, force?: boolean) => call<RestoreReport>('checkpoint_restore', { paneId, id, ...(force && { force }) }),
   checkpointUndoLast: (paneId: string) => call<RestoreReport>('checkpoint_undo_last', { paneId }),
   /** Rename a pane; a blank title clears it and automatic titling resumes. */
   paneSetTitle: (paneId: string, title: string) => call<string | null>('pane_set_title', { paneId, title }),

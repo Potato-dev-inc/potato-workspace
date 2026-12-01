@@ -56,6 +56,9 @@ impl EngineHooks for AppHooks {
     fn pane_title_observe_input(&self, pane_id: &str, agent: &str, screen_line: &str, text: &str, append_newline: bool) -> bool {
         crate::ambient::store::observe_input(pane_id, agent, screen_line, text, append_newline)
     }
+    fn pane_title_offer(&self, pane_id: &str, title: String, user_set: bool) -> bool {
+        crate::ambient::store::offer(pane_id, title, user_set)
+    }
     fn pane_title_changed(&self, pane_id: &str) {
         if let Some(app) = crate::tauri_host::app() {
             crate::ambient::announce_title_change(&app, pane_id);
@@ -129,6 +132,14 @@ impl EngineHooks for AppHooks {
     }
     fn chat_earlier(&self, pane_id: &str, before: &str, limit: usize) -> Page {
         crate::acp::chat::get(pane_id).map(|chat| chat.earlier(before, limit)).unwrap_or_default()
+    }
+    fn chat_before_prompt(&self, pane_id: &str) {
+        if crate::acp::chat::is_remote_pane(pane_id) {
+            return;
+        }
+        crate::checkpoints::before_dispatch(pane_id, "");
+        // The `running` status that follows must not take a second "before" with the agent's first edits in it.
+        crate::checkpoints::note_dispatched(pane_id);
     }
     fn chat_terminal_input(&self, pane_id: &str, text: &str, append_newline: bool) -> Option<Result<(), String>> {
         crate::acp::chat::terminal_input(pane_id, text, append_newline)

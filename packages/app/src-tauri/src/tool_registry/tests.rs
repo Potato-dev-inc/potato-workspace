@@ -404,7 +404,7 @@ fn prompts_include_status_check() {
 /// constant deliberately when a tool is added or changed; a pure refactor must not move it.
 #[test]
 fn catalog_version_is_pinned() {
-    assert_eq!(catalog_version(), "90-0bcaa6bdc78fc8df");
+    assert_eq!(catalog_version(), "90-f9eb367c0a305e55");
 }
 
 /// Every tool input that names an agent (`agent_type`, or `backend` on quick_ask) uses the one
@@ -658,7 +658,7 @@ fn run_agent_and_list_agents_describe_the_agent_run_mode() {
     let skill = include_str!("../../../../../integrations/skills/potato-workspace/SKILL.md");
     assert!(skill.contains("One-task mode") && skill.contains("not_verified") && skill.contains("run_mode"));
     let headless = run.input_schema["properties"]["headless"]["description"].as_str().unwrap();
-    assert!(headless.contains("Leave out") && headless.contains("headless_ignored"), "{headless}");
+    assert!(headless.contains("Leave out") && headless.contains("hidden"), "{headless}");
     let shell = run.input_schema["properties"]["shell"]["description"].as_str().unwrap();
     assert!(shell.contains("watch_command"), "{shell}");
     let output = run.output_schema.as_ref().expect("output schema").to_string();

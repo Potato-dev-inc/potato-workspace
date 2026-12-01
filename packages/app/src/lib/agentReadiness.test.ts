@@ -43,8 +43,8 @@ describe('agentReadiness', () => {
     expect(agentReadiness('cursor', { health: [h()], logins: null }).label).toBe('Not checked yet');
   });
 
-  it('a usage row that ran out turns a found login into not signed in, with the reason', () => {
-    const r = agentReadiness('cursor', { health: [h()], logins: login('signed_in'), usage: [{ agent_id: 'cursor', account_id: null, state: 'expired' } as never] });
+  it('a login that ran out is not signed in, with the reason', () => {
+    const r = agentReadiness('cursor', { health: [h()], logins: [{ agent_id: 'cursor', state: 'signed_in', why: null, expired: true }] });
     expect(r).toMatchObject({ state: 'needs_sign_in', detail: 'The sign-in ran out. Sign in again.' });
   });
 

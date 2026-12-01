@@ -279,7 +279,8 @@ impl Services for AppServices {
             },
             "acp_chat_set_force_yes" => {
                 let Some(on) = super::calls::arg(args, "on").and_then(Value::as_bool) else { return bad("INVALID_ARGUMENT", "on is required") };
-                engine::set_force_yes(&AppChatEnv, node, &pane, on, hold, held)
+                let yolo = super::calls::arg(args, "yolo").and_then(Value::as_bool).unwrap_or(false);
+                engine::set_force_yes(&AppChatEnv, node, &pane, on, yolo, hold, held)
             }
             "pane_set_title" => {
                 // The name is the far PC's text: `set_user_title` cleans and cuts it; a blank one clears it (automatic titles resume).

@@ -2,7 +2,7 @@ import { PANE_CODEX } from '../fixtures';
 import type { HarnessScenario } from '../types';
 import { withChatItems } from './pane-polish-chat-items';
 
-// The chat pane header: one row (name, Chat tabs, then Ask aside, Summary/Normal/Verbose, Share, state, More).
+// The chat pane header: one row (name, Chat tabs, then Side question, Summary/Normal/Verbose, Share, state, More).
 const s: HarnessScenario = {
   name: 'pane-polish-chat-900',
   route: 'cockpit',

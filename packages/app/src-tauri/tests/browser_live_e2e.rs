@@ -135,7 +135,7 @@ fn browser_live_the_agent_browser_works_in_process_with_no_debugging_port() {
     let window = WebviewWindowBuilder::new(&app, "proof-1", WebviewUrl::External(url)).visible(false).data_directory(data_dir.clone()).build().expect("a hidden window");
     assert!(!window.is_visible().unwrap(), "the proof window must stay hidden");
 
-    let cdp = Arc::new(WindowCdp::new(window.clone()));
+    let cdp = Arc::new(WindowCdp::new(<tauri::WebviewWindow as AsRef<tauri::Webview>>::as_ref(&window).clone()));
     let page = Page::new(cdp.clone());
     let log = Arc::new(Mutex::new(ConsoleLog::new()));
     page.prepare().expect("enable the DevTools domains");
@@ -250,7 +250,7 @@ fn product_flow(app: &tauri::AppHandle, port: u16) {
     assert!(!window.is_visible().unwrap(), "PM_BROWSER_HIDDEN=1 keeps the window off every screen");
 
     // The agent bar is wired into the preview window: its frozen API (and Point and Fix's picker) is in the page.
-    let probe = WindowCdp::new(window.clone());
+    let probe = WindowCdp::new(<tauri::WebviewWindow as AsRef<tauri::Webview>>::as_ref(&window).clone());
     let names = probe.call("Runtime.evaluate", json!({ "expression": "Object.getOwnPropertyNames(window).filter(function(n){return n.indexOf('__pm_')===0}).map(function(n){return Object.keys(window[n]).join(',')}).join(' | ')", "returnByValue": true })).unwrap();
     let names = names["result"]["value"].as_str().unwrap_or("").to_string();
     assert!(names.contains("show,hide,hold,take"), "the agent bar must be injected into the preview window: {names}");
@@ -281,7 +281,7 @@ fn product_flow(app: &tauri::AppHandle, port: u16) {
 
     // The bar is up while the agent drives (its look is shown by the harness scenarios; a hidden window cannot be
     // photographed by DevTools). The person clicks a moment after the agent's last step.
-    let cdp = WindowCdp::new(window.clone());
+    let cdp = WindowCdp::new(<tauri::WebviewWindow as AsRef<tauri::Webview>>::as_ref(&window).clone());
     std::thread::sleep(Duration::from_millis(1200));
     // The person clicks in the page: the agent is paused, every tool says so, and nothing reaches the page.
     let mouse = |kind: &str, x: f64, y: f64| cdp.call("Input.dispatchMouseEvent", json!({ "type": kind, "x": x, "y": y, "button": "left", "clickCount": 1 })).unwrap();

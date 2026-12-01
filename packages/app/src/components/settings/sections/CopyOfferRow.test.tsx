@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Settings > Agents > Where agents start > Offer "Work on a copy": a global switch (on by default) and, for the current
+// Settings > Agents > Where agents start > Offer "Work on a safe copy": a global switch (on by default) and, for the current
 // project, a choice that wins over it. Both are kept on this device, in English and Traditional Chinese.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setLanguagePref, t } from '../../../i18n';
@@ -21,7 +21,7 @@ afterEach(async () => {
   localStorage.clear();
 });
 
-describe('Offer "Work on a copy" (Settings > Agents)', () => {
+describe('Offer "Work on a safe copy" (Settings > Agents)', () => {
   it('is one row in the "Where agents start" group, and search finds it by its words', () => {
     expect(rows.map((r) => [r.id, r.group])).toEqual([['copy-offer', 'Where agents start']]);
     expect(rows[0].level).toBeUndefined();
@@ -44,7 +44,7 @@ describe('Offer "Work on a copy" (Settings > Agents)', () => {
 
   it('the project choice wins over the global one, and "Same as above" gives it back', async () => {
     m = await mountRows(rows, { projectPath: '/Work/Alpha' });
-    const select = m.host.querySelector<HTMLSelectElement>('select[aria-label="Work on a copy for this project"]')!;
+    const select = m.host.querySelector<HTMLSelectElement>('select[aria-label="Work on a safe copy for this project"]')!;
     expect([...select.options].map((o) => o.textContent)).toEqual(['Same as above', 'Always offer', 'Never offer']);
     expect(select.title).toBe('Alpha');
     await pickOption(select, 'off');
@@ -62,7 +62,7 @@ describe('Offer "Work on a copy" (Settings > Agents)', () => {
   it('says its words in Traditional Chinese too', () => {
     setProjectOffer('/x', 'on');
     setLanguagePref('zh-TW', false);
-    expect(t('settings.row.copy-offer.label')).toContain('在副本上工作');
+    expect(t('settings.row.copy-offer.label')).toContain('在安全副本上工作');
     expect(t('copyOffer.never')).toBe('一律不提供');
     setLanguagePref('en', false);
   });

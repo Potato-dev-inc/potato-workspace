@@ -25,7 +25,7 @@ import type { EditorApi } from '../../lib/my-editor';
 import { ConflictBar } from './ConflictBar';
 import { TellBar } from './TellBar';
 import { useFileEdit } from './useFileEdit';
-import { isDirty, useDraftKeys } from '../../lib/file-drafts';
+import { hasDraft, isDirty, useDraftKeys } from '../../lib/file-drafts';
 import { tellText } from './tell-text';
 import { lastTurnPatch, turnReviewApiFor } from '../../lib/turn-review';
 import { lazyViewer, ViewerBoundary } from './lazy-viewer';
@@ -55,6 +55,7 @@ export function FileTab({
   api: given,
   editor,
   goTo,
+  preferChanges = false,
 }: {
   paneId: string;
   path: string;
@@ -67,6 +68,8 @@ export function FileTab({
   editor?: EditorApi;
   /** Show this line (a hit of "Search inside files"): a page view switches to the text so the line is there. */
   goTo?: CodeGoTo;
+  /** Start on the changes when the file has any (not for unsaved edits, a line to show, or a document viewer). */
+  preferChanges?: boolean;
 }) {
   const t = useT();
   const host = useHost();
@@ -74,8 +77,10 @@ export function FileTab({
   const opener = useOpenInEditor(paneId, editor);
   // My editor opens files of this PC only: a file on another PC cannot be opened there.
   const here = host.place.kind !== 'pc';
-  const [view, setView] = useState<View>('file');
   const rich = richKindOf(path);
+  const [view, setView] = useState<View>(() => (preferChanges && !goTo && !rich && !hasDraft(paneId, path) ? 'changes' : 'file'));
+  // Still true until the first diff shows whether there is anything to see in the changes.
+  const trying = useRef(view === 'changes');
   const [content, setContent] = useState<FileContent | null>(null);
   const [file, setFile] = useState<FileStream | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -94,7 +99,10 @@ export function FileTab({
   const edit = useFileEdit({ api, paneId, path, content, setContent, onNotice: setNotice });
   const unsaved = isDirty(useDraftKeys(), paneId, path);
   useEffect(() => {
-    if (goTo && (isMarkdown(path) || rich === 'html')) setAsText(true);
+    if (!goTo) return;
+    trying.current = false;
+    setView('file');
+    if (isMarkdown(path) || rich === 'html') setAsText(true);
   }, [goTo, path, rich]);
   const canEdit = view === 'file' && !rich && content?.kind === 'text' && !error;
   // A narrow header folds its right-side buttons (Open in …, Show text) into one "…" menu instead of cutting them off.
@@ -152,9 +160,20 @@ export function FileTab({
         (err: unknown) => fromTurn('').then((p) => (p.trim() ? p : Promise.reject(err))),
       )
       .then(
-      (p) => !cancelled && setPatch(p),
+      (p) => {
+        if (cancelled) return;
+        // No lines to show (unchanged, or a picture or other binary file): the file itself.
+        if (trying.current && !/^@@/m.test(p)) setView('file');
+        trying.current = false;
+        setPatch(p);
+      },
       (err: unknown) => {
         if (cancelled) return;
+        if (trying.current) {
+          trying.current = false;
+          setView('file');
+          return;
+        }
         setPatch('');
         setError(errorSentence(err));
       },
@@ -354,6 +373,7 @@ export function FileTab({
           label={t('files.viewLabel')}
           value={view}
           onChange={(v) => {
+            trying.current = false;
             setView(v);
             setSelection(null);
             setNotice(null);

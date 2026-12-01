@@ -75,6 +75,17 @@ export function DecisionCard({
           )}
         </>
       )}
+      {permission?.change && (
+        <div className="ck-dc-change" data-testid="decision-change">
+          <div id={`${bodyId}-change`} className="ck-dc-change-h">
+            {t('decision.change')}
+          </div>
+          <pre className="ck-dc-change-tx" tabIndex={0} aria-labelledby={`${bodyId}-change`}>
+            {permission.change.text}
+          </pre>
+          {permission.change.cut && <div className="ck-dc-change-h">{t('decision.changeCut')}</div>}
+        </div>
+      )}
       {left && (
         <div className="ck-dc-queue" data-testid="decision-force-yes-left">
           {t('forceYes.left')} {t(`forceYes.left.${left}` as never)}

@@ -160,7 +160,7 @@
 /* The "+" on an agent's row: Add a helper. */
 .cockpit .ck-row-addhelper {
   position: absolute;
-  right: 50px;
+  right: 28px;
   top: 50%;
   transform: translateY(-50%);
   display: none;
@@ -179,6 +179,10 @@
 .cockpit .ck-rowwrap:hover .ck-row-addhelper,
 .cockpit .ck-rowwrap:focus-within .ck-row-addhelper {
   display: inline-flex;
+}
+.cockpit .ck-rowwrap:hover:has(.ck-row-addhelper) .ck-row--slim,
+.cockpit .ck-rowwrap:focus-within:has(.ck-row-addhelper) .ck-row--slim {
+  padding-right: 54px;
 }
 .cockpit .ck-row-addhelper:hover {
   color: var(--label);

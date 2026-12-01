@@ -57,7 +57,7 @@ const FALLBACK_ROWS: FallbackRow[] = [
 ];
 
 const NOT_DISPATCHABLE: Record<string, string> = {
-  cursor: 'cursor opens the IDE and cannot run delegated work; use cursor_agent for agent runs',
+  cursor: 'cursor is an interactive pane of the same Cursor agent CLI and cannot run delegated work; use cursor_agent for agent runs',
 };
 
 /** The code agents compiled into this build, in registry order. */

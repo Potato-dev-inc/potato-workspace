@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The pane's top bar has a "Hand off" button that runs the same starter as the sidebar's "Handoff from here" row item.
+// The pane's top bar has a "Pass to another agent" button that runs the same starter as the sidebar's "Handoff from here" row item.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -41,7 +41,7 @@ function cockpit(): CockpitApi {
 }
 
 function control(over: Partial<HandoffControl> = {}): HandoffControl {
-  return { status: null, busy: false, mode: 'new_agent', allowed: () => true, start: vi.fn(), dismiss: vi.fn(), ...over };
+  return { status: null, busy: false, mode: 'new_agent', allowed: () => true, start: vi.fn(), switchTo: vi.fn(), otherOff: () => null, dismiss: vi.fn(), ...over };
 }
 
 let host: HTMLDivElement;
@@ -70,11 +70,11 @@ const show = async (handoff?: HandoffControl) => {
 // These tests are about the pane, not the side panel: a window under 960 px (240 sidebar + 240 panel + 480 chat) has none.
 Object.defineProperty(window, 'innerWidth', { value: 900, configurable: true });
 
-describe('pane header: Hand off', () => {
+describe('pane header: Pass to another agent', () => {
   it('starts the handoff for this pane', async () => {
     const h = control();
     await show(h);
-    expect(btn()!.textContent).toBe('Hand off');
+    expect(btn()!.textContent).toBe('Pass to another agent');
     act(() => btn()!.click());
     expect(h.start).toHaveBeenCalledWith('p1');
   });
@@ -83,7 +83,7 @@ describe('pane header: Hand off', () => {
     await show(control({ mode: 'file' }));
     expect(btn()!.textContent).toBe('Quick handoff');
     await show(control({ mode: 'new_agent' }));
-    expect(btn()!.textContent).toBe('Hand off');
+    expect(btn()!.textContent).toBe('Pass to another agent');
   });
 
   it('is disabled and says so while one runs', async () => {

@@ -30,7 +30,7 @@ export async function run(t) {
   await t.click('exact=Inbox', { within: 'css=.ck-side' });
   await t.expect.text(ALERT_TITLE, { timeout: 90000 });
   await t.expect.eventually(async () => {
-    const m = (await t.page.text()).match(/Changed while both worked: ([^\n]+)\./);
+    const m = (await t.page.text()).match(/Changed recently: ([^\n]+)\./);
     return !!m && m[1].includes('alpha.txt') && m[1].includes('beta.txt');
   }, { message: async () => `the card lists alpha.txt and beta.txt; the page says: ${(await t.page.text()).split('\n').filter((l) => /Changed while|same folder/.test(l)).join(' | ')}` });
   await t.expect.text('Nothing was paused. You decide.');

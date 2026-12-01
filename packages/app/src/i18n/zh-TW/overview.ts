@@ -100,6 +100,7 @@ export const overview: Partial<Record<EnglishKey, string>> = {
   'overview.update.reopenChats': '重新開啟對話',
   'overview.update.tryAgain': '再試一次',
   'overview.update.dismiss': '關閉',
+  'overview.update.later': '稍後再說',
   'overview.update.checkStableFailed': '無法檢查更新，請稍後再試。',
   'overview.update.checkBetaFailed': '無法檢查搶先版本，請稍後再試。',
   'overview.update.fallback': '無法安裝更新。你目前的版本仍可繼續使用。',
@@ -113,17 +114,17 @@ export const overview: Partial<Record<EnglishKey, string>> = {
   // What's new
   'overview.whatsNew.label': '新功能',
   'overview.whatsNew.hint': '重點整理。點一下就能前往該功能。',
-  'overview.whatsNew.budget': '預算：限制 AI 助理可用的回合數或分鐘數。',
+  'overview.whatsNew.budget': '預算：限制 AI 助理可用的輪數或分鐘數。',
   'overview.whatsNew.safety': '安全：選擇 AI 助理能不能控制其他 AI 助理，並查看誰允許了什麼。',
   'overview.whatsNew.pack': '只要一個步驟（會先讓你看過），就能讓 AI 助理互相求助。',
-  'overview.whatsNew.labs': 'Labs：提問列、簡易模式和即時更新，在你開啟之前都是關閉的。',
+  'overview.whatsNew.labs': '搶先體驗：提問列、簡易模式和即時更新，在你開啟之前都是關閉的。',
   'overview.whatsNew.team': '「團隊」有自己的頁面了：建立團隊，或用邀請加入。',
   'overview.whatsNew.diagnostic': '可以儲存診斷檔來尋求協助。不會傳送到任何地方。',
   // Run setup again
   'overview.welcome.label': '重新執行設定流程',
   'overview.welcome.button': '執行設定流程',
   // Handoff modes (shown in the undo toast and the pane button)
-  'overview.handoff.newAgent': '交接給新的 AI 助理',
+  'overview.handoff.newAgent': '交給新的 AI 助理',
   'overview.handoff.file': '快速交接',
-  'overview.handoff.label.newAgent': '交接給新的 AI 助理',
+  'overview.handoff.label.newAgent': '交給新的 AI 助理',
 };

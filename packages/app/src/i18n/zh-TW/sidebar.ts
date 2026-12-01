@@ -2,7 +2,6 @@
 import type { EnglishKey } from '../en';
 
 export const sidebar: Partial<Record<EnglishKey, string>> = {
-  'sidebar.thinking': '思考中…',
   'sidebar.errorIn': '錯誤 · {where}',
   'sidebar.helperOf': '由 {name} 啟動 · {detail}',
   'sidebar.spinOffTip': '{name} 的分支對話 · {ago}前開始',
@@ -52,9 +51,9 @@ export const sidebar: Partial<Record<EnglishKey, string>> = {
   'sidebar.agentsLabel': 'AI 助理',
   'sidebar.separateCopyOf': '{name} 的獨立副本',
   'sidebar.settings': '設定',
-  'sidebar.review': '審閱',
-  'sidebar.reviewCount': '審閱 · {n}',
-  'sidebar.reviewWaiting': '審閱，{n} 項待處理',
+  'sidebar.review': '審查',
+  'sidebar.reviewCount': '審查 · {n}',
+  'sidebar.reviewWaiting': '審查，{n} 項待處理',
   'sidebar.connectionLost': '連線中斷',
   'sidebar.fix': '修復',
   'sidebar.spaces': '空間',
@@ -80,7 +79,7 @@ export const sidebar: Partial<Record<EnglishKey, string>> = {
   'sidebar.unpin': '取消釘選',
   'sidebar.reflow': '重新排版',
   'sidebar.interrupt': '中斷',
-  'sidebar.handoffFromHere': '從這裡交接',
+  'sidebar.handoffFromHere': '交給另一個 AI 助理',
   'sidebar.details': '詳細資訊',
   'sidebar.close': '關閉',
   'sidebar.dragLive': '正在拖曳「{name}」。放到左側或右側，按 Esc 取消。',

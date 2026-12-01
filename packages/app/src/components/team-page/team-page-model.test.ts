@@ -117,7 +117,8 @@ describe('link status', () => {
     expect([a.action, a.moveTo, a.actionLabel]).toEqual(['move', w.address, 'Move this team to pm-relay.maya.workers.dev']);
     expect(gone(true, w, 'connecting').action).toBe('move');
     expect(gone(true, null).action).toBeNull();
-    expect(gone(true, null).reason).toContain('Connect > Devices');
+    expect([gone(true, null).choices, gone(true, w).choices, gone(false, w).choices ?? false]).toEqual([true, true, false]);
+    expect(gone(true, null).reason).toContain('Choose below');
     expect(gone(false, w).action).toBeNull();
     expect(gone(false, w).reason).toContain('team owner');
   });

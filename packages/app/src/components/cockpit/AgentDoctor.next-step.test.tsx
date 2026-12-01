@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 // Set up agents gives each row one next step, groups rows by need, and keeps raw codes out of sight.
+import { setLanguagePref } from '../../i18n';
+import { useEnglish } from '../../i18n/test-utils';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -106,6 +108,13 @@ describe('plain errors', () => {
     expect(p.textContent).toBe('Cursor Agent did not start. Try Test again, or reinstall it.');
     expect(p.textContent).not.toContain('exit code');
     expect(p.title).toBe(reason);
+  });
+
+  it('shows the sign-in line in zh-TW', async () => {
+    setLanguagePref('zh-TW', false);
+    await mount([row({ id: 'n', state: 'needs_login', login_hint: 'Open Claude and type /login' })]);
+    expect(host.querySelector('.ck-doctor-details')?.textContent).toContain('開啟 Claude，輸入 /login');
+    useEnglish();
   });
 
   it('puts the login command and the install command under Details, never in the main line', async () => {

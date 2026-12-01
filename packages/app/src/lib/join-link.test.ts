@@ -15,7 +15,7 @@ describe('parseJoinLink', () => {
     const junk = [
       '',
       'hello',
-      'pm://team/join?v=1&t=x',
+      'https://a.dev/join#v=1&t=x',
       'potato-workspace://join/',
       `potato-workspace://join/${CODE}`,
       `potato-workspace://join/${CODE}?w=`,
@@ -62,14 +62,16 @@ describe('parseJoinLink', () => {
   });
 });
 
-describe('one box takes the new link and the old pm:// invite', () => {
-  it('a message with the new link is found; a message with the old link and code is still read', async () => {
+describe('one box takes the one-time link and the whole invite', () => {
+  it('a message with a one-time link is found; a whole invite is read with its code', async () => {
     const { parsePastedInvite } = await import('./team-invite');
     const nw = `Join my team: https://pm-relay.me.workers.dev/join/${CODE} thanks`;
     expect(findJoinLink(nw)?.link.code).toBe(CODE);
     expect(parsePastedInvite(nw).link).toBeNull();
-    const old = 'Join: pm://team/join?v=1&t=abc&n=Acme code KQ7M-4XPD';
-    expect(findJoinLink(old)).toBeNull();
-    expect(parsePastedInvite(old)).toEqual({ link: 'pm://team/join?v=1&t=abc&n=Acme', code: 'KQ7M-4XPD' });
+    for (const link of ['https://a.dev/pm/join#v=1&t=abc&r=https%3A%2F%2Fa.dev%2Fpm', 'potato-workspace://join#v=1&t=abc&f=C%3A%5Cteam']) {
+      const whole = `Join: ${link}。 code KQ7M-4XPD`;
+      expect(findJoinLink(whole)).toBeNull();
+      expect(parsePastedInvite(whole)).toEqual({ link, code: 'KQ7M-4XPD' });
+    }
   });
 });

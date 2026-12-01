@@ -8,7 +8,7 @@ import { zhTW } from './zh-TW';
 const ON_PURPOSE = new Set([
   'settings.group.discord', 'settings.row.live-room.label', 'settings.row.telegram.label', 'labs.telegram.name',
   'inboxCards.issue.header', 'inboxCards.issue.headerNumber', 'phone.setup.testNotifTitle', 'phone.menu.title',
-  'r9.export.tabMarkdown', 'rail.out.kind.word', 'rail.out.kind.pdf', 'files.pdfLabel', 'devices.ssh.chip', 'devices.wslNamed', 'devices.ssh.targetPlaceholder',
+  'r9.export.tabMarkdown', 'r24.pal.act:review.t', 'rail.out.kind.word', 'rail.out.kind.pdf', 'files.pdfLabel', 'devices.ssh.chip', 'devices.wslNamed', 'devices.ssh.targetPlaceholder',
 ]);
 /** Two or more English words in a row once the {placeholders} are taken out. */
 const wordy = (text: string) => /[A-Za-z]{2,}[ ,.]+[A-Za-z]{2,}/.test(text.replace(/\{[^}]+\}/g, ''));

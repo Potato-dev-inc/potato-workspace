@@ -76,6 +76,7 @@ let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
   window.localStorage.clear();
+  window.localStorage.setItem('pm.sessionRail.open', '1'); // the right panel is closed until asked for
   flag.on = true;
   Object.defineProperty(window, 'innerWidth', { value: 1500, configurable: true });
   resetTaskViews();

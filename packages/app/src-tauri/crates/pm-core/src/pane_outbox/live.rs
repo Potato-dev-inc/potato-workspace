@@ -178,5 +178,8 @@ static GLOBAL: OnceLock<Outbox> = OnceLock::new();
 
 /// The app's one outbox (the Tauri commands and the bridge routes share it).
 pub fn global(registry: &Arc<Mutex<PaneRegistry>>) -> &'static Outbox {
-    GLOBAL.get_or_init(|| Outbox::new(Arc::new(LiveHost::new(registry.clone()))))
+    GLOBAL.get_or_init(|| {
+        let file = (!cfg!(any(test, feature = "test-util"))).then(|| crate::app_paths::app_data_dir().join("pane-outbox.json"));
+        Outbox::stored(Arc::new(LiveHost::new(registry.clone())), super::Timing::default(), file)
+    })
 }

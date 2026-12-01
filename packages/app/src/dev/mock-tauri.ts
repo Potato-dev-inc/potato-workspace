@@ -602,13 +602,9 @@ export function installTauriMock(scenario: HarnessScenario): void {
           // The dev harness has no custom agents to choose for.
           return { agents: [] };
         case 'started_agents_get':
-          return { types: 'one', kind: 'agent_chooses' };
-        case 'started_agents_set':
-          return { types: a.types ?? 'one', kind: a.kind ?? 'agent_chooses' };
+          return { types: 'two', kind: 'agent_chooses' };
         case 'helper_visibility_get':
-          return { mode: 'always_show' };
-        case 'helper_visibility_set':
-          return { mode: String(a.mode) };
+          return { mode: 'agent_chooses' };
         case 'keep_helpers_open_get':
           return { on: true };
         case 'keep_helpers_open_set':
@@ -823,6 +819,11 @@ export function installTauriMock(scenario: HarnessScenario): void {
         case 'team_move_relay':
           if (scenario.team) scenario.team = { ...scenario.team, link: 'live', linkDetail: null };
           return scenario.team ?? null;
+        case 'team_my_domain':
+          return scenario.myDomain ?? null;
+        case 'team_my_domain_enable':
+          if (!scenario.myDomain) throw new Error('Your address is not checked yet.');
+          return scenario.myDomain;
         case 'team_tasks_state':
           return scenario.tasks ?? { sent: [], received: [], handoverOn: false, lendOn: false, repoCapBytes: 2 * 1024 * 1024 };
         case 'team_task_repo_check':
@@ -849,7 +850,7 @@ export function installTauriMock(scenario: HarnessScenario): void {
         case 'team_invite': {
           const w = scenario.worker;
           return {
-            link: 'pm://team/join?t=Acme&r=relay.acme.dev&k=8Vh2mQ0pXn4cD7wLrT1uYb3sZaE5gJfK',
+            link: 'https://relay.acme.dev/join#v=1&n=Acme&r=https%3A%2F%2Frelay.acme.dev&k=8Vh2mQ0pXn4cD7wLrT1uYb3sZaE5gJfK',
             code: 'KQ7M-4XPD',
             expiresAtMs: Date.now() + (w?.inviteLink ? 24 * 3600_000 : 10 * 60_000),
             ...(w?.inviteLink ? { joinUrl: 'https://pm-relay.acme.workers.dev/join/KQ7M4XPDH5WZ9RTB' } : {}),

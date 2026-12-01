@@ -112,6 +112,9 @@ const openPicker = async () => {
   await settle(6);
 };
 
+/** Run in, Chat | Terminal, the copy switch, Workflow and the shortcut button sit behind "...": open it (once). */
+const openMore = () => act(async () => document.querySelector<HTMLButtonElement>('[data-testid="na-more"][aria-expanded="false"]')?.click());
+
 describe('New agent project picker grouped by device', () => {
   it('lists This PC and every other PC as groups, each ending with its own Add project; an offline PC is greyed and says so', async () => {
     await open(whereOf(laptop()));
@@ -146,6 +149,7 @@ describe('New agent project picker grouped by device', () => {
     await settle(8);
     expect(q('[data-testid="na-on-device"]')!.textContent).toBe('on Mac mini');
     expect(q('[data-testid="na-folder"]')!.textContent).toContain('billing-service');
+    await openMore();
     // The Run in pill stays, now on the PC the project is on.
     expect(q('[data-testid="where-pill"]')!.textContent).toContain('Run in: Mac mini');
     // Another PC's start has the Chat/Terminal switch (both PCs show terminals), and Chat is the default.
@@ -157,16 +161,18 @@ describe('New agent project picker grouped by device', () => {
     expect(onStarted).toHaveBeenCalledTimes(1);
   });
 
-  it('Work on a copy is offered for a project of another PC (Add files is not), and turned on it starts a far chat on a copy by the acp_chat_start row', async () => {
+  it('Work on a safe copy is offered for a project of another PC (Add files is not), and turned on it starts a far chat on a copy by the acp_chat_start row', async () => {
     const fake = laptop();
     await open(whereOf(fake));
     await openPicker();
     await click(q(`[data-testid="na-group-${NODE_MAC}"] .ck-na-item`));
     await settle(8);
-    await click(q('button[aria-label="Add to your message"]'));
+    // The + menu is about this PC (its files, its chats): not drawn there.
+    expect(q('[data-testid="na-plus"]')).toBeNull();
+    await openMore();
     await settle(2);
-    expect(q('#na-copy-label')!.textContent).toBe('Work on a copy');
-    // A path on this PC means nothing on the other PC, so the menu has no Add files there.
+    expect(q('#na-copy-label')!.textContent).toBe('Work on a safe copy');
+    // A path on this PC means nothing on the other PC, so there is no Add files.
     expect(document.body.textContent).not.toContain('Add files');
     await click(q('[role="switch"][aria-labelledby="na-copy-label"]'));
     await typeInto(q<HTMLTextAreaElement>('textarea.ck-na-input')!, 'Try the refactor');
@@ -193,7 +199,8 @@ describe('New agent project picker grouped by device', () => {
     await click([...document.querySelectorAll('[data-testid="na-group-this"] .ck-na-item')].find((e) => e.textContent!.includes('pm-night')));
     await settle(8);
     expect(q('[data-testid="na-on-device"]')).toBeNull();
-    expect(q('.ck-na-row [data-testid="where-pill"]')!.textContent).toContain('This PC');
+    await openMore();
+    expect(q('.ck-na-menu [data-testid="where-pill"]')!.textContent).toContain('This PC');
   });
 
   it('a PC that lets this PC only watch: its group is there, and Start is replaced by the plain line and the real Ask button', async () => {

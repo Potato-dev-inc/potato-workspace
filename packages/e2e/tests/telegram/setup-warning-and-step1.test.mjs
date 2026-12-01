@@ -33,7 +33,7 @@ export async function run(t) {
 
   await t.step('The footer says when the bot is silent and where the actions are logged');
   await t.expect.text('When your PC sleeps or Potato Workspace is closed, the bot is silent.');
-  await t.expect.text('See Telegram actions in Security > Audit.');
+  await t.expect.text('To see Telegram actions, open Agents > Rules for all agents > Recent approvals and control changes.');
 }
 
 // The welcome and the settings copy of the app must be in their normal state.

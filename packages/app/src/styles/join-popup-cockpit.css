@@ -9,3 +9,7 @@
   position: fixed;
   pointer-events: auto;
 }
+.settings.jl-host .st-sheet {
+  max-height: 85vh;
+  overflow: auto;
+}

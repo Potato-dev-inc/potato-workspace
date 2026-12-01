@@ -37,12 +37,18 @@ function questionOf(raw: unknown): AskQuestion | null {
   if (!question || !Array.isArray(r.options)) return null;
   const options = r.options.map(optionOf).filter((o): o is AskOption => o !== null).slice(0, MAX_OPTIONS);
   if (options.length === 0) return null;
-  return { header: text(r.header), question, options, multiple: r.multiple === true || r.multiSelect === true };
+  return { header: text(r.header), question, options, multiple: r.multiple === true || r.multiSelect === true || r.is_multi_select === true };
+}
+
+/** The tool's own name: some agents (Antigravity) report only a kind ("other") as the name and put "Run ask_question" in the summary. */
+function isAskTool(call: { name: string; summary?: string }): boolean {
+  const norm = (v: string | undefined) => (v ?? '').trim().toLowerCase();
+  return NAMES.has(norm(call.name)) || NAMES.has(norm(call.summary).replace(/^run\s+/, ''));
 }
 
 /** The questions of a tool call that asks the person something, or null when the call is not one. */
-export function questionsOfCall(call: Pick<ToolCallItem, 'name' | 'input'>): AskQuestion[] | null {
-  if (!NAMES.has((call.name ?? '').trim().toLowerCase())) return null;
+export function questionsOfCall(call: Pick<ToolCallItem, 'name' | 'input'> & { summary?: string }): AskQuestion[] | null {
+  if (!isAskTool(call)) return null;
   const input = call.input as { questions?: unknown } | null | undefined;
   if (!input || typeof input !== 'object') return null;
   const list = Array.isArray(input.questions) ? input.questions : [input];
@@ -53,4 +59,20 @@ export function questionsOfCall(call: Pick<ToolCallItem, 'name' | 'input'>): Ask
 /** The message that carries the person's choice back to the agent. */
 export function answerText(question: AskQuestion, picked: readonly string[]): string {
   return `My answer to "${question.question}": ${picked.join(', ')}`;
+}
+
+/** One message for the answers of a call with several questions: one line each, same words as a single answer. */
+export function answersText(asks: readonly AskQuestion[], picks: Readonly<Record<string, readonly string[]>>): string {
+  return asks.map((q) => answerText(q, picks[q.question] ?? [])).join('\n');
+}
+
+/** The picked words when a message is the answer(s) the app sent for question cards (the person pressed buttons, did not type it); else null. */
+export function pickedOfAnswerText(text: string): string | null {
+  const picks: string[] = [];
+  for (const line of text.trim().split(/[\r\n]+/)) {
+    const m = /^My answer to ".*": (.+)$/.exec(line.trim());
+    if (!m) return null;
+    picks.push(m[1]!.trim());
+  }
+  return picks.length > 0 ? picks.join(' · ') : null;
 }

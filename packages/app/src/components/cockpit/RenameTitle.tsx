@@ -68,8 +68,8 @@ export function RenameTitle({ text, current, editing, onEditingChange, onSave }:
         }
       }}
     />
-    <span className="ck-title-count" aria-hidden="true">
-      {draft.length}/{MAX_TITLE_CHARS}
+    <span className="ck-title-count" role="status">
+      {t('pending.nameLimit', { n: draft.length, max: MAX_TITLE_CHARS })}
     </span>
     </>
   );

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Settings > Agents > Helpers: "How started agents show" (always show by default) and "Keep started agents open when they finish"
+// Settings > Agents > Helpers: "Keep started agents open when they finish"
 // (on by default). Each saves through its own command, says what it does in plain words, and is found by search.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { rowMatches } from '../model';
@@ -14,10 +14,6 @@ vi.mock('../../../lib/agentRunMode', async (importOriginal) => {
     ...real,
     tauriHelperAgentsApi: {
       get: vi.fn(async () => ({ mode: saved.mode })),
-      set: vi.fn(async (mode: string) => {
-        saved.mode = mode;
-        return { mode };
-      }),
       getKeepOpen: vi.fn(async () => ({ on: saved.keepOpen })),
       setKeepOpen: vi.fn(async (on: boolean) => {
         saved.keepOpen = on;
@@ -37,11 +33,9 @@ vi.mock('../../../lib/agentRunMode', async (importOriginal) => {
   };
 });
 
-const choiceRow = agentsRows.filter((r) => r.id === 'helper-agents');
 const keepRow = agentsRows.filter((r) => r.id === 'keep-helpers-open');
 const closeRow = agentsRows.filter((r) => r.id === 'close-helpers-with-agent');
 let m: Mounted;
-const choice = () => m.host.querySelector<HTMLSelectElement>('select[aria-label="How started agents show"]');
 const closeToggle = () => m.host.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Close started agents when their agent closes"]');
 const toggle = () => m.host.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Keep started agents open when they finish"]');
 
@@ -54,51 +48,6 @@ beforeEach(() => {
 
 afterEach(async () => {
   await m?.unmount();
-});
-
-describe('How started agents show', () => {
-  it('is a row in the Agents settings', () => {
-    expect(choiceRow).toHaveLength(1);
-    expect(choiceRow[0].group).toBe('How helpers run');
-  });
-
-  it('defaults to always showing helpers and says what the choices do', async () => {
-    m = await mountRows(choiceRow);
-    await settle(10);
-    expect(choice()?.value).toBe('always_show');
-    expect([...choice()!.options].map((o) => o.textContent)).toEqual([
-      'Always show them: each one gets its own chat',
-      'Let the agent choose: it decides each time',
-      'Always run in the background: they show in your Inbox',
-    ]);
-    expect(hasText(m.host, 'Choose whether agents an agent starts')).toBe(true);
-    expect(hasText(m.host, 'Claude Code')).toBe(false);
-  });
-
-  it('saves through its own command, not the phone-patchable settings', async () => {
-    const { tauriHelperAgentsApi } = await import('../../../lib/agentRunMode');
-    m = await mountRows(choiceRow);
-    await settle(10);
-    await pickOption(choice()!, 'always_background');
-    await settle(5);
-    expect(tauriHelperAgentsApi.set).toHaveBeenCalledWith('always_background');
-    expect(saved.mode).toBe('always_background');
-    expect(choice()?.value).toBe('always_background');
-    expect(m.env.patches).toEqual([]);
-  });
-
-  it('reads a saved choice back', async () => {
-    saved.mode = 'agent_chooses';
-    m = await mountRows(choiceRow);
-    await settle(10);
-    expect(choice()?.value).toBe('agent_chooses');
-  });
-
-  it('is found by the words a person would type', () => {
-    for (const words of ['hidden helper', 'headless', 'subagent', 'no window', 'always show']) {
-      expect(rowMatches(choiceRow[0], words), words).toBe(true);
-    }
-  });
 });
 
 describe('Keep started agents open when they finish', () => {

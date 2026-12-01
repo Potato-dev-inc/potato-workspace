@@ -162,6 +162,20 @@ describe('Sidebar chat start: the starting skeleton is announced at once', () =>
     expect(beginChatStart).toHaveBeenCalledTimes(1);
     expect(endChatStart).toHaveBeenCalledTimes(1);
     expect(select).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="menu"]')?.classList.contains('is-starting')).toBe(false);
     expect(document.querySelector('[data-testid="chat-start-failed"]')?.textContent).toContain('The terminal can run this agent instead.');
+  });
+
+  it('a start that fails after the menu was closed still says why', async () => {
+    const { c } = cockpit();
+    let fail: (e: unknown) => void = () => {};
+    const start = vi.fn(() => new Promise<{ pane_id: string; agent: string; lane: 'acp' }>((_, reject) => (fail = reject)));
+    await openMenu(c, fakeAcpApi({ laneGet: async () => lanes(), start }));
+    await act(async () => agentRow('Codex').click());
+    await act(async () => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    await act(async () => fail('The agent did not start.'));
+    await act(async () => {});
+    expect(c.notify).toHaveBeenCalledWith(expect.stringContaining('did not start'));
   });
 });

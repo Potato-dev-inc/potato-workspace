@@ -126,15 +126,58 @@ fn call_tool_with_progress_inner(
     }
 }
 
+/// One `wait_agents` call blocks at most this long; the agent is then told to answer the person and wait to be woken.
+const WAIT_CAP_MS: u64 = 60_000;
+/// After this many timed-out waits in a row on the same handles, the next one returns at once.
+const REPEATS_BEFORE_NO_BLOCK: u32 = 2;
+const STILL_RUNNING_NEXT: &str = "The helper is still running. Do not poll wait_agents: answer the person now with what you have and keep talking to them. The app wakes you with a note when the helper finishes; then read its result once.";
+
+/// Timed-out waits in a row per handle set (this process serves one agent).
+static WAIT_REPEATS: once_cell::sync::Lazy<std::sync::Mutex<std::collections::HashMap<String, u32>>> = once_cell::sync::Lazy::new(Default::default);
+
+/// The wait length to use: the cap, or 0 once the same wait timed out `repeats` times in a row.
+fn capped_wait_ms(asked: u64, repeats: u32) -> u64 {
+    if repeats >= REPEATS_BEFORE_NO_BLOCK { 0 } else { asked.min(WAIT_CAP_MS) }
+}
+
+fn wait_key(args: &Value) -> String {
+    let mut handles: Vec<String> = args.get("handles").and_then(Value::as_array).map(|a| a.iter().filter_map(|h| h.as_str().map(str::to_string)).collect()).unwrap_or_default();
+    handles.sort();
+    handles.join(",")
+}
+
 pub(crate) fn call_wait_agents_with_progress(
-    params: Value,
+    mut params: Value,
     cancel: Option<std::sync::mpsc::Receiver<()>>,
     token: Option<Value>,
     notifications: Option<std::sync::mpsc::Sender<String>>,
 ) -> Result<Value, String> {
-    call_wait_agents_with(params, cancel, token, notifications, |body| {
+    let key = params.get("arguments").map(wait_key).unwrap_or_default();
+    let repeats = WAIT_REPEATS.lock().map(|m| m.get(&key).copied().unwrap_or(0)).unwrap_or(0);
+    let asked = params.get("arguments").map_or(DEFAULT_AGENT_WAIT_MS, requested_wait_ms);
+    if let Some(args) = params.get_mut("arguments").and_then(Value::as_object_mut) {
+        args.insert("timeout_ms".into(), json!(capped_wait_ms(asked, repeats)));
+    }
+    let mut result = call_wait_agents_with(params, cancel, token, notifications, |body| {
         bridge_request("POST", "/agents/wait", Some(body.clone()))
-    })
+    })?;
+    let value = result.get_mut("structuredContent");
+    let still = value.as_ref().is_some_and(|v| {
+        let reason = v.get("reason").and_then(Value::as_str).unwrap_or_default();
+        !wait_reasons::wakes(reason) && v.get("agents").and_then(Value::as_array).is_some_and(|a| a.iter().all(|x| x.get("status").and_then(Value::as_str) == Some("running")))
+    });
+    if let Ok(mut map) = WAIT_REPEATS.lock() {
+        if still { *map.entry(key).or_default() += 1 } else { map.remove(&key); }
+    }
+    if still {
+        if let Some(v) = result.get_mut("structuredContent") {
+            v["status"] = json!("still_running");
+            v["next_action"] = json!(STILL_RUNNING_NEXT);
+            let text = serde_json::to_string_pretty(v).unwrap_or_default();
+            result["content"] = json!([{"type":"text","text":text}]);
+        }
+    }
+    Ok(result)
 }
 
 /// The loop over bridge slices. `request` is a seam so tests can drive it without a real bridge.
@@ -291,6 +334,14 @@ mod tests {
     /// A slice that finished.
     fn finished(reason: &str) -> Value {
         json!({"agents": [{"status": "completed", "result": "pong"}], "reason": reason})
+    }
+
+    #[test]
+    fn a_wait_is_capped_and_the_third_in_a_row_returns_at_once() {
+        assert_eq!(capped_wait_ms(3_600_000, 0), WAIT_CAP_MS);
+        assert_eq!(capped_wait_ms(5_000, 1), 5_000);
+        assert_eq!(capped_wait_ms(3_600_000, 2), 0);
+        assert_eq!(wait_key(&json!({"handles": ["b", "a"]})), "a,b");
     }
 
     #[test]

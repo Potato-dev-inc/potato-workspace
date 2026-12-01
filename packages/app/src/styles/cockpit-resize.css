@@ -66,9 +66,12 @@
 .cockpit[data-side-strip] .ck-sechead-btn,
 .cockpit[data-side-strip] .ck-caption,
 .cockpit[data-side-strip] .ck-row-sub,
+.cockpit[data-side-strip] .ck-row-live,
 .cockpit[data-side-strip] .ck-helpers,
 .cockpit[data-side-strip] .ck-side-empty,
 .cockpit[data-side-strip] .ck-side-bring,
+.cockpit[data-side-strip] .ck-companion-make,
+.cockpit[data-side-strip] .ck-companion-new,
 .cockpit[data-side-strip] .ck-side-dropnote,
 .cockpit[data-side-strip] .ck-foot-status,
 .cockpit[data-side-strip] .ck-foot-label,
@@ -100,6 +103,12 @@
   justify-content: center;
   padding-left: 0;
   padding-right: 0;
+}
+
+/* No second line in a strip, so no room for one either. */
+.cockpit[data-side-strip] .ck-side .ck-row.ck-row--live {
+  min-height: 28px;
+  height: 28px;
 }
 
 /* The projects' boxes are only noise in a strip: just the marks, one under the other. */
@@ -168,14 +177,9 @@
   color: var(--label);
 }
 
-/* A narrow window: the sidebar shows only marks even before the layout has settled, and one-line banners wrap instead of clipping. */
+/* A narrow window: one-line banners wrap instead of clipping. The sidebar's words are hidden only by
+   [data-side-strip] above, so CSS and the layout code cannot disagree about the width. */
 @media (max-width: 800px) {
-  .cockpit .ck-side .ck-row-main,
-  .cockpit .ck-side .ck-side-new-chev,
-  .cockpit .ck-side .ck-proj-newrow,
-  .cockpit .ck-side .ck-rowwrap .ck-row.ck-wf-row .ck-row-main {
-    display: none !important;
-  }
   .cockpit .ck-acp-result,
   .cockpit .ck-chatcopy {
     flex-wrap: wrap;

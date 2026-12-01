@@ -1,8 +1,8 @@
 // Run 13 UI fixes: strings that were hard-coded English (Tonight sheet, agent definitions, shortcut and uninstall lines).
 export const r13ui = {
   "r13ui.shortcutTaken": "{combo} is already used by another app or by Windows. Pick another combination.",
-  "r13ui.uninstallWindows": "Installed build: use Uninstall below, or Windows Settings → Apps → Potato Workspace.\nDev build: close the app and delete the repo folder.\nApp data (settings, pairing) may remain in %APPDATA%\\com.potatodev.workspace until you delete it.",
-  "r13ui.uninstallMac": "Installed build: use Uninstall below, or drag Potato Workspace.app from Applications to Trash.\nDev build: close the app and delete the repo folder.\nApp data may remain in ~/Library/Application Support/com.potatodev.workspace.",
+  "r13ui.uninstallWindows": "Use Uninstall below, or Windows Settings → Apps → Potato Workspace.\nApp data (settings, pairing) may remain in %APPDATA%\\com.potatodev.workspace until you delete it.",
+  "r13ui.uninstallMac": "Use Uninstall below, or drag Potato Workspace.app from Applications to Trash.\nApp data may remain in ~/Library/Application Support/com.potatodev.workspace.",
   "r13ui.night.title": "Tonight",
   "r13ui.night.close": "Close",
   "r13ui.night.intro": "Potato Workspace works through these while you sleep. Each task has its own separate copy. Nothing is merged until you press Keep.",

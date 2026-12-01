@@ -8,7 +8,7 @@
 //! desktop commands ask (S1). The facts of one copy are read once per minute (S15): a cache keyed by the handle and the
 //! copy's live change totals, so a copy that changed is read again at once (S3).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use once_cell::sync::Lazy;
@@ -88,7 +88,11 @@ pub trait DeskIo {
     fn panes(&self) -> Vec<PaneFacts>;
     /// The save point taken just before a turn that started at `started_at_ms`.
     fn checkpoint_before(&self, pane_id: &str, started_at_ms: u64) -> Option<String>;
-    /// The newest save point taken after a turn.
+    /// Of a pane's turns that started at `starts`, those undone with nothing of them left in `project`.
+    fn undone_turns(&self, _pane_id: &str, _project: &Path, _starts: &[u64]) -> Vec<u64> {
+        Vec::new()
+    }
+    /// The newest save point taken after a turn that was not undone.
     fn checkpoint_last_after(&self, pane_id: &str) -> Option<String>;
     /// Changes and the line scan between two save points of a pane. Cached like `copy_read`.
     fn range_read(&self, pane_id: &str, from_id: &str, to_id: &str) -> CopyRead;
@@ -102,7 +106,7 @@ pub trait DeskIo {
     fn night_throw(&self, task_id: &str) -> Result<(), OperationError>;
     /// `push` or `throw_away`, as the person from the desktop.
     fn issue_act(&self, run_id: &str, action: &str) -> Result<(), OperationError>;
-    fn restore(&self, pane_id: &str, checkpoint_id: &str) -> Result<(), OperationError>;
+    fn restore(&self, pane_id: &str, checkpoint_id: &str, force: bool) -> Result<(), OperationError>;
     /// Keeps the text as the pane's pending Chat draft. Nothing is sent.
     fn put_draft(&self, pane_id: &str, text: String);
     fn audit(&self, summary: &str, detail: Value);
@@ -417,6 +421,10 @@ impl DeskIo for LiveIo {
         crate::checkpoints::live().before_of_turns(pane_id, started_at_ms)
     }
 
+    fn undone_turns(&self, pane_id: &str, project: &Path, starts: &[u64]) -> Vec<u64> {
+        crate::checkpoints::turn_review::undone_turns(project, pane_id, starts)
+    }
+
     fn checkpoint_last_after(&self, pane_id: &str) -> Option<String> {
         crate::checkpoints::live().last_after_id(pane_id)
     }
@@ -475,11 +483,12 @@ impl DeskIo for LiveIo {
         crate::issue_intake::live::act(run_id, action, "desktop").map(|_| ())
     }
 
-    fn restore(&self, pane_id: &str, checkpoint_id: &str) -> Result<(), OperationError> {
-        crate::checkpoints::live()
-            .restore(pane_id, checkpoint_id)
-            .map(|_| ())
-            .map_err(|error| OperationError::new("RESTORE_FAILED", error.to_string(), true))
+    fn restore(&self, pane_id: &str, checkpoint_id: &str, force: bool) -> Result<(), OperationError> {
+        // Edits made after the agent finished are only replaced when the person has been asked and said so (a safety copy is kept).
+        crate::checkpoints::live().restore_with(pane_id, checkpoint_id, force).map(|_| ()).map_err(|error| {
+            let code = if matches!(error, crate::checkpoints::CheckpointError::ChangedSince(_)) { "CHANGED_SINCE" } else { "RESTORE_FAILED" };
+            OperationError::new(code, error.to_string(), true)
+        })
     }
 
     fn put_draft(&self, pane_id: &str, text: String) {

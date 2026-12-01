@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The real Settings page: "Hand off does" (Quick handoff / Handoff to new agent) is on the Agents tab at the basic level,
+// The real Settings page: "Pass to another agent does" (Quick handoff / Handoff to new agent) is on the Agents tab at the basic level,
 // defaults to a new agent, its "Fixed notes for every handoff" box serves both modes, and search finds it by common words.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -38,7 +38,7 @@ const makeApi = (): SettingsApi => ({
   subscribe: vi.fn(() => () => undefined),
 });
 const row = (id: string) => host.querySelector(`[data-row="${id}"]`);
-const modeSelect = () => host.querySelector<HTMLSelectElement>('select[aria-label="Hand off does"]');
+const modeSelect = () => host.querySelector<HTMLSelectElement>('select[aria-label="Pass to another agent does"]');
 const notesBox = () => host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Fixed notes for every handoff"]');
 const search = () => host.querySelector<HTMLInputElement>('input[type="search"][aria-label="Search settings"]')!;
 const show = async (initialTab: 'agents' | 'look' = 'agents') => {
@@ -71,7 +71,7 @@ afterEach(async () => {
   host.remove();
 });
 
-describe('Settings > Agents > Hand off does', () => {
+describe('Settings > Agents > Pass to another agent does', () => {
   it('is on the Agents tab at the basic level, defaults to Handoff to new agent, and shows the notes box in both modes', async () => {
     await show();
     expect(row('handoff-mode')).not.toBeNull();

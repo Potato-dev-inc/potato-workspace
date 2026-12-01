@@ -2,6 +2,7 @@
 // (UX-PHASE1 0.1): (~) happening, (+) needs a person, (:) waiting, (x) failed, (v) finished.
 import type { Glyph } from '../../../lib/missions';
 import { DotSpinner } from '../DotSpinner';
+import { t } from '../../../i18n';
 
 const STATUS: Record<Glyph, 'running' | 'waiting_input' | 'idle' | 'error' | 'exited'> = {
   '~': 'running',
@@ -21,5 +22,5 @@ export function MissionGlyph({ glyph, size }: { glyph: Glyph; size?: 3 | 5 }) {
 
 /** The plain-text "Preview" tag every mission surface carries (STYLE: an 11px label-2 word, no fill). */
 export function PreviewTag() {
-  return <span className="ck-preview-tag">Preview</span>;
+  return <span className="ck-preview-tag">{t('r25.ms.preview')}</span>;
 }

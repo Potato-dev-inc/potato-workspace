@@ -1,6 +1,6 @@
 import type { HarnessScenario } from '../types';
 
-// Settings > Agents > Rules for agents: Force yes per agent, fences per project and the starting settings of new agents.
+// Settings > Agents > Rules for agents: Always allow per agent, fences per project and the starting settings of new agents.
 const s: HarnessScenario = {
   name: 'agent-rules-settings-light',
   route: 'settings',

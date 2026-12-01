@@ -6,7 +6,7 @@ import { Popup, TextAreaControl } from '../controls';
 import type { SettingsEnv } from '../model';
 import { SettingBlock, SettingRow } from '../settings-ui';
 
-export const HANDOFF_MODE_LABEL = 'Hand off does';
+export const HANDOFF_MODE_LABEL = 'Pass to another agent does';
 export const HANDOFF_MODE_HINT = 'Quick handoff saves HANDOFF.md. Handoff to new agent opens a fresh agent.';
 export const HANDOFF_MODES: ReadonlyArray<{ value: HandoffMode; label: string }> = [
   { value: 'new_agent', get label() { return t('overview.handoff.newAgent'); } },

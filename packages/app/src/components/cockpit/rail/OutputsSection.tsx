@@ -3,12 +3,12 @@
 import { useState } from 'react';
 import { useT } from '../../../i18n';
 import { useHost } from '../../../lib/host/context';
-import { openFileTab } from '../../../lib/file-tabs';
+import { openFileSide } from '../../../lib/file-tabs';
 import type { OutputFile } from '../../../lib/sessionChatModel';
 import { dragSourceProps } from '../../dnd/dragSourceProps';
 import { FileGlyph } from './FileGlyph';
 import { outputKind, type OutputKind } from './fileKind';
-import { removeGone, useGoneFiles } from '../../../lib/gone-files';
+import { removeGone, useGoneFiles, useWatchedFiles } from '../../../lib/gone-files';
 import { isPutBack, useReviewMarks } from '../../../lib/turn-review';
 import { RailSection } from './RailSection';
 import { baseName, insideProject, relativeTo, writtenFiles } from './railFormat';
@@ -40,7 +40,9 @@ export function OutputsSection({ paneId, cwd, outputs }: { paneId: string; cwd: 
   const goneOf = useGoneFiles();
   // A file the person put back is gone (or as it was): the chat's past write events still name it.
   // Files outside the project (an agent's own notes folder) are not this project's outputs.
-  const rows = outputRows(outputs.filter((o) => !local || insideProject(cwd, o.path))).filter((r) => !isPutBack(paneId, relativeTo(cwd, r.path), r.at ?? null) && goneOf(paneId, relativeTo(cwd, r.path)) !== 'hidden');
+  const listed = outputRows(outputs.filter((o) => !local || insideProject(cwd, o.path))).filter((r) => !isPutBack(paneId, relativeTo(cwd, r.path), r.at ?? null));
+  useWatchedFiles(paneId, 'out', cwd, local ? listed.map((r) => relativeTo(cwd, r.path)) : [], true);
+  const rows = listed.filter((r) => goneOf(paneId, relativeTo(cwd, r.path)) !== 'hidden');
   const shown = all ? rows : rows.slice(0, SHOWN);
   const hidden = rows.length - SHOWN;
   return (
@@ -65,7 +67,7 @@ export function OutputsSection({ paneId, cwd, outputs }: { paneId: string; cwd: 
                 type="button"
                 className="rp-row rp-btn"
                 title={row.path}
-                onClick={() => openFileTab(paneId, relativeTo(cwd, row.path))}
+                onClick={() => openFileSide(paneId, relativeTo(cwd, row.path))}
                 {...dragSourceProps({ kind: 'file', id: row.path, label: baseName(row.path), meta: { abs: row.path } })}
               >
                 <FileGlyph name={row.path} />

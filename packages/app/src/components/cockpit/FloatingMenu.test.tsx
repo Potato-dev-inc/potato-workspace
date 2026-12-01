@@ -61,7 +61,7 @@ describe('PaneMoreMenu in the top layer', () => {
               { id: 'transcript', label: 'Transcript' },
               { id: 'receipt', label: 'Receipt' },
             ],
-            actions: [{ id: 'handoff', label: 'Hand off', onSelect }],
+            actions: [{ id: 'handoff', label: 'Pass to another agent', onSelect }],
           }),
         ),
       ),
@@ -76,7 +76,7 @@ describe('PaneMoreMenu in the top layer', () => {
     expect(menu).not.toBeNull();
     expect(host.querySelector('.ck-pane-head')!.contains(menu)).toBe(false);
     expect(menu.className).toContain('ck-menu--float');
-    expect([...menu.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent)).toEqual(['Transcript', 'Receipt', 'Hand off']);
+    expect([...menu.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent)).toEqual(['Transcript', 'Receipt', 'Pass to another agent']);
   });
 
   it('picking a view or a folded action closes the menu and runs it', () => {

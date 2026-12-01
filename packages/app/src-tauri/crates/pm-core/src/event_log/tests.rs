@@ -238,3 +238,21 @@ fn walking_the_log_backwards_stops_early_and_goes_newest_first() {
     assert_eq!(seen, vec!["s499", "s498", "s497"]);
     let _ = fs::remove_file(path);
 }
+
+#[test]
+fn a_deleted_project_folder_is_not_made_again_by_the_event_log() {
+    let fallback_path = temp_event_log_path("gone-fallback");
+    let project_dir = temp_project_dir("gone-project");
+    assert!(!project_dir.exists());
+    let manager = EventLogManager::new(fallback_path.clone()).unwrap();
+    manager.set_active_project_path(Some(project_dir.clone()));
+    let entry = EventEntry::new(
+        ActorId::system(),
+        CommandId::new(),
+        SystemEvent::PaneKilled { pane_id: PaneId("pane-1".to_string()), reason: None },
+    );
+    manager.append(&entry).unwrap();
+    assert!(!project_dir.exists(), "the folder came back");
+    assert_eq!(manager.current_path(), fallback_path);
+    let _ = fs::remove_file(fallback_path);
+}

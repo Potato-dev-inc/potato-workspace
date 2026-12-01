@@ -6,10 +6,15 @@
 }
 
 /* ---- Chat that reads like a document ---- */
-/* A centred column about 72 characters wide. The scrolling box stays full width (so the scrollbar sits at the pane
-   edge); the side padding grows to centre the text. Wide tables and code blocks scroll inside their own box. */
+/* A centred column 740px wide, shared with the dock and the message box (cockpit-chat.css). The scrolling box stays
+   full width (so the scrollbar sits at the pane edge); the side padding grows to centre the text, and a pane too
+   narrow for the column keeps 20px. Wide tables and code blocks scroll inside their own box. */
 .cockpit .ck-chat-body {
-  padding-inline: max(20px, calc((100% - 72ch) / 2));
+  padding-inline: max(20px, calc((100% - 740px) / 2));
+}
+/* The 18px message rail beside the box comes out of its right side, so the text stays over the message box. */
+.cockpit .ck-chat-main:has(> .ck-mrail) > .ck-chat-body {
+  padding-right: max(20px, calc((100% - 740px) / 2 - 18px));
 }
 
 /* File names and commands in soft chips (the agent's `code`, and the code words in other chat lines). */

@@ -104,6 +104,18 @@ fn a_safe_option_on_the_second_row_is_reached_with_down_and_the_highlight_is_che
 }
 
 #[test]
+fn a_frame_caught_mid_redraw_after_an_arrow_key_is_not_an_answer() {
+    let mut a = answerer();
+    assert_eq!(press(look(&mut a, SECOND_ROW, Some(Flavour::Trust), 1500, 1500)), vec![AnswerKey::Down]);
+    // half drawn: not read as a question at all, then as another one that has not held still
+    assert_eq!(look(&mut a, "Do you trust", None, 0, 2100), Step::Nothing);
+    assert!(matches!(look(&mut a, "Do you trust the files", Some(Flavour::Trust), 0, 2200), Step::Waiting(_)));
+    assert_eq!(press(look(&mut a, SECOND_ROW_MOVED, Some(Flavour::Trust), 0, 2300)), vec![AnswerKey::Enter]);
+    let Step::Answered(done) = look(&mut a, "ready", None, 0, 3000) else { panic!("answered") };
+    assert_eq!(done.keys, "Down, Enter");
+}
+
+#[test]
 fn a_highlight_that_does_not_move_ends_in_a_no_not_in_enter() {
     let mut a = answerer();
     assert_eq!(press(look(&mut a, SECOND_ROW, Some(Flavour::Trust), 1500, 1500)), vec![AnswerKey::Down]);

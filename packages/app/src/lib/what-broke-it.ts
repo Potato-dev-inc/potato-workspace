@@ -8,6 +8,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { type UnlistenFn } from '@tauri-apps/api/event';
 import { listen } from './events';
 import type { FileChange } from './cockpit-api';
+import { t } from '../i18n';
+import { backendText } from './backendWords';
 
 /** Test limits (Rust `Limits`). The backend clamps them: runs 1..=30, minutes 1..=60. */
 export interface Limits {
@@ -176,7 +178,7 @@ export function kindOf(finding: Pick<FindingView, 'kind'>): FindingKind {
 export function wbErrorText(e: unknown): string {
   const raw = e instanceof Error ? e.message : typeof e === 'string' ? e : '';
   const sentence = raw.replace(/^s*WB_[A-Z0-9_]+s*:s*/, '').replace(/`/g, '').trim();
-  return sentence || 'Something went wrong. Try again.';
+  return sentence ? backendText(sentence) : t('common.err.generic');
 }
 
 export function wbOverview(paneId: string): Promise<Overview> {

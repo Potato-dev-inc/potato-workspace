@@ -23,7 +23,7 @@ import type { ContextReading } from '../cockpit/rail/railFormat';
 import { ProjectFilePicker, findMentionQuery, removeMention, type ProjectFilePickerHandle } from './ProjectFilePicker';
 import type { ProjectFileHit } from '../../lib/projectFiles';
 import { useVoiceInput } from '../../hooks/useVoiceInput';
-import { commandHint, commandText, RUN_STRIP_KEYS, filterCommands, slashQuery, type AcpCommand } from '../../lib/acpChat';
+import { commandHint, commandText, filterCommands, slashQuery, type AcpCommand } from '../../lib/acpChat';
 import { registerFileDrop } from '../../lib/fileDrop';
 import { BIG_TEXT_CHARS, growBox, refusePaste } from '../../lib/bigText';
 import { draggedFilePath } from '../../lib/dropFiles';
@@ -301,8 +301,19 @@ function ChatComposerBox({ onSend, blockedReason, voice = false, draftKey, draft
     setError(null);
   };
 
+  // A ref, not state: two Enters in one tick both see busy === false. `inFlight` is the raw box text of the send under way.
+  const sending = useRef<{ box: string } | null>(null);
+  /** New words sent while a send is in flight wait here and go when it ends (so Enter is never silently ignored). */
+  const queuedSend = useRef(false);
+  const submitRef = useRef<() => Promise<void>>(async () => undefined);
   const submit = async () => {
-    if (blocked || busy || preparing > 0 || tooLong || (empty && attachments.length === 0)) return;
+    if (blocked || preparing > 0 || tooLong || (empty && attachments.length === 0)) return;
+    if (sending.current) {
+      // The same box text is the same Enter twice (stale closure); other words wait for the send under way.
+      if (text !== sending.current.box) queuedSend.current = true;
+      return;
+    }
+    sending.current = { box: text };
     setMention(null);
     mic.halt();
     setBusy(true);
@@ -328,12 +339,20 @@ function ChatComposerBox({ onSend, blockedReason, voice = false, draftKey, draft
       setAttachments((now) => (now.length === 0 ? sentFiles : now));
     };
     let refused: string | null;
+    const next = () => {
+      sending.current = null;
+      if (!queuedSend.current) return;
+      queuedSend.current = false;
+      setTimeout(() => void submitRef.current(), 0);
+    };
     try {
       refused = sentFiles.length > 0 ? await onSend(sentText, sentFiles) : await onSend(sentText);
     } catch (e) {
       if (draftKey) endSend(draftKey, false, sentText, sentFiles);
       putBack();
       setBusy(false);
+      sending.current = null;
+      queuedSend.current = false;
       throw e;
     }
     setBusy(false);
@@ -341,9 +360,12 @@ function ChatComposerBox({ onSend, blockedReason, voice = false, draftKey, draft
     if (refused) {
       putBack();
       setError(refused);
+      queuedSend.current = false;
     }
+    next();
     field.current?.focus();
   };
+  submitRef.current = submit;
 
   /** Copies the picked paths for this pane and adds them as chips. A spinner chip shows while they are copied. */
   const addPathsRef = useRef<(paths: readonly string[]) => Promise<void>>(async () => undefined);
@@ -718,11 +740,8 @@ function ChatComposerBox({ onSend, blockedReason, voice = false, draftKey, draft
               {mic.recording && <span className="ck-chat-mic-dot" aria-hidden="true" data-testid="chat-composer-mic-dot" />}
             </button>
           )}
-          {stoppable && status && (
-            <span className="ck-chat-status" role="status" data-testid="chat-composer-status" data-stopping={status.stopping ? '' : undefined}>
-              {RUN_STRIP_KEYS[status.text] ? t(RUN_STRIP_KEYS[status.text]) : status.text}
-            </span>
-          )}
+          {/* The "Working…" words live at the end of the chat now (LiveStatusLine). */}
+          <span className="ml-auto" aria-hidden="true" />
           {contextUsage && <ContextMeter reading={contextUsage} />}
           {stoppable && !hasContent ? (
             // Nothing typed: the one round button is Stop, filled like the active Send.

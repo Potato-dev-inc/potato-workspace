@@ -34,7 +34,7 @@ const show = (compact: boolean, withSlot = true) =>
         turns={[]}
         model="Haiku 5.5"
         cliVersion={null}
-        headerExtra={<button>Ask aside</button>}
+        headerExtra={<button>Side question</button>}
         headerMenu={<button>Share</button>}
         headerSlot={withSlot ? { el: slot, compact } : undefined}
       />,
@@ -42,11 +42,11 @@ const show = (compact: boolean, withSlot = true) =>
   );
 
 describe('chat header folded into the pane header', () => {
-  it('draws Ask aside, the "View: Normal" dropdown and Share in the slot, with no second header row', () => {
+  it('draws Side question, the "View: Normal" dropdown and Share in the slot, with no second header row', () => {
     show(false);
     expect(host.querySelector('header')).toBeNull();
     expect(host.textContent).not.toContain('Haiku 5.5');
-    expect(slot.textContent).toContain('Ask aside');
+    expect(slot.textContent).toContain('Side question');
     expect(slot.querySelector('.ck-chat-mode-pill')?.textContent).toBe('View: Normal ▾');
     expect(slot.querySelectorAll('.ck-chat-mode')).toHaveLength(0);
     expect(slot.textContent).toContain('Share');

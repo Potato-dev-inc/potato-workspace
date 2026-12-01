@@ -3,6 +3,9 @@
 import { getLanguage, t } from '../i18n';
 
 const RULES: Array<[RegExp, (m: RegExpExecArray) => string]> = [
+  [/^(.+): checked, all good\.$/, (m) => t('r23ui.canary.good', { name: m[1] })],
+  [/^(.+): screens changed\. Potato Workspace will ask you before acting\.$/, (m) => t('r23ui.canary.screens', { name: m[1] })],
+  [/^(.+): not checked yet\.$/, (m) => t('r23ui.canary.unchecked', { name: m[1] })],
   [/^(.+) changed its screens\. Potato Workspace will ask you before acting\.$/, (m) => t('r15.canary.changed', { name: m[1] })],
   [/^Potato Workspace has not been tested with (.+) yet\. It will ask you before closing a start-up notice, and it will not keep one ready in advance\.$/, (m) => t('r15.canary.untested', { name: m[1] })],
   [/^Not installed on this computer\.$/, () => t('r15.canary.notInstalled')],

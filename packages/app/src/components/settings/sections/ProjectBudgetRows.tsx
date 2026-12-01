@@ -29,7 +29,7 @@ function folderName(path: string): string {
   return parts[parts.length - 1] || path;
 }
 
-function ProjectBudgetControls({ project, onSaved }: { project: string | null; onSaved: () => void }) {
+function ProjectBudgetControls({ project, name, fallback, onSaved }: { project: string | null; name?: string; fallback?: boolean; onSaved: () => void }) {
   const tr = useT();
   const [limits, setLimits] = useState<ProjectBudgetLimits | null>(null);
 
@@ -59,7 +59,7 @@ function ProjectBudgetControls({ project, onSaved }: { project: string | null; o
 
   return (
     <div className="st-pb-controls">
-      <span className="st-aside">{tr('projectBudget.forProject', { project: folderName(project) })}</span>
+      <span className="st-aside">{tr(fallback ? 'projectBudget.forDefault' : 'projectBudget.forProject', { project: name ?? folderName(project) })}</span>
       <LimitPresetPicker
         table={PROJECT_PRESETS}
         value={pair}
@@ -106,12 +106,12 @@ export const projectBudgetRows: RowDef[] = [
   {
     id: 'project-budget',
     label: 'Budget for this project',
-    hint: 'What this project may use in a day. At a limit, new turns wait. 0 means no limit.',
+    hint: 'Chats only, all of today counted. At a limit, new turns wait. 0 means no limit.',
     keywords: 'budget limit project day daily cost turns minutes plan percent pause spend preset light normal heavy',
     group: 'Limits',
     render: (env) => (
       <SettingBlock label={t('settings.row.project-budget.label')} description={t('settings.row.project-budget.hint')}>
-        <ProjectBudgetControls project={env.projectPath} onSaved={env.markSaved} />
+        <ProjectBudgetControls project={env.activeChatProject?.path ?? env.projectPath} name={env.activeChatProject?.name} fallback={!env.activeChatProject} onSaved={env.markSaved} />
       </SettingBlock>
     ),
   },

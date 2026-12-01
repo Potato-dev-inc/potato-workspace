@@ -17,6 +17,7 @@ import { usePendingBubbles } from '../../hooks/usePendingBubbles';
 import { useSessionChat } from '../../hooks/useSessionChat';
 import { useSlashCommands } from '../../lib/slashCommands';
 import { desktopDraft } from '../../lib/chatMore';
+import { lastRequestText } from '../../lib/acpChat';
 import { BranchSheet } from '../cockpit/BranchSheet';
 import { BranchBanner } from './BranchBanner';
 import { TakeoverBanner, useTakenOver } from './TakeoverBanner';
@@ -32,10 +33,13 @@ import { KeepGoingBanner, plainKeepGoingError } from './KeepGoingBanner';
 import type { EndingActions } from './TurnEndingButtons';
 import { ProjectBudgetBanner } from './ProjectBudgetBanner';
 import { RightSizeLine } from './RightSizeLine';
-import { PendingMessages } from './PendingMessages';
+import { PendingMessages, isBudgetHeld } from './PendingMessages';
+import { LiveStatusLine } from './LiveStatusLine';
 import { ScreenQuestionCard } from './ScreenQuestionCard';
 import { lastBranchableId, SessionChatView } from './SessionChatView';
 import { useSideQuestion } from './useSideQuestion';
+import { listen } from '../../lib/events';
+import { tauri } from '../../lib/tauri';
 import { useChatJump } from '../../lib/chatJump';
 import type { ChatHelper } from '../../lib/chat-helpers';
 import { chipValueName, configChips, type AcpCommand } from '../../lib/acpChat';
@@ -101,6 +105,31 @@ function useKeepGoingOffer(paneId: string, wanted: boolean): EndingActions['keep
   return offer;
 }
 
+/** True while a held message waits and the project's limit allows a new turn (read again when a limit changes). */
+function useBudgetFree(paneId: string, held: boolean): boolean {
+  const [free, setFree] = useState(false);
+  const [changed, setChanged] = useState(0);
+  useEffect(() => {
+    if (!held) return;
+    let off: (() => void) | undefined;
+    let gone = false;
+    listen('project-budget://changed', () => setChanged((n) => n + 1)).then((un) => (gone ? un() : (off = un))).catch(() => undefined);
+    return () => {
+      gone = true;
+      off?.();
+    };
+  }, [held]);
+  useEffect(() => {
+    if (!held) return setFree(false);
+    let live = true;
+    tauri.projectBudgetStatus(paneId).then((s) => live && setFree(!s?.reached), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, [paneId, held, changed]);
+  return held && free;
+}
+
 /**
  * What the chat needs to show "Agent is asking" for a question that only the terminal screen holds (see
  * `ScreenQuestionCard`). Without it the chat never reads the screen.
@@ -151,7 +180,8 @@ export function SessionChatPanel({ paneId, dock, reply, emptyNote, onOpenPane, s
   const t = useT();
   // An agent took the standby this chat was: the person's last message goes back in the box, and the box waits for the task.
   const takeover = useTakenOver(paneId);
-  const lastSent = userTexts.length > 0 ? userTexts[userTexts.length - 1] : '';
+  // The request the person made, not a message sent into it while it ran (`u1.s1`): Retry must do the request again, not only the last remark.
+  const lastSent = useMemo(() => lastRequestText(chat.turns), [chat.turns]);
   const [restored, setRestored] = useState<{ paneId: string; text: string; nonce: number } | null>(null);
   const tookId = takeover.helper?.id ?? null;
   useEffect(() => {
@@ -164,6 +194,7 @@ export function SessionChatPanel({ paneId, dock, reply, emptyNote, onOpenPane, s
   const newest = chat.turns[chat.turns.length - 1];
   const keepGoing = useKeepGoingOffer(paneId, hasChat && !!reply && newest?.ending?.reason === 'usage_limit');
   // Changes when a turn starts, ends or a line is added to the newest one: the cue to ask again about the project's day.
+  const budgetFree = useBudgetFree(paneId, bubbles.some(isBudgetHeld));
   const turnSignal = `${chat.turns.length}:${newest?.steps.length ?? 0}:${newest?.end?.id ?? ''}`;
   // The ring in the message box: the newest usage the agent reported (nothing when it did not say its window size).
   const contextReading = useMemo(() => readContext(steadyUsage(paneId, chat.model, chat.usage)), [paneId, chat.model, chat.usage]);
@@ -238,7 +269,7 @@ export function SessionChatPanel({ paneId, dock, reply, emptyNote, onOpenPane, s
             />
           )
         }
-        pending={reply ? <PendingMessages messages={bubbles} onCancel={outbox.cancel} onHold={outbox.hold} onEdit={outbox.edit} onHide={hide} onSendNow={reply.onInterrupt} onRetry={outbox.send} onStartFresh={reply.onInterrupt} /> : undefined}
+        pending={reply ? <><PendingMessages messages={bubbles} onCancel={outbox.cancel} onHold={outbox.hold} onEdit={outbox.edit} onHide={hide} onSendNow={reply.onInterrupt} onRetry={outbox.send} onStartFresh={reply.onInterrupt} budgetFree={budgetFree} />{reply.running && reply.status && <LiveStatusLine status={reply.status} />}</> : undefined}
         composer={reply ? (
           <ChatComposer onSend={outbox.send} blockedReason={takeover.helper ? t('standby.locked') : reply.blockedReason} draftKey={paneId} remoteDraft={remoteDraft} draft={draft} slashCommands={menu} slashLoading={!!slashAgent && slash.loading} onWarm={slashAgent ? onWarm : undefined} toolbar={composerTop} running={reply.running} onStop={reply.onStop} status={reply.status} attachFiles={pickFiles} contextUsage={contextReading} history={userTexts} footnote={branch ? <>{t('r9.lands')}<span className="ck-chat-where-branch">{branch}</span></> : undefined} />
         ) : undefined}

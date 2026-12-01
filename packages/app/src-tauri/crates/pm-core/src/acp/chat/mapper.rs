@@ -56,6 +56,8 @@ struct Diff {
     path: String,
     old: Option<String>,
     new: String,
+    /// The file line the diff starts at, only when the agent's message makes it certain.
+    line: Option<u64>,
 }
 
 struct Tool {
@@ -75,6 +77,10 @@ struct Tool {
 }
 
 impl Tool {
+    fn changes_files(&self) -> bool {
+        !self.diffs.is_empty() || matches!(self.kind.as_str(), "edit" | "delete" | "move")
+    }
+
     fn new(call_id: &str) -> Self {
         Tool {
             call_id: call_id.to_string(),
@@ -108,7 +114,11 @@ impl Tool {
 
     /// The content of a call or an update replaces what the call showed before: its text is the newest. The diff
     /// of an edit stays until another diff replaces it, so a refused or failed edit still shows what it proposed.
-    fn absorb_content(&mut self, content: &[Value]) {
+    ///
+    /// `hunks` are the locations of a message that only refines a diff (claude-agent-acp sends one per hunk after the
+    /// edit ran, with its start line). Without them a diff starts at line 1 when it holds a whole file: a new one (no
+    /// old text), or one codex-acp marks with `_meta.kind`.
+    fn absorb_content(&mut self, content: &[Value], hunks: &[Value]) {
         let mut diffs = Vec::new();
         self.text.clear();
         for block in content {
@@ -118,7 +128,8 @@ impl Tool {
                     let new = block.get("newText").and_then(Value::as_str).unwrap_or_default().to_string();
                     let old = block.get("oldText").and_then(Value::as_str).map(str::to_string);
                     self.add_path(&path);
-                    diffs.push(Diff { path, old, new });
+                    let whole = old.is_none() || matches!(block.pointer("/_meta/kind").and_then(Value::as_str), Some("add" | "update" | "delete"));
+                    diffs.push(Diff { path, old, new, line: whole.then_some(1) });
                 }
                 Some("content") => {
                     if let Some(text) = block.pointer("/content/text").and_then(Value::as_str) {
@@ -129,6 +140,12 @@ impl Tool {
                     }
                 }
                 _ => {}
+            }
+        }
+        // One location per diff, in order and for the same file; anything else could number the wrong lines.
+        if hunks.len() == diffs.len() && hunks.iter().zip(&diffs).all(|(at, d)| at.get("path").and_then(Value::as_str) == Some(d.path.as_str())) {
+            for (at, diff) in hunks.iter().zip(&mut diffs) {
+                diff.line = at.get("line").and_then(Value::as_u64).filter(|n| *n > 0).or(diff.line);
             }
         }
         if !diffs.is_empty() {
@@ -144,7 +161,7 @@ impl Tool {
         self.status = call.status;
         self.absorb_locations(&call.locations);
         if !call.content.is_empty() {
-            self.absorb_content(&call.content);
+            self.absorb_content(&call.content, &[]);
         }
         if call.raw_input.is_some() {
             self.raw_input = call.raw_input.clone();
@@ -168,7 +185,10 @@ impl Tool {
             self.absorb_locations(locations);
         }
         if let Some(content) = &update.content {
-            self.absorb_content(content);
+            // A call's first message also has locations, but their line is not promised to be where its diff starts.
+            let refines = update.title.is_none() && update.kind.is_none() && update.status.is_none() && update.raw_input.is_none();
+            let hunks = update.locations.as_deref().filter(|_| refines).unwrap_or_default();
+            self.absorb_content(content, hunks);
         }
         if update.raw_input.is_some() {
             self.raw_input = update.raw_input.clone();
@@ -247,7 +267,13 @@ pub const MAX_SHOWN_DIFFS: usize = 8;
 
 /// The input an edit call carries so the view can draw its diff (`old_string` / `new_string`, or a list of them).
 fn diff_input(diffs: &[Diff]) -> Value {
-    let one = |diff: &Diff| json!({ "file_path": diff.path, "old_string": diff.old.clone().unwrap_or_default(), "new_string": diff.new });
+    let one = |diff: &Diff| {
+        let mut input = json!({ "file_path": diff.path, "old_string": diff.old.clone().unwrap_or_default(), "new_string": diff.new });
+        if let Some(line) = diff.line {
+            input["line"] = json!(line);
+        }
+        input
+    };
     match diffs {
         [single] => one(single),
         many => {
@@ -348,6 +374,8 @@ pub struct Mapper {
     hidden_tools: BTreeSet<String>,
     /// The plain sentence an adapter exit gives to the turn it cut short (`exited` sets it for `finish_turn`).
     plain_end: Option<String>,
+    /// The chat is being closed while the app stays open: a turn cut by it is not "the app closed".
+    chat_closed: bool,
     /// Where a picture the agent sends inline is saved (the chat folder's attachments folder), `None`: it stays "[image]".
     image_dir: Option<std::path::PathBuf>,
 }
@@ -400,6 +428,7 @@ impl Mapper {
             turn_cards: 0,
             hidden_tools: BTreeSet::new(),
             plain_end: None,
+            chat_closed: false,
             image_dir: None,
         }
     }
@@ -486,6 +515,13 @@ impl Mapper {
         self.tools.get(call_id).map(|t| (t.kind.clone(), t.paths.clone()))
     }
 
+    /// What an earlier tool call proposed to change, for a question that does not repeat it.
+    pub fn tool_change(&self, call_id: &str) -> Option<crate::acp::ask_facts::Change> {
+        let tool = self.tools.get(call_id)?;
+        let content: Vec<Value> = tool.diffs.iter().map(|d| json!({ "type": "diff", "path": d.path, "oldText": d.old, "newText": d.new })).collect();
+        crate::acp::ask_facts::change_of(Some(&tool.kind), &content, tool.raw_input.as_ref())
+    }
+
     /// A turn is open (started, not yet ended).
     pub fn turn_open(&self) -> bool {
         self.turn.is_some()
@@ -561,10 +597,16 @@ impl Mapper {
         let turn = self.turn.as_ref().map(|t| t.n).unwrap_or(self.turn_no);
         self.steer_n += 1;
         self.steered = true;
+        // What the agent said before the message is part of the answer too: Summary keeps it (same id, so it replaces the earlier row).
+        let mut out = Vec::new();
+        if let Some((ChatItem::Assistant { id, at, text, model, .. }, _)) = self.last_assistant.take() {
+            out.push(ChatItem::Assistant { id, at, text, model, final_answer: true });
+        }
         // What the agent says next is a new message after the person's.
         self.assistant = None;
         self.thinking = None;
-        self.note(vec![ChatItem::User { id: format!("u{turn}.s{}", self.steer_n), at: Some(at.to_string()), text: text.to_string(), attachments: attachments.to_vec(), from: None }])
+        out.push(ChatItem::User { id: format!("u{turn}.s{}", self.steer_n), at: Some(at.to_string()), text: text.to_string(), attachments: attachments.to_vec(), from: None });
+        self.note(out)
     }
 
     // ---- permission asks -----------------------------------------------------------------------------------
@@ -579,6 +621,16 @@ impl Mapper {
     /// How many files the turn changed and why it ended, once it has.
     pub fn last_turn_look(&self) -> (usize, Option<EndReason>) {
         (distinct_files(&self.turn_files), self.last_reason)
+    }
+
+    /// Files the running turn has changed or is changing now.
+    pub fn editing_files(&self) -> usize {
+        let mut files = self.turn_files.clone();
+        for tool in self.tools.values().filter(|t| !t.resulted && t.changes_files()) {
+            files.extend(tool.paths.iter().cloned());
+            files.extend(tool.diffs.iter().map(|d| d.path.clone()));
+        }
+        distinct_files(&files)
     }
 
     /// A line with a fixed id: said again, it replaces itself instead of piling up. For things a person did that
@@ -891,8 +943,7 @@ impl Mapper {
     fn finish_tool_update(&mut self, mut tool: Tool, at: &str) -> Vec<ChatItem> {
         if self.turn.is_some() {
             self.turn_visible = true;
-            let changes_files = !tool.diffs.is_empty() || matches!(tool.kind.as_str(), "edit" | "delete" | "move");
-            if changes_files && tool.status == ToolStatus::Completed {
+            if tool.changes_files() && tool.status == ToolStatus::Completed {
                 for path in &tool.paths {
                     self.turn_files.insert(path.clone());
                 }
@@ -937,6 +988,11 @@ impl Mapper {
 
     // ---- the end of a turn -----------------------------------------------------------------------------------
 
+    /// The person (or a setting) is closing this chat; the app itself stays open.
+    pub(crate) fn closed_by_choice(&mut self) {
+        self.chat_closed = true;
+    }
+
     /// Ends the open turn: closes the text, settles tools still open, marks the final answer, and says how it
     /// ended. `summary`: what the session reported; `None` when the turn is closed without a report (`fallback`
     /// is then the reason).
@@ -954,7 +1010,7 @@ impl Mapper {
             self.hidden_tools.clear();
         }
         let duration_ms = now.checked_duration_since(turn.started).map(|d| d.as_millis() as u64);
-        let facts = TurnFacts { files: distinct_files(&self.turn_files), visible: self.turn_visible, duration_ms, agent: self.agent_label.as_deref(), quiet_minutes: self.quiet_minutes, own_cause: self.own_cause, credit: self.credit.as_ref(), model: self.model.as_deref() };
+        let facts = TurnFacts { files: distinct_files(&self.turn_files), visible: self.turn_visible, duration_ms, agent: self.agent_label.as_deref(), quiet_minutes: self.quiet_minutes, own_cause: self.own_cause, credit: self.credit.as_ref(), model: self.model.as_deref(), chat_closed: self.chat_closed };
         let end = match summary {
             Some(s) => ending::ending_of(s, &facts),
             None if fallback == Some(CHAT_CLOSED) => ending::Ending { reason: EndReason::Stopped, text: "The chat was closed".to_string() },
@@ -1021,7 +1077,7 @@ impl Mapper {
 fn outcome_of(reason: EndReason) -> TurnOutcome {
     match reason {
         EndReason::Done | EndReason::CutShort => TurnOutcome::Completed,
-        EndReason::Stopped => TurnOutcome::Interrupted,
+        EndReason::Stopped | EndReason::SaidNo => TurnOutcome::Interrupted,
         EndReason::UsageLimit | EndReason::NoAnswer | EndReason::SignedOut | EndReason::Empty | EndReason::Declined | EndReason::Failed => TurnOutcome::Failed,
     }
 }
@@ -1095,4 +1151,23 @@ fn notice_words(raw: &Value) -> Option<String> {
         return Some(cut_to(text.trim(), 300)).filter(|t| !t.is_empty());
     }
     ["message", "text", "title"].iter().find_map(|key| raw.get(*key).and_then(Value::as_str)).map(|t| cut_to(t.trim(), 300)).filter(|t| !t.is_empty())
+}
+
+#[cfg(test)]
+mod editing_files_tests {
+    use super::*;
+    use crate::acp::types::{ToolCall, ToolStatus};
+
+    #[test]
+    fn counts_the_files_the_running_turn_edits_once_each() {
+        let mut mapper = Mapper::new();
+        mapper.turn_started(1, Some("fix it"), Instant::now(), "t");
+        for (id, kind, path, status) in [("a", "edit", "/p/a.rs", ToolStatus::Completed), ("b", "edit", "/p/b.rs", ToolStatus::InProgress), ("c", "edit", "/p/a.rs", ToolStatus::InProgress), ("d", "read", "/p/d.rs", ToolStatus::InProgress)] {
+            let call = ToolCall { tool_call_id: id.into(), kind: kind.into(), status, locations: vec![serde_json::json!({ "path": path })], ..Default::default() };
+            mapper.tool_call(&call, "t");
+        }
+        assert_eq!(mapper.editing_files(), 2);
+        mapper.turn_started(2, Some("again"), Instant::now(), "t");
+        assert!(mapper.turn_files.is_empty());
+    }
 }

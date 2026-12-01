@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { type MessageKey, useT } from '../../../i18n';
+import { pickFolder } from '../../../lib/attachFiles';
 import { type RoutineAgent, routineSteps, routinesApi, routinesError } from '../../../lib/routines';
 
 type Mode = 'every' | 'weekdays' | 'pick';
@@ -19,6 +20,11 @@ export function RoutineForm({ agents, defaultProject, onSaved, onCancel }: { age
   const [tellMe, setTellMe] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The system folder dialog; typing stays as the fallback (a cancelled or failed dialog changes nothing).
+  const browse = async () => {
+    const [picked] = await pickFolder(t('routines.form.project')).catch(() => []);
+    if (picked) setProject(picked);
+  };
 
   // The agent list arrives after the form opens.
   useEffect(() => {
@@ -79,15 +85,29 @@ export function RoutineForm({ agents, defaultProject, onSaved, onCancel }: { age
             ))}
           </div>
         )}
-        <label className="ck-routines-field ck-routines-time">
+        {/* Two lists, not a time box: the box shows "09:00 AM" by the computer's own language, whatever language the app is in. */}
+        <div className="ck-routines-field ck-routines-time" role="group" aria-label={t('routines.form.time')}>
           <span>{t('routines.form.time')}</span>
-          <input className="ck-routines-input" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
-        </label>
+          <span>
+            <select className="ck-routines-input" aria-label={t('r24.pal.hourAria')} value={time.slice(0, 2)} onChange={(e) => setTime(`${e.target.value}:${time.slice(3)}`)}>
+              {Array.from({ length: 24 }, (_, h) => String(h).padStart(2, '0')).map((h) => <option key={h}>{h}</option>)}
+            </select>
+            {' : '}
+            <select className="ck-routines-input" aria-label={t('r24.pal.minuteAria')} value={time.slice(3)} onChange={(e) => setTime(`${time.slice(0, 2)}:${e.target.value}`)}>
+              {Array.from({ length: 60 }, (_, m) => String(m).padStart(2, '0')).map((m) => <option key={m}>{m}</option>)}
+            </select>
+          </span>
+        </div>
       </fieldset>
 
       <label className="ck-routines-field">
         <span>{t('routines.form.project')}</span>
-        <input className="ck-routines-input" value={project} placeholder={t('routines.form.projectPlaceholder')} onChange={(e) => setProject(e.target.value)} />
+        <span style={{ display: 'flex', gap: 8 }}>
+          <input className="ck-routines-input" style={{ flex: 1 }} value={project} placeholder={t('routines.form.projectPlaceholder')} onChange={(e) => setProject(e.target.value)} />
+          <button type="button" className="ck-btn" data-testid="routine-browse" onClick={() => void browse()}>
+            {t('routines.form.browse')}
+          </button>
+        </span>
       </label>
 
       <label className="ck-routines-field">

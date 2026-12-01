@@ -10,6 +10,8 @@ import { teamApi, type TeamApi, type TeamState } from '../../lib/team';
 import { loadAgentView, pickHandoffAgent } from '../../lib/workerUpdate';
 import { fixTask } from '../settings/blocks/FixWithAgent';
 import { SetupStepBlock, type SetupStep } from '../common/SetupStepBlock';
+import { HostedRelaySheet } from '../settings/blocks/RelaySheet';
+import { useMyDomain } from './useMyDomain';
 import { linkStatus, type LinkStatus } from './team-page-model';
 
 export const FIX_TRIES = 3;
@@ -27,12 +29,20 @@ const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(r
 const up = (state: TeamState | null): boolean => state?.link === 'live' || state?.link === 'polling';
 
 type Phase = 'idle' | 'running' | 'fixed' | 'failed';
+/** Where a move goes: the host to name, and how to get the address (my own domain starts its relay first). */
+interface Move {
+  host: string;
+  address: () => Promise<string>;
+}
+const moveToUrl = (url: string): Move => ({ host: url.replace(/^https?:\/\//, ''), address: async () => url });
 
 export function TeamLinkFix({
   api = teamApi,
   status,
   admin,
   onRefresh,
+  onMoved,
+  currentHost,
   sources = {},
 }: {
   api?: TeamApi;
@@ -40,6 +50,10 @@ export function TeamLinkFix({
   /** I am the team's owner (only the owner can set a team up on a relay that forgot it). */
   admin?: boolean;
   onRefresh: () => void;
+  /** The team now uses another relay (teammates need a new invite). */
+  onMoved?: () => void;
+  /** The relay a working team uses now: my own address is not offered when it is already that. */
+  currentHost?: string;
   sources?: TeamLinkFixSources;
 }) {
   const t = useT();
@@ -51,6 +65,9 @@ export function TeamLinkFix({
   const [handed, setHanded] = useState<string | null>(null);
   const [moveHost, setMoveHost] = useState<string | null>(null);
   const [movedTo, setMovedTo] = useState<string | null>(null);
+  const [deploying, setDeploying] = useState(false);
+  const lastMove = useRef<Move | null>(null);
+  const domain = useMyDomain(status.choices ? api : undefined);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -75,8 +92,9 @@ export function TeamLinkFix({
     };
   }, [phase, loadAgents]);
 
-  const run = async () => {
-    const move = status.action === 'move' && status.moveTo && api.moveRelay ? { to: status.moveTo, host: status.moveTo.replace(/^https?:\/\//, '') } : null;
+  const offered = (): Move | null => (status.action === 'move' && status.moveTo && api.moveRelay ? moveToUrl(status.moveTo) : null);
+  const run = async (move: Move | null = offered()) => {
+    lastMove.current = move;
     setMovedTo(null);
     setMoveHost(move?.host ?? null);
     setPhase('running');
@@ -90,13 +108,15 @@ export function TeamLinkFix({
       setTries(attempt);
       try {
         // The call itself reports only that the link was started again; what came of it is read below.
-        await (move ? api.moveRelay!(move.to) : api.reconnect ? api.reconnect() : api.state());
+        await (move ? api.moveRelay!(await move.address()) : api.reconnect ? api.reconnect() : api.state());
       } catch (error) {
         const said = String((error as { message?: string })?.message ?? error);
         printed.push(`try ${attempt}: ${said}`);
         // A repair that failed is told to the person, not only kept in Details.
         failedWith = said;
       }
+      // A refused move changed nothing: the old link being up must not read as success.
+      if (move && failedWith) break;
       // Wait for the link to come up (it opens its connection in the background), looking now and then.
       const until = Date.now() + settleMs;
       let state: TeamState | null = null;
@@ -111,6 +131,7 @@ export function TeamLinkFix({
         if (move) setMovedTo(move.host);
         setPhase('fixed');
         onRefresh();
+        if (move) onMoved?.();
         return;
       }
       printed.push(`try ${attempt}: ${seen.problem ?? 'no answer'}`);
@@ -137,6 +158,33 @@ export function TeamLinkFix({
     setHanded(t('fixAgent.sent', { agent: agent.label }));
   };
 
+  // An open token sheet stays even if the status stops offering the choices in the middle of a deploy.
+  const choices = (status.choices || deploying) && api.moveRelay && (
+    <div className="tpg-connect">
+      {domain && api.myDomainEnable && !(status.icon === 'ok' && domain.host === currentHost) && (
+        <div>
+          <button type="button" className="tpg-link-btn" data-testid="team-use-domain" onClick={() => void run({ host: domain.host, address: async () => (await api.myDomainEnable!()).address })}>
+            {t('teamHub.connect.domain', { host: domain.host })}
+          </button>
+          <span className="tpg-link-why">{t('teamHub.connect.domainSub')}</span>
+        </div>
+      )}
+      <button type="button" className="tpg-link-btn" data-testid="team-setup-relay" onClick={() => setDeploying(true)}>
+        {t('teamHub.connect.relay')}
+      </button>
+      {deploying && (
+        <HostedRelaySheet
+          api={api}
+          onClose={() => setDeploying(false)}
+          onDone={(url) => {
+            setDeploying(false);
+            void run(moveToUrl(url));
+          }}
+        />
+      )}
+    </div>
+  );
+
   if (phase === 'idle' || phase === 'fixed') {
     // A link that broke again after a fix gets its button back.
     const button = status.action !== null;
@@ -152,19 +200,23 @@ export function TeamLinkFix({
             {status.actionLabel ?? t('teamHub.link.tryAgain')}
           </button>
         )}
+        {choices}
       </>
     );
   }
   return (
-    <SetupStepBlock
-      testId="team-link-fix"
-      steps={steps}
-      failedId={phase === 'failed' ? 'link' : null}
-      failureSentence={moving ? why : t('teamHub.fix.failed', { reason: why })}
-      onFix={phase === 'failed' ? giveToAgent : undefined}
-      fixAgent={agent}
-      handed={handed}
-      onRetry={phase === 'failed' ? () => void run() : undefined}
-    />
+    <>
+      <SetupStepBlock
+        testId="team-link-fix"
+        steps={steps}
+        failedId={phase === 'failed' ? 'link' : null}
+        failureSentence={moving ? why : t('teamHub.fix.failed', { reason: why })}
+        onFix={phase === 'failed' ? giveToAgent : undefined}
+        fixAgent={agent}
+        handed={handed}
+        onRetry={phase === 'failed' ? () => void run(lastMove.current ?? undefined) : undefined}
+      />
+      {phase === 'failed' && choices}
+    </>
   );
 }

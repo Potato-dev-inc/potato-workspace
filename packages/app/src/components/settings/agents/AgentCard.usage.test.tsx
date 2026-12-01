@@ -35,3 +35,27 @@ describe('the Agents page usage read', () => {
     expect(await asked({ usage_login_reads: false })).toEqual([[false, false]]);
   });
 });
+
+describe('the login read and the usage read', () => {
+  it('reads the logins again once usage answered, so a refusal found by that read shows', async () => {
+    let refused = false;
+    const usage: UsageApi = {
+      snapshot: async () => {
+        await new Promise((r) => setTimeout(r, 20));
+        refused = true;
+        return { rows: [], refreshed_at_ms: 0 };
+      },
+      openPage: async () => undefined,
+      onChanged: async () => () => undefined,
+    };
+    const apis = { accounts: { list: async () => ({ accounts: [] }) }, usage, logins: async () => [{ agent_id: 'claude', state: 'signed_in', why: null, expired: refused }] } as unknown as CardApis;
+    let seen: boolean | undefined;
+    const Probe = () => ((seen = useCardData(apis).logins?.[0]?.expired), null);
+    const root = createRoot(document.createElement('div'));
+    await act(async () => root.render(<Probe />));
+    expect(seen).toBe(false);
+    await act(async () => new Promise((r) => setTimeout(r, 40)));
+    expect(seen).toBe(true);
+    await act(async () => root.unmount());
+  });
+});

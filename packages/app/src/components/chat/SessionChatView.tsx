@@ -14,8 +14,11 @@ import type { ChatSource, ChatTurn, SessionChatState, TurnStep } from '../../lib
 import '../../styles/cockpit-chat.css';
 import { ActivityLine } from './ActivityLine';
 import { AttachmentChips } from './AttachmentChips';
+import type { ChatAttachment } from '../../lib/attachFiles';
 import { segmentSteps } from './chatActivity';
+import { pickedOfAnswerText } from './questionCall';
 import { endingText, formatDuration } from './chatFormat';
+import { useCopy } from './useCopy';
 import { useChatViewMode, type ChatViewMode } from './chatViewMode';
 import { hideResultBlock } from '../../lib/phone-result';
 import { ChatMarkdown } from './ChatMarkdown';
@@ -142,6 +145,13 @@ export function lastBranchableId(turns: readonly ChatTurn[]): string | null {
 const JUMP_WAIT_MS = 10_000;
 
 
+/** What Summary draws as nothing (see TextStep, the notice and thinking branches below). */
+function hiddenInSummary(step: TurnStep): boolean {
+  if (step.kind === 'thinking') return true;
+  if (step.kind === 'text') return !step.item.finalAnswer;
+  return step.kind === 'notice' && step.item.noticeKind !== ARTIFACT_NOTICE;
+}
+
 const TextStep = memo(function TextStep({ step, markdown, mode, actions }: { step: Extract<TurnStep, { kind: 'text' }>; markdown: boolean; mode: ChatViewMode; actions?: { onRetry?: () => Promise<string | null> } }) {
   const bodyRef = useRef<HTMLDivElement>(null);
   // Summary keeps only the agent's final answers; the rest of its talk is folded away with the rows.
@@ -197,6 +207,24 @@ export const turnRenders = { count: 0 };
 export type CardView = { kind: 'workflow'; split: WorkflowSplit } | { kind: 'markup'; split: MarkupSplit };
 const cardRequest = (c: CardView): string => (c.kind === 'workflow' ? c.split.request : c.split.comment);
 
+/** A note the app sent the agent on its own (a helper finished, a helper asks): the person never typed it, so it is not drawn. */
+const isAppNote = (text: string): boolean => text.startsWith('[Potato Workspace] ');
+/** What a question card sent for the person (a button press, not typed text). */
+const pickedOf = (text: string): string | null => pickedOfAnswerText(text);
+
+/** A message sent into an answer that was then cut off (Stop, the app closing, or an error): nobody can tell if the agent read it, so the note claims neither way. Copy only: sending it again could arrive twice. */
+function UnsureMidMessage({ text }: { text: string }) {
+  const { state, copy } = useCopy();
+  return (
+    <span className="ck-chat-from ck-chat-lost" data-testid="chat-mid-lost">
+      {t('pending.midUnsure')}
+      <button type="button" className="ck-chat-lost-btn" data-testid="chat-mid-copy" onClick={() => void copy(text)}>
+        {state === 'copied' ? t('resp.copied') : t('resp.copy')}
+      </button>
+    </span>
+  );
+}
+
 const TurnView = memo(function TurnView({ turn, fromScreen, markdown, mode, canBranch, branchAlways, onBranch, helpers, onOpenPane, endings, price, paneId, sentFrom, card }: { card?: CardView | null; sentFrom?: string; paneId?: string; price?: TurnPrice; turn: ChatTurn; fromScreen: boolean; markdown: boolean; mode: ChatViewMode; canBranch: boolean; branchAlways: boolean; onBranch?: (userItemId: string) => void; helpers?: readonly ChatHelper[]; onOpenPane?: (paneId: string) => void; endings?: EndingActions }) {
   turnRenders.count += 1;
   const branch = useMemo<TurnBranch | undefined>(
@@ -205,14 +233,24 @@ const TurnView = memo(function TurnView({ turn, fromScreen, markdown, mode, canB
   );
   const verbose = mode === 'verbose';
   // A turn with no end yet is still running: its rows without a result are live.
-  const live = turn.end === null;
+  const live = turn.end === null && !turn.over;
+  // A message sent into a running turn: it waits for the agent, and a turn that was cut short may never reach it.
+  const midTurn = !!turn.user && /^u\d+\.s\d+$/.test(turn.user.id);
+  const outcome = turn.outcome ?? turn.over;
+  // Cut off by a Stop, an error or the app closing: it may or may not have been read.
+  const unsure = midTurn && (!!turn.appClosed || (!!outcome && outcome !== 'completed'));
   // What is last in the turn is still being written while the turn runs; everything before it is finished.
   const lastStepId = turn.steps[turn.steps.length - 1]?.id;
   let lastTextId: string | null = null;
   for (const s of turn.steps) if (s.kind === 'text') lastTextId = s.id;
   return (
     <section className={`space-y-1.5 ck-chat-turn${live ? '' : ' is-done'}`} data-turn-id={turn.id}>
-      {turn.user && (
+      {turn.user && !isAppNote(turn.user.text) && pickedOf(turn.user.text) !== null && (
+        <div className="flex justify-end text-[12px] text-pm-muted ck-chat-picked" data-rail-id={turn.user.id} data-testid="chat-picked">
+          {t('chatUx.ask.answered', { answer: pickedOf(turn.user.text)! })}
+        </div>
+      )}
+      {turn.user && !isAppNote(turn.user.text) && pickedOf(turn.user.text) === null && (
         <div className="flex flex-col items-end gap-1.5" data-rail-id={turn.user.id}>
           {turn.user.attachments && turn.user.attachments.length > 0 && <AttachmentChips attachments={turn.user.attachments} className="ck-chat-user-files" paneId={paneId} />}
           {card?.kind === 'workflow' && <WorkflowCard split={card.split} />}
@@ -236,9 +274,15 @@ const TurnView = memo(function TurnView({ turn, fromScreen, markdown, mode, canB
               {sentFrom}
             </span>
           )}
+          {unsure && <UnsureMidMessage text={turn.user.text} />}
+          {midTurn && !outcome && !unsure && (
+            <span className="ck-chat-from" role="status" data-testid="chat-mid-queued">
+              {t('pending.midQueued')}
+            </span>
+          )}
         </div>
       )}
-      {segmentSteps(turn.steps).map((segment) => {
+      {segmentSteps(turn.steps, mode === 'summary' ? hiddenInSummary : undefined).map((segment) => {
         if (segment.kind === 'activity') {
           return <ActivityLine key={segment.id} steps={segment.steps} live={live} fromScreen={fromScreen} verbose={verbose} />;
         }
@@ -255,7 +299,7 @@ const TurnView = memo(function TurnView({ turn, fromScreen, markdown, mode, canB
           if (step.item.noticeKind === ARTIFACT_NOTICE && paneId) return <ArtifactCard key={step.id} title={step.item.text} url={step.item.url} onOpen={(ref, title) => openArtifactBeside(ref.id, paneId, title)} />;
           if (mode === 'summary') return null;
           if (step.item.noticeKind === 'permission') return <PermissionTrace key={step.id} text={step.item.text} />;
-          return <NoticeLine key={step.id} text={step.item.text} kind={step.item.noticeKind} url={step.item.url} />;
+          return <NoticeLine key={step.id} text={step.item.noticeKind === 'interrupted' ? t('pending.appClosed') : step.item.text} kind={step.item.noticeKind} url={step.item.url} />;
         }
         if (step.kind === 'thinking') {
           return mode === 'summary' ? null : <ThinkingBlock key={step.id} text={step.item.text} durationMs={step.item.durationMs} streaming={live && step.id === lastStepId} />;
@@ -495,7 +539,7 @@ export function SessionChatView({ state, reason, waitingFor, ready, source, turn
           </div>
         )}
         {state !== 'unavailable' &&
-          turns.map((turn) => (
+          turns.map((turn, index) => (
             <Fragment key={`${mode}:${turn.id}`}>
               {sinceLine.show && sinceLine.report?.firstTurnId === turn.id && <SinceLine report={sinceLine.report} />}
             <TurnView

@@ -5,7 +5,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from './events';
 import type { UnlistenFn } from '@tauri-apps/api/event';
 
-/** "clash" is the loudest; "same_file" is quiet; "shared_folder" means two agents worked in one folder. */
+/** "clash" is the loudest; "same_file" is quiet in separate copies (different places in one file) and loud when two
+ * chats wrote one file itself (relation "same_folder"); "shared_folder" means two agents worked in one folder. */
 export type CollisionLevel = 'clash' | 'same_file' | 'shared_folder';
 /** "copies" = two separate copies of one repo; "same_folder" = one folder. */
 export type CollisionRelation = 'copies' | 'same_folder';
@@ -48,9 +49,9 @@ export interface CollisionSettings {
 
 export const COLLISION_CHANGED_EVENT = 'collision://changed';
 
-/** The alerts that get a banner in a chat and a card in the Inbox. `same_file` stays quiet. */
-export function isLoud(view: Pick<CollisionView, 'level'>): boolean {
-  return view.level === 'clash' || view.level === 'shared_folder';
+/** The alerts that get a banner in a chat and a card with Open buttons in the Inbox. */
+export function isLoud(view: Pick<CollisionView, 'level' | 'relation'>): boolean {
+  return view.level !== 'same_file' || view.relation === 'same_folder';
 }
 
 /** The side that is not `paneId`, or `undefined` when `paneId` is not one of the two panes. */

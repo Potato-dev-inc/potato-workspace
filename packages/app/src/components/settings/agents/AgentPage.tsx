@@ -26,7 +26,7 @@ import { CapChips } from './CapChips';
 import { LogoRow } from './LogoRow';
 import { ChatAdapterRow, type ChatAdapterApi } from './ChatAdapterRow';
 import { rowReadiness, type AgentRow } from './useAgentRows';
-import { ownLoginApiFor, type OwnLogin } from './ownSignIn';
+import { useOwnLogins } from './ownSignIn';
 import { useHost } from '../../../lib/host/context';
 import { useTestMemory } from '../../../lib/useAgentReadiness';
 
@@ -164,16 +164,7 @@ export function AgentPage({ row, env, onBack, onCheck, apis = defaultPageApis }:
   const cli = row.caps !== null && terminalOnly(row.caps);
   const host = useHost();
   const tests = useTestMemory();
-  const [logins, setLogins] = useState<OwnLogin[] | null>(null);
-  useEffect(() => {
-    let live = true;
-    Promise.resolve()
-      .then(() => ownLoginApiFor(host).states())
-      .then((l) => live && setLogins(l), () => undefined);
-    return () => {
-      live = false;
-    };
-  }, [host, row.state]);
+  const logins = useOwnLogins(host, row.state);
   const standing = rowReadiness(row, logins, tests);
   return (
     // A <section>: the Settings list hides a row wrapper that has no direct .st-row child, and this page holds several.

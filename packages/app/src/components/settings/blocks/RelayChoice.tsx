@@ -5,6 +5,9 @@
 import { useEffect, useState } from 'react';
 import { useT } from '../../../i18n';
 import { oneRelay } from '../../../lib/relay';
+import { errorSentence } from '../../../lib/sayError';
+import type { TeamApi } from '../../../lib/team';
+import { useMyDomain } from '../../team-page/useMyDomain';
 import type { TunnelStatus } from '../../../lib/tauri-types';
 import { verdictFor, workerCheck, type WorkerHealth, type WorkerVerdict } from '../../../lib/worker';
 import type { UpdateApi } from '../../../lib/workerUpdate';
@@ -13,11 +16,13 @@ import { StableLinkSheet } from '../../StableLinkSheet';
 import { RelaySetupSheet } from '../../connect/RelaySetup';
 import type { TunnelApi } from '../TunnelSection';
 import { WorkerUpdateButton } from '../WorkerUpdateButton';
-import { Btn } from '../settings-ui';
+import { Btn, Note } from '../settings-ui';
 
 const hostOf = (address: string): string => address.replace(/^https:\/\//, '');
 
 export function RelayChoice({
+  api,
+  onDeploy,
   address,
   disabled,
   onUse,
@@ -26,6 +31,9 @@ export function RelayChoice({
   updateApi,
   tunnelApi = defaultTunnelApi,
 }: {
+  api?: TeamApi;
+  /** Set up a relay for the team only (phones keep their own way). */
+  onDeploy?: () => void;
   /** The relay already set up on this PC, or null. */
   address: string | null;
   /** Busy, or the team still has no name. */
@@ -60,6 +68,30 @@ export function RelayChoice({
       alive = false;
     };
   }, [address, check, again]);
+
+  const domain = useMyDomain(api);
+  const [enabling, setEnabling] = useState(false);
+  const [domainError, setDomainError] = useState<string | null>(null);
+  const useDomain = () => {
+    setEnabling(true);
+    setDomainError(null);
+    void api!.myDomainEnable!()
+      .then((d) => onUse(d.address))
+      .catch((error) => setDomainError(errorSentence(error)))
+      .finally(() => setEnabling(false));
+  };
+  const domainEl = domain && api?.myDomainEnable && (
+    <div className="tp-way" data-testid="relay-domain">
+      <div>
+        <strong>{t('teamHub.connect.domain', { host: domain.host })}</strong>
+        <p className="tp-sub">{t('teamHub.connect.domainSub')}</p>
+        {domainError && <Note role="alert">{domainError}</Note>}
+      </div>
+      <Btn disabled={disabled || enabling} onClick={useDomain}>
+        {t('teamPage.createTeam')}
+      </Btn>
+    </div>
+  );
 
   const openSetup = () => {
     void Promise.resolve()
@@ -121,8 +153,23 @@ export function RelayChoice({
             {t('teamPage.createTeam')}
           </Btn>
         </div>
+        {domainEl}
         {sheetEl}
         {autoEl}
+      </>
+    );
+  }
+  // With my own domain the guided setup is left out: it would also change how phones connect.
+  if (domainEl) {
+    return (
+      <>
+        {domainEl}
+        <div className="tp-way" data-testid="relay-deploy">
+          <strong>{t('teamHub.connect.relay')}</strong>
+          <Btn disabled={disabled} onClick={onDeploy}>
+            {t('teamHub.connect.relay')}
+          </Btn>
+        </div>
       </>
     );
   }

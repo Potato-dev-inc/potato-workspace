@@ -27,6 +27,7 @@ import type { Notify } from './restore-flow';
 import { Sheet } from './Sheet';
 import { WhatBrokeItResult } from './WhatBrokeItResult';
 import { t } from '../../i18n';
+import { backendText } from '../../lib/backendWords';
 
 /** The calls the sheet makes. The desktop window uses `whatBrokeItApi`; tests pass their own. */
 export const whatBrokeItApi = {
@@ -55,7 +56,6 @@ export function clampLimits(limits: Limits): Limits {
   };
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const errText = wbErrorText;
 
 export function WhatBrokeItSheet({
@@ -151,7 +151,7 @@ export function WhatBrokeItSheet({
     const test = overview?.tests.find((t) => t.index === picked) ?? overview?.tests[0];
     const lim = limits ?? overview?.limits;
     if (!test || !lim) {
-      notify('Choose a test command first.');
+      notify(t('r25.wb.chooseFirst'));
       return;
     }
     api.wbStart(paneId, test.index, null, clampLimits(lim), from.id).then(
@@ -169,7 +169,7 @@ export function WhatBrokeItSheet({
     return (
       <Sheet labelledBy="ck-wb-t" role="dialog" onClose={onClose} className="ck-sheet--wb">
         <h2 className="ck-section" id="ck-wb-t">
-          What broke the tests?
+          {t('r25.wb.title')}
         </h2>
         {renderResult ? (
           renderResult(finding)
@@ -186,7 +186,7 @@ export function WhatBrokeItSheet({
             />
             <div className="ck-sheet-actions">
               <button type="button" className="ck-btn ck-btn--secondary" onClick={onClose}>
-                Close
+                {t('r25.close')}
               </button>
             </div>
           </>
@@ -200,10 +200,10 @@ export function WhatBrokeItSheet({
     return (
       <Sheet labelledBy="ck-wb-t" role="dialog" className="ck-sheet--wb">
         <h2 className="ck-section" id="ck-wb-t">
-          What broke the tests?
+          {t('r25.wb.title')}
         </h2>
         <p className="ck-sub ck-wb-line" role="status" aria-live="polite">
-          {job.line || 'Getting ready…'}
+          {backendText(job.line) || t('r25.wb.gettingReady')}
         </p>
         <div className="ck-wb-bar" aria-hidden="true">
           <span />
@@ -228,7 +228,7 @@ export function WhatBrokeItSheet({
               });
             }}
           >
-            {stopping ? 'Stopping…' : 'Stop'}
+            {stopping ? t('r25.wb.stopping') : t('r25.wb.stop')}
           </button>
         </div>
       </Sheet>
@@ -240,7 +240,7 @@ export function WhatBrokeItSheet({
   const tests = o?.tests ?? [];
   const current = tests.find((t) => t.index === picked) ?? tests[0];
   const showPicker = tests.length === 0 || editing;
-  const whyText = !o ? null : !o.can ? (o.whyNot ?? o.busy) : !current ? 'Choose a test command first.' : null;
+  const whyText = !o ? null : !o.can ? backendText(o.whyNot ?? o.busy) : !current ? t('r25.wb.chooseFirst') : null;
   const canFind = !!o && o.can && !!current && !starting;
 
   const declare = async (name: string, commandText: string) => {
@@ -275,23 +275,23 @@ export function WhatBrokeItSheet({
     setLimits(clampLimits({ ...shown, [key]: n }));
   };
 
-  const limitText = shown ? `Stops after ${plural(shown.max_runs, 'run', 'runs')} or ${plural(shown.max_minutes, 'minute', 'minutes')}.` : '';
+  const limitText = shown
+    ? t('r25.wb.limits', { runs: t('r25.wb.runs', { count: shown.max_runs }), minutes: t('r25.wb.minutes', { count: shown.max_minutes }) })
+    : '';
 
   return (
     <Sheet labelledBy="ck-wb-t" role="dialog" onClose={onClose} className="ck-sheet--wb">
       <h2 className="ck-section" id="ck-wb-t">
-        What broke the tests?
+        {t('r25.wb.title')}
       </h2>
       {!o || !shown ? (
-        <p className="ck-sub">Loading…</p>
+        <p className="ck-sub">{t('r25.wb.loading')}</p>
       ) : (
         <>
-          <p className="ck-sub">Potato Workspace runs your test command on older save points, in a separate copy. Your folder is not touched.</p>
+          <p className="ck-sub">{t('r25.wb.intro')}</p>
           {sharedWith.length > 0 && (
             <p className="ck-wb-muted">
-              {sharedWith.length === 1
-                ? `${sharedWith[0]} also works in this folder. Its turns count too.`
-                : `${sharedWith.join(', ')} also work in this folder. Their turns count too.`}
+              {t('r24.share.turns', { count: sharedWith.length, names: sharedWith.join(t('r24.share.sep')) })}
             </p>
           )}
           <div className="ck-wb-rows">
@@ -325,11 +325,11 @@ export function WhatBrokeItSheet({
                       setEditing(true);
                     }}
                   >
-                    Change
+                    {t('r25.wb.change')}
                   </button>
                 </span>
               ) : (
-                <span className="ck-wb-muted">{tests.length === 0 ? 'None yet' : ''}</span>
+                <span className="ck-wb-muted">{tests.length === 0 ? t('r25.wb.noneYet') : ''}</span>
               )}
             </div>
             {showPicker && (
@@ -345,7 +345,7 @@ export function WhatBrokeItSheet({
                       className="ck-btn ck-btn--secondary ck-btn--sm"
                       onClick={() => void declare(s.name, s.command_text)}
                     >
-                      Use this
+                      {t('r25.wb.useThis')}
                     </button>
                   </div>
                 ))}
@@ -360,31 +360,31 @@ export function WhatBrokeItSheet({
                   <input
                     className="ck-wb-input"
                     aria-label={t('r21.sw.testCommand')}
-                    placeholder="Type a command, like npm test"
+                    placeholder={t('r25.wb.typeCommand')}
                     value={typed}
                     onChange={(e) => setTyped(e.target.value)}
                   />
                   <button type="submit" className="ck-btn ck-btn--secondary ck-btn--sm" disabled={!typed.trim()}>
-                    Save
+                    {t('r25.wb.save')}
                   </button>
                   {tests.length > 0 && (
                     <button type="button" className="ck-btn ck-btn--secondary ck-btn--sm" onClick={() => setEditing(false)}>
-                      Cancel
+                      {t('r25.cancel')}
                     </button>
                   )}
                 </form>
               </div>
             )}
-            {current && current.warnings.length > 0 && <p className="ck-wb-warn">{current.warnings.join(' ')}</p>}
+            {current && current.warnings.length > 0 && <p className="ck-wb-warn">{current.warnings.map(backendText).join(' ')}</p>}
             <div className="ck-wb-row">
               <label className="ck-wb-label" htmlFor="ck-wb-good">
-                Tests last passed
+                {t('r25.wb.lastPassed')}
               </label>
               <select id="ck-wb-good" className="ck-wb-select" value={goodId} onChange={(e) => setGoodId(e.target.value)}>
                 <option value="">{t('r21.sw.findItForMe')}</option>
                 {o.points.map((p) => (
                   <option key={p.checkpointId} value={p.checkpointId}>
-                    {p.label}
+                    {backendText(p.label)}
                   </option>
                 ))}
               </select>
@@ -392,7 +392,7 @@ export function WhatBrokeItSheet({
             {editingLimits ? (
               <div className="ck-wb-limits">
                 <label>
-                  Runs
+                  {t('r25.wb.runsLabel')}
                   <input
                     className="ck-wb-num"
                     type="number"
@@ -403,7 +403,7 @@ export function WhatBrokeItSheet({
                   />
                 </label>
                 <label>
-                  Minutes
+                  {t('r25.wb.minutesLabel')}
                   <input
                     className="ck-wb-num"
                     type="number"
@@ -414,14 +414,14 @@ export function WhatBrokeItSheet({
                   />
                 </label>
                 <button type="button" className="ck-wb-link" onClick={() => setEditingLimits(false)}>
-                  Done
+                  {t('r25.wb.done')}
                 </button>
               </div>
             ) : (
               <p className="ck-wb-muted">
                 {limitText}{' '}
                 <button type="button" className="ck-wb-link" onClick={() => setEditingLimits(true)}>
-                  Change
+                  {t('r25.wb.change')}
                 </button>
               </p>
             )}
@@ -434,10 +434,10 @@ export function WhatBrokeItSheet({
           {whyText && <p className="ck-wb-muted">{whyText}</p>}
           <div className="ck-sheet-actions">
             <button type="button" className="ck-btn ck-btn--secondary" autoFocus onClick={onClose}>
-              Cancel
+              {t('r25.cancel')}
             </button>
             <button type="button" className="ck-btn ck-btn--primary" disabled={!canFind} onClick={() => void find()}>
-              {starting ? 'Starting…' : 'Find it'}
+              {starting ? t('r25.starting') : t('r25.wb.findIt')}
             </button>
           </div>
         </>

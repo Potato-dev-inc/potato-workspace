@@ -77,7 +77,10 @@ export function sayError(e: unknown, where = '', fallback?: string): SaidError {
 
   if (code === 'FILES_NOT_FOUND' && cleaned === 'That file is not there any more.') return { text: t('r9.err.fileGone'), details };
   if (code === 'FILES_NOT_FOUND' && cleaned === 'That folder is not there any more.') return { text: t('r9.err.folderGone'), details };
+  // A chat asked to start in a folder that was deleted or moved after it was picked.
+  if (code === 'INVALID_ARGUMENT' && cleaned === 'The folder must be an existing folder (a full path).') return { text: t('r23ui.err.startFolderGone'), details };
   if (code && CODE_KEYS[code]) return { text: t(CODE_KEYS[code]), details };
+  if (cleaned === 'This invite is from an older Potato Workspace. Ask them to update and send a new link.') return { text: t('teamPage.oldInvite'), details };
   // The operating system's key store failing is not something a person can read: say what it means.
   if (/secure storage failure.*error code 8(?!\d)/i.test(cleaned)) return { text: t('common.err.secureStoreFull'), details };
   if (/secure storage failure/i.test(cleaned)) return { text: t('common.err.secureStore'), details };

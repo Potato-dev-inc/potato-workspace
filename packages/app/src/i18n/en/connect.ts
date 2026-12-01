@@ -292,6 +292,7 @@ export const connect = {
   'connect.simple.retryIn': 'Try again in about {minutes} min.',
   'connect.simple.limited': 'Your network is limited for now. Try again in about an hour.',
   'connect.simple.slow': 'Still getting ready. Try again in a few minutes.',
+  'connect.simple.showCode': 'Show code',
   'connect.simple.show': 'Click to show again',
   'connect.simple.caps': 'Your phone shows up here by itself. It can watch, answer and send messages. You can allow more later.',
   'connect.simple.askAgent': 'Ask the agent to fix this.',

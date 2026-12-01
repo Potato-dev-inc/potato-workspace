@@ -50,6 +50,7 @@ let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
   window.localStorage.clear();
+  window.localStorage.setItem('pm.sessionRail.open', '1'); // the right panel is closed until asked for
   setWidth(1400);
   (window as unknown as { __TAURI_INTERNALS__: object }).__TAURI_INTERNALS__ = {};
   host = document.createElement('div');

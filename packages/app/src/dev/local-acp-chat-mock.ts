@@ -33,6 +33,7 @@ export function createLocalAcpChatMock(s: LocalAcpChatScenario | undefined): (cm
         return { handled: true, value: state };
       case 'acp_chat_set_force_yes':
         state.forceYes = a.on === true;
+        state.yolo = state.forceYes && a.yolo === true;
         return { handled: true, value: state };
       default:
         return { handled: false };

@@ -24,8 +24,9 @@ const s: HarnessScenario = {
     await dom.sleep(300);
     const host = document.createElement('div');
     host.className = 'cockpit';
-    host.style.cssText = 'position:fixed;inset:0;z-index:99999;background:var(--bg);color:var(--label);padding:24px;display:flex;align-items:flex-end';
-    document.body.appendChild(host);
+    host.style.cssText = 'position:fixed;inset:0;z-index:99999;background:var(--bg);color:var(--label);padding:24px;display:flex;flex-direction:column;justify-content:flex-end';
+    // First in the page: the shared floating layer draws into the first .cockpit it finds, which must be this one.
+    document.body.prepend(host);
     createRoot(host).render(createElement(AcpConfigChips, { paneId: 'p', state: STATE, api: { setConfig: async () => STATE } }));
     await dom.sleep(300);
     await dom.click('[data-chip-id="model"] button');

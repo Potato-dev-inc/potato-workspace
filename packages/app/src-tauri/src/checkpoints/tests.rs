@@ -200,7 +200,7 @@ fn unchanged_tree_is_skipped_and_ids_keep_counting() {
     let t = Tmp::new("unchanged");
     t.write("a.txt", "1");
     let a = snap(&t, "p1", Kind::Before, 1_000);
-    let again = engine::snapshot(t.p(), "p1", Kind::After, None, 2_000, &limits()).unwrap();
+    let again = engine::snapshot(t.p(), "p1", Kind::Before, None, 2_000, &limits()).unwrap();
     assert!(matches!(again, Snapshot::Unchanged(Some(ref c)) if c.id == a.id));
     t.write("a.txt", "2");
     let b = snap(&t, "p1", Kind::After, 3_000);
@@ -228,6 +228,36 @@ fn retention_keeps_only_the_newest_n_per_pane() {
     assert_eq!(engine::list(t.p(), "p2").unwrap().len(), 1, "another pane's refs are not pruned");
     assert_eq!(engine::prune(t.p(), "p1", 2).unwrap(), 3);
     assert_eq!(engine::list(t.p(), "p1").unwrap().len(), 2);
+}
+
+#[test]
+fn turns_that_changed_nothing_do_not_push_save_points_out() {
+    let t = Tmp::new("retain-empty");
+    let small = Limits { keep: 3, day_ms: 0, day_cap: 6, ..Limits::default() };
+    let end = |at: u64| created(engine::snapshot(t.p(), "p1", Kind::After, None, at, &small).unwrap());
+    let ids = || engine::list(t.p(), "p1").unwrap().into_iter().map(|c| c.id).collect::<Vec<_>>();
+    for i in 0..3 {
+        t.write("a.txt", &format!("v{i}"));
+        end(1_000 + i);
+    }
+    // Chat-only turns: each has its own turn number, so each leaves a row.
+    for turn in 10..13 {
+        created(engine::snapshot_numbered(t.p(), "p1", Kind::After, None, 2_000 + u64::from(turn), &small, Some(turn)).unwrap());
+    }
+    assert_eq!(ids(), ["1", "2", "3", "4", "5", "6"]);
+    // Over the cap: the oldest empty row goes, the real ones and the newest row stay.
+    created(engine::snapshot_numbered(t.p(), "p1", Kind::After, None, 3_000, &small, Some(13)).unwrap());
+    assert_eq!(ids(), ["1", "2", "3", "5", "6", "7"]);
+    // A fourth real save point pushes out the oldest real one, as before.
+    t.write("a.txt", "v3");
+    end(4_000);
+    assert_eq!(ids(), ["2", "3", "5", "6", "7", "8"]);
+    // Real rows alone fill the cap: the newest turn end stays even when it is empty and not the newest row.
+    let full = Limits { day_cap: 3, ..small };
+    created(engine::snapshot_numbered(t.p(), "p1", Kind::After, None, 5_000, &full, Some(14)).unwrap());
+    t.write("a.txt", "v4");
+    created(engine::snapshot(t.p(), "p1", Kind::Before, None, 6_000, &full).unwrap());
+    assert_eq!(ids(), ["3", "8", "9", "10"]);
 }
 
 #[test]
@@ -358,6 +388,42 @@ fn debounce_allows_one_snapshot_per_pane_per_ten_seconds() {
     assert!(!matches!(rt.capture("p2", Kind::Before, None), Outcome::Debounced { .. }));
 }
 
+/// The chat lane (`EngineHooks::chat_before_prompt`): the save point is taken before the prompt goes out and the pane is
+/// noted as running, so the `running` status that follows cannot take a later "before" holding the agent's own file.
+#[test]
+fn a_chat_turn_keeps_the_files_the_agent_wrote_right_after_the_prompt() {
+    let t = Tmp::new("chatbefore");
+    let env = FakeEnv::new(t.p());
+    let rt = Runtime::new(env.clone());
+    assert!(matches!(rt.before_dispatch("p1", ""), Outcome::Created(_)));
+    rt.note_dispatched("p1");
+    let started = env.now_ms();
+    // A fast agent writes before the status event is handled.
+    t.write("hello.txt", "hi
+");
+    env.set_status("p1", "running");
+    assert_eq!(rt.decide("p1", "running"), None, "no second \"before\"");
+    env.advance(DEBOUNCE_MS + 1);
+    env.set_status("p1", "idle");
+    assert_eq!(rt.decide("p1", "idle"), Some(Kind::After));
+    assert!(matches!(rt.capture("p1", Kind::After, None), Outcome::Created(_)));
+    let changed = rt.turn_changes("p1", started).unwrap().expect("a baseline");
+    assert_eq!(changed.iter().map(|c| c.path.as_str()).collect::<Vec<_>>(), vec!["hello.txt"]);
+}
+
+/// The wiring of the test above: the hooks are process-wide, so the order is pinned in the source.
+#[test]
+fn a_chat_saves_the_folder_before_its_prompt_goes_out() {
+    let chat = include_str!("../../crates/pm-core/src/acp/chat/mod.rs");
+    let send = &chat[chat.find("pub fn send_quiet").expect("send_quiet")..];
+    let saved = send.find(".chat_before_prompt(").expect("send_quiet calls the hook");
+    assert!(saved < send.find(".prompt_message(").expect("the prompt"), "the save point comes first");
+    let hooks = include_str!("../engine_hooks.rs");
+    let hook = &hooks[hooks.find("fn chat_before_prompt").expect("the app answers the hook")..];
+    let taken = hook.find("checkpoints::before_dispatch(").expect("a save point");
+    assert!(taken < hook.find("checkpoints::note_dispatched(").expect("no second one"));
+}
+
 #[test]
 fn off_switch_and_profile_opt_out_skip_snapshots() {
     let t = Tmp::new("optout");
@@ -401,6 +467,36 @@ fn runtime_restore_refuses_a_running_pane_and_undo_last_turn_works() {
     assert!(!t.exists("junk.txt"));
 }
 
+/// Undo last turn, then a turn that only reads and has no "Before" row of its own (a prompt right after the undo): Undo
+/// last turn must not take the files back to the end of the turn that was already undone.
+#[test]
+fn undoing_a_read_only_turn_after_an_undo_never_brings_the_undone_edit_back() {
+    let t = Tmp::new("undo-then-read");
+    let env = FakeEnv::new(t.p());
+    let rt = Runtime::new(env.clone());
+    t.write("a.txt", "one");
+    assert!(matches!(rt.capture("p1", Kind::Before, Some("edit")), Outcome::Created(_)));
+    env.set_status("p1", "running");
+    t.write("a.txt", "two");
+    env.advance(DEBOUNCE_MS + 1);
+    assert!(matches!(rt.capture("p1", Kind::After, None), Outcome::Created(_)));
+    env.set_status("p1", "idle");
+    env.advance(1_000);
+    rt.undo_last_turn("p1").unwrap();
+    assert_eq!(t.read("a.txt").as_deref(), Some("one"));
+    // The undo does not open the snapshot window: a prompt 2 s later still gets its Before row.
+    env.advance(DEBOUNCE_MS);
+    assert!(matches!(rt.capture("p1", Kind::Before, Some("just look")), Outcome::Created(_)));
+    env.advance(DEBOUNCE_MS + 1);
+    rt.capture("p1", Kind::After, None);
+    rt.undo_last_turn("p1").unwrap();
+    assert_eq!(t.read("a.txt").as_deref(), Some("one"), "the undone edit stays undone");
+    // Same, when the Before row is missing altogether: nothing to undo, and the file is left alone.
+    let items: Vec<_> = rt.list("p1").unwrap().into_iter().filter(|c| !(c.kind == "before" && c.turn == 2)).collect();
+    assert!(last_turn_start(&items).is_none());
+    assert_eq!(t.read("a.txt").as_deref(), Some("one"));
+}
+
 #[test]
 fn a_successful_restore_is_noted_once_with_the_target_kind_and_time() {
     use super::runtime::take_noted_restores;
@@ -419,7 +515,8 @@ fn a_successful_restore_is_noted_once_with_the_target_kind_and_time() {
     t.write("a.txt", "v3");
 
     env.advance(5_000);
-    rt.restore("p1", &before.id).expect("restore to the before checkpoint");
+    assert!(matches!(rt.restore("p1", &before.id), Err(CheckpointError::ChangedSince(_))), "v3 was typed after the turn");
+    rt.restore_with("p1", &before.id, true).expect("restore to the before checkpoint");
     let now = env.now_ms();
     assert_eq!(take_noted_restores(), vec![("p1".to_string(), "before".to_string(), before.at_ms, now)]);
     assert_eq!(t.read("a.txt").as_deref(), Some("v1"));
@@ -1102,7 +1199,9 @@ fn before_of_and_latest_after_pick_the_turn_boundaries() {
     assert_eq!(engine::before_of(&items, 1_500).unwrap().id, "1");
     // An "answer" is not a turn boundary: the newest before/after inside the slack wins.
     assert_eq!(engine::before_of(&items, 4_000).unwrap().id, "1");
-    assert_eq!(engine::before_of(&items, 19_000).unwrap().id, "3");
+    // An end saved after the turn started is that turn's own (or a short turn's), never where it began.
+    assert_eq!(engine::before_of(&items, 19_000).unwrap().id, "1");
+    assert_eq!(engine::before_of(&items, 20_000).unwrap().id, "3");
     // Nothing taken near the start: no baseline.
     assert!(engine::before_of(&items[1..], 0).is_none());
     assert_eq!(engine::latest_after(&items).unwrap().id, "3");

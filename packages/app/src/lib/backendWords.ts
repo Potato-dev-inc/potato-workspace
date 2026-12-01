@@ -2,6 +2,8 @@
 // A sentence that is not one of these stays as it came. English never goes through the rules.
 import { getLanguage, t } from '../i18n';
 import { canaryText } from './canaryWords';
+import { crewText } from './crewWords';
+import { r25words } from '../i18n/en/r25words';
 
 type Say = (m: RegExpExecArray) => string;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- keys are checked where the rules are written
@@ -35,7 +37,50 @@ const EN: Record<string, string> = {
   'r21.w.tokensScores': 'Tokens are not counted. Only usage an agent reports itself could show here, and it is not saved per turn.',
   'r23ui.w.defaultAccount': 'Default account',
   'r21.w.noTurnsProject': 'No turns have been recorded for this project yet.',
+  // The routine form's refusals (routines/model.rs, engine.rs).
+  'r23ui.rt.name': 'Give it a name.',
+  'r23ui.rt.step': 'Add at least one step.',
+  'r23ui.rt.time': 'Pick a time like 09:00.',
+  'r23ui.rt.days': 'Pick days from Monday to Sunday.',
+  'r23ui.rt.chat': 'Pick the chat to wait for.',
+  'r23ui.rt.agent': 'Pick an agent.',
+  'r23ui.rt.project': 'Pick a project.',
+  'r23ui.rt.task': 'Write the task.',
+  'r23ui.rt.message': 'Write the message to send.',
+  'r23ui.rt.tell': 'Write what to tell you.',
+  'r23ui.rt.order': 'Start an agent before a step that waits for it or writes to it.',
+  'r23ui.rt.gone': 'That routine is gone.',
+  'r23ui.rt.running': 'It is already running.',
+  // The Review Desk's reasons for a switched-off button, and its refusals (review_desk/).
+  'r11.rd.paneClosed': "The agent's pane is closed.",
+  'r24.rd.why.closedUndo': "The agent's pane is closed. Use History to undo.",
+  'r24.rd.why.stillWorking': "The agent is still working.",
+  'r24.rd.why.noSave': "No save point before this work. Use History to undo.",
+  'r24.rd.why.otherChanged': "Another agent changed this folder since this work started. Use History to undo.",
+  'r24.rd.why.changed': "This changed since you looked. Look again.",
+  'r24.rd.why.gone': "This is no longer waiting for review.",
+  'r24.rd.why.busy': "An action on this item is already running.",
+  'r24.rd.why.finishFirst': "Finish the one in progress first",
 };
+
+/**
+ * One rule per `r25.b.*` sentence; its `{x}` holes take any text, which is translated too when it is itself a known
+ * sentence ("Not sure. Ran out of runs."). Fixed sentences first, then the templates with the most fixed text.
+ */
+function r25Rules(): Array<[RegExp, Say]> {
+  const literal = (s: string) => s.replace(/\{\w+\}/g, '').length;
+  return Object.entries(r25words)
+    .filter(([key]) => key.startsWith('r25.b.'))
+    .sort(([, a], [, b]) => Number(a.includes('{')) - Number(b.includes('{')) || literal(b) - literal(a))
+    .map(([key, text]) => {
+      const names: string[] = [];
+      const source = text
+        .split(/\{(\w+)\}/)
+        .map((piece, i) => (i % 2 ? (names.push(piece), '(.+?)') : piece.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+        .join('');
+      return [new RegExp(`^${source}$`), k(key, (m) => Object.fromEntries(names.map((name, i) => [name, backendText(m[i + 1])])))];
+    });
+}
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 /** "24 November 2026" -> "2026年11月24日" (a day the backend wrote in English). Anything else stays. */
@@ -48,6 +93,16 @@ const n = (m: RegExpExecArray, i = 1): number => +m[i];
 
 const RULES: Array<[RegExp, Say]> = [
   ...Object.keys(EN).map(same),
+  [/^The name can be at most (\d+) letters\.$/, k('r23ui.rt.nameMax', (m) => ({ n: n(m) }))],
+  [/^Keep it under (\d+) letters\.$/, k('r23ui.rt.textMax', (m) => ({ n: n(m) }))],
+  [/^You can have at most (\d+) routines and chains\.$/, k('r23ui.rt.countMax', (m) => ({ n: n(m) }))],
+  [/^A workflow can have at most (\d+) steps\.$/, k('r23ui.rt.stepsMax', (m) => ({ n: n(m) }))],
+  // The sign-in lines of the agent definitions ("Set up agents").
+  [/^Open (.+) and type (\/[\w-]+)$/, k('r23ui.signIn.openType', (m) => ({ name: m[1], command: m[2] }))],
+  [/^Run: (.+)$/, k('r23ui.signIn.run', (m) => ({ command: m[1] }))],
+  [/^Start (.+) and follow its own sign-in steps\.$/, k('r23ui.signIn.startFollow', (m) => ({ name: m[1] }))],
+  [/^Start (.+) and type (\/[\w-]+)\.$/, k('r23ui.signIn.startType', (m) => ({ name: m[1], command: m[2] }))],
+  [/^Run (.+) and enter your (.+) API key\.$/, k('r23ui.signIn.runKey', (m) => ({ command: m[1], name: m[2] }))],
   [/^Found it, but it did not start properly: (.+)$/s, k('r21.w.didNotStartProperly', (m) => ({ why: m[1] }))],
   [/^It failed: (.+)$/s, k('r21.w.failed', (m) => ({ why: m[1] }))],
   [/^Untested (.+) version\. Live updates stay watch only\.$/, k('r21.w.untestedVersion', (m) => ({ label: m[1] }))],
@@ -67,6 +122,7 @@ const RULES: Array<[RegExp, Say]> = [
   [/^Counting Undo since (.+)\.$/, k('r21.w.undoSinceShort', (m) => ({ day: day(m[1]) }))],
   [/^(\d+) turns? had no summary, so (?:they are|it is) left out of Undone and Asked you\.$/, k('r21.w.noSummary', (m) => ({ count: n(m) }))],
   [/^(\d+) of (\d+) turns had checks\. Checks count only when a run is started with them\.$/, k('r21.w.checksOf', (m) => ({ with: n(m), total: n(m, 2) }))],
+  ...r25Rules(),
 ];
 
 export function backendText(text: string | null | undefined): string {
@@ -76,5 +132,5 @@ export function backendText(text: string | null | undefined): string {
     const hit = pattern.exec(text);
     if (hit) return say(hit);
   }
-  return canaryText(text);
+  return canaryText(crewText(text));
 }

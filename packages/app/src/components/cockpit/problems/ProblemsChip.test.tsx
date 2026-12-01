@@ -3,6 +3,9 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixProblem, reportProblem, resetProblems } from '../../../lib/problems';
+import { problemsFromUsage, syncProblems } from '../../../lib/problems-feed';
+import type { UsageRow } from '../../../lib/usage';
+import { useChinese, useEnglish } from '../../../i18n/test-utils';
 import { ProblemsChip } from './ProblemsChip';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -87,6 +90,30 @@ describe('ProblemsChip', () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
     expect(sheet()).toBeNull();
+  });
+
+  it('a row reads in the language on screen now, also after a switch and a restart', async () => {
+    useChinese();
+    const rows = [{ agent_id: 'claude', label: 'Claude', state: 'expired', account_id: null, account_label: null }] as unknown as UsageRow[];
+    syncProblems('signin:', problemsFromUsage(rows));
+    await mount();
+    await act(async () => chip()!.click());
+    const words = () => host.querySelector('[data-problem^="signin:"] .pb-what')!.textContent;
+    expect(words()).toContain('登入');
+    await act(async () => useEnglish());
+    expect(words()).toMatch(/^[\x20-\x7e’]+$/);
+    // Saved in Chinese, read again after a restart.
+    useChinese();
+    resetProblems();
+    syncProblems('signin:', problemsFromUsage(rows));
+    useEnglish();
+    await act(async () => root.render(null));
+    resetProblems();
+    reportProblem({ id: 'a', what: 'A.', agent: null, agentId: null, paneId: null, way: 'copy', at: 1 });
+    await mount();
+    await act(async () => chip()!.click());
+    expect(words()).toContain('Claude');
+    expect(words()).not.toContain('登入');
   });
 
   it('the chip is a button with a popup, for the keyboard and for screen readers', async () => {

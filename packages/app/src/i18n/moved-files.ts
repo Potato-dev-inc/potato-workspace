@@ -14,7 +14,7 @@ export const MOVED_FILES: readonly string[] = [
   `${C}BudgetCard.tsx`, `${C}IssueCard.tsx`, `${C}CiFixCard.tsx`, `${C}AskNotices.tsx`, `${C}HiddenRuns.tsx`, `${C}ImportChatsCard.tsx`,
   `${C}CanaryNotices.tsx`,
   // new agent page, pane header and tabs
-  `${C}newagent/NewAgentPage.tsx`, `${C}newagent/HomeCards.tsx`, `${C}newagent/Starters.tsx`, `${C}newagent/HiddenAgentsEditor.tsx`,
+  `${C}newagent/NewAgentPage.tsx`, `${C}newagent/HomeCards.tsx`, `${C}newagent/RecentChats.tsx`, `${C}newagent/HiddenAgentsEditor.tsx`,
   `${C}NewAgentMenu.tsx`, `${C}PaneView.tsx`, `${C}HelpersBar.tsx`, `${C}PaneMoreMenu.tsx`, `${C}RenameTitle.tsx`,
   // Add an agent box, first run
   'components/settings/blocks/AddAgent.tsx', 'components/settings/blocks/AddAgentAdvanced.tsx', 'components/settings/blocks/AddAgentFound.tsx',
@@ -27,7 +27,7 @@ export const MOVED_FILES: readonly string[] = [
   'components/settings/blocks/StartAtSignInSettings.tsx', 'components/settings/previews/Thumbs.tsx', 'components/settings/previews/Previews.tsx',
   'components/settings/sections/LanguageRow.tsx',
   // round 2: the pieces those screens still showed in English
-  `${C}DotSpinner.tsx`, `${C}RestoreSheet.tsx`, `${C}rail/JobsChip.tsx`, `${C}rail/BackgroundJobs.tsx`, `${C}rail/jobActions.ts`, `${C}rail/RailSection.tsx`, `${C}rail/RailTop.tsx`, `${C}rail/EnvironmentSection.tsx`, `${C}rail/ContextSection.tsx`, `${C}rail/PlanSection.tsx`, `${C}rail/ConnectorsSection.tsx`, `${C}rail/OutputsSection.tsx`, `${C}rail/ChangesSection.tsx`, `${C}rail/BackgroundSection.tsx`,
+  `${C}DotSpinner.tsx`, `${C}ChatStartingView.tsx`, `${C}SpawnView.tsx`, `${C}RestoreSheet.tsx`, `${C}rail/JobsChip.tsx`, `${C}rail/BackgroundJobs.tsx`, `${C}rail/jobActions.ts`, `${C}rail/RailSection.tsx`, `${C}rail/RailTop.tsx`, `${C}rail/EnvironmentSection.tsx`, `${C}rail/ContextSection.tsx`, `${C}rail/PlanSection.tsx`, `${C}rail/ConnectorsSection.tsx`, `${C}rail/OutputsSection.tsx`, `${C}rail/ChangesSection.tsx`, `${C}rail/BackgroundSection.tsx`,
   `${C}night/NightChip.tsx`, 'components/chat/HandedToTerminal.tsx', 'components/common/ModelPicker.tsx', 'components/history/BringChatsLink.tsx',
   'components/settings/SetupCheckPage.tsx', 'components/settings/sections/UpdateRow.tsx', 'components/settings/blocks/WhatsNew.tsx',
   'components/updates/UpdateNotice.tsx',
@@ -113,6 +113,9 @@ export const MOVED_FILES: readonly string[] = [
   'components/point/PointBox.tsx', 'components/point/PointBoxApp.tsx', 'components/point/RecheckStrip.tsx',
   // round 21
   `${C}PlansMonth.tsx`, `${C}AgentScores.tsx`, `${C}ProjectMemory.tsx`, `${C}ClosedChatsSheet.tsx`, `${C}AgentDoctor.tsx`,
+  // run 25: four sheets and the Review Desk
+  `${C}ContinueOnSheet.tsx`, `${C}WhatBrokeItSheet.tsx`, `${C}WhatBrokeItResult.tsx`, `${C}InstallSheet.tsx`, `${C}mission/StartMissionSheet.tsx`, `${C}mission/MissionGlyph.tsx`,
+  `${C}review/ReviewDesk.tsx`, `${C}review/ReviewDetail.tsx`, `${C}review/ReviewRow.tsx`, `${C}review/KeepSheet.tsx`, `${C}review/FixSheet.tsx`,
   // routines and chains
-  `${C}routines/RoutinesPage.tsx`, `${C}routines/RoutineForm.tsx`, `${C}routines/WorkflowRow.tsx`, `${C}routines/LimitRow.tsx`, `${C}routines/ThenSheet.tsx`,
+  `${C}crews/StartCrewSheet.tsx`, `${C}crews/SaveCrewSheet.tsx`, `${C}routines/RoutinesPage.tsx`, `${C}routines/RoutineForm.tsx`, `${C}routines/WorkflowRow.tsx`, `${C}routines/LimitRow.tsx`, `${C}routines/ThenSheet.tsx`,
 ];

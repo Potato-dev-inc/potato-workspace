@@ -83,7 +83,7 @@ const workerModules = {
       if (basename(args.path) !== WASM) throw new Error(`unexpected wasm import ${args.path}`);
       return { path: `./${WASM}`, external: true };
     });
-    build.onLoad({ filter: /[\\/]viewer\.(html|js|css)$/ }, (args) => ({ contents: readFileSync(args.path, 'utf8'), loader: 'text' }));
+    build.onLoad({ filter: /[\\/](viewer\.(html|js|css)|join\.html)$/ }, (args) => ({ contents: readFileSync(args.path, 'utf8'), loader: 'text' }));
   },
 };
 

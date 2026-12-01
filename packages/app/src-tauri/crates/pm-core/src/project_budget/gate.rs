@@ -52,15 +52,16 @@ pub fn status_of(entry: &Entry, today: &str, plan_percent: Option<f64>) -> Statu
     judge(&entry.limits, turns, ms, plan_percent)
 }
 
-/// The new limits after "Raise": every limit that is used up gets half again as much room (at least 5 turns, 30
-/// minutes or 10 percentage points), so one press is enough for a few more turns and the person can press again.
+/// The new limits after "Raise": every limit that is used up gets room above what was used, half the limit again (at
+/// least 5 turns or 30 minutes; 10 percentage points for the plan), so one press is enough for a few more turns and
+/// the person can press again.
 pub fn raise_step(limits: &Limits, status: &Status, plan_percent: Option<f64>) -> Limits {
     let mut next = limits.clone();
     if let Some(n) = limits.turns_per_day.filter(|n| status.used_turns >= *n) {
-        next.turns_per_day = Some((n + (n / 2).max(5)).min(super::MAX_TURNS));
+        next.turns_per_day = Some((status.used_turns + (n / 2).max(5)).min(super::MAX_TURNS));
     }
     if let Some(n) = limits.minutes_per_day.filter(|n| status.used_minutes >= *n) {
-        next.minutes_per_day = Some((n + (n / 2).max(30)).min(super::MAX_MINUTES));
+        next.minutes_per_day = Some((status.used_minutes + (n / 2).max(30)).min(super::MAX_MINUTES));
     }
     if let Some(n) = limits.plan_percent.filter(|n| plan_percent.is_some_and(|p| p >= f64::from(*n))) {
         next.plan_percent = Some((n + 10).min(100));

@@ -1,7 +1,7 @@
 import type { HarnessScenario } from '../types';
 import { PANE_CLAUDE } from '../fixtures';
 
-// The New agent page with the + menu open: the "Work on a copy" switch, turned on.
+// The New agent page with "..." open: the "Work on a safe copy" switch, turned on.
 const s: HarnessScenario = {
   name: 'n5copy-newagent-light',
   route: 'cockpit',
@@ -13,7 +13,7 @@ const s: HarnessScenario = {
     await dom.click('button.ck-side-new--primary');
     await dom.waitFor('[data-testid="na-ask"]');
     await dom.sleep(400);
-    await dom.click('button[aria-label="Add to your message"]');
+    await dom.click('[data-testid="na-more"]');
     await dom.waitFor('#na-copy-label');
     await dom.click('[role="switch"][aria-labelledby="na-copy-label"]');
     await dom.sleep(400);

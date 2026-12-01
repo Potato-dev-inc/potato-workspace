@@ -2,26 +2,26 @@
    Everything is scoped under .settings. Grayscale only: no hue, no badges, no gradients. */
 
 .settings {
-  --window: #1e1c1a;
-  --bg-side: #161514;
-  --list: #282623;
-  --fill: rgba(255, 248, 240, 0.055);
-  --fill-hover: rgba(255, 248, 240, 0.09);
-  --fill-active: rgba(255, 248, 240, 0.14);
-  --sep: rgba(255, 248, 240, 0.1);
-  --label: #f0eeea;
-  --label-2: rgba(240, 238, 234, 0.68);
-  --label-3: rgba(240, 238, 234, 0.6);
-  --label-4: rgba(240, 238, 234, 0.26);
-  --primary-bg: #f0eeea;
-  --primary-fg: #1e1c1a;
-  --focus: 0 0 0 2px var(--bg, #1e1c1a), 0 0 0 4px var(--accent);
-  --accent: #f29a3c;
-  --accent-hover: #f7ad5c;
-  --accent-press: #d9852b;
-  --accent-soft: rgba(242, 154, 60, 0.14);
-  --accent-line: #f29a3c;
-  --accent-fg: #1b1409;
+  --window: #0a0a0a;
+  --bg-side: #101010;
+  --list: #181818;
+  --fill: rgba(255, 255, 255, 0.055);
+  --fill-hover: rgba(255, 255, 255, 0.09);
+  --fill-active: rgba(255, 255, 255, 0.14);
+  --sep: rgba(255, 255, 255, 0.09);
+  --label: #ededed;
+  --label-2: rgba(237, 237, 237, 0.68);
+  --label-3: rgba(237, 237, 237, 0.6);
+  --label-4: rgba(237, 237, 237, 0.26);
+  --primary-bg: #ededed;
+  --primary-fg: #0a0a0a;
+  --focus: 0 0 0 2px var(--bg, #0a0a0a), 0 0 0 4px var(--accent);
+  --accent: #ededed;
+  --accent-hover: #ffffff;
+  --accent-press: #cfcfcf;
+  --accent-soft: rgba(255, 255, 255, 0.1);
+  --accent-line: #ededed;
+  --accent-fg: #0a0a0a;
   --live: #57c785;
   --live-soft: rgba(87, 199, 133, 0.13);
   --risk: #e8c14e;
@@ -43,13 +43,13 @@
   --ft-plain: var(--label-3);
   --pr: #a892ee;
   --lend: #5cc4bd;
-  --raise-hi: inset 0 1px 0 rgba(255, 248, 240, 0.06);
-  --float-bg: rgba(48, 46, 43, 0.94);
+  --raise-hi: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --float-bg: rgba(24, 24, 24, 0.94);
   --float-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.45);
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
-  --font-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI Variable Text', system-ui, 'Microsoft JhengHei UI', 'PingFang TC', 'Noto Sans TC', sans-serif;
-  --font-mono: 'SF Mono', 'JetBrains Mono', 'Cascadia Code', ui-monospace, monospace;
+  --font-ui: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, 'Microsoft JhengHei UI', 'PingFang TC', 'Noto Sans TC', sans-serif;
+  --font-mono: 'Cascadia Code', Consolas, ui-monospace, monospace;
   /* The older Tailwind blocks inside rows (agent definitions, toolbelt, pairing) read these. */
   --pm-bg: 27 26 25;
   --pm-panel: 33 31 30;
@@ -946,23 +946,28 @@
   z-index: 120;
 }
 /* The review is a real dialog: centred, opaque, its list scrolls and Save / Cancel stay in view under it. */
-.settings .st-sheet.st-diag-sheet {
+.settings .st-sheet.st-diag-sheet,
+.settings .st-sheet.st-diag-outer {
   display: flex;
   flex-direction: column;
-  width: min(560px, calc(calc(100vw / var(--ui-scale, 1)) - 32px));
   max-height: calc(calc(85vh / var(--ui-scale, 1)));
+}
+.settings .st-sheet.st-diag-sheet {
+  width: min(560px, calc(calc(100vw / var(--ui-scale, 1)) - 32px));
   background: var(--window);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   outline: none;
 }
-.settings .st-sheet.st-diag-sheet .st-diag-body {
+.settings .st-sheet.st-diag-sheet .st-diag-body,
+.settings .st-sheet.st-diag-outer .st-diag-body {
   flex: 1 1 auto;
   min-height: 0;
   margin-top: 10px;
   overflow-y: auto;
 }
-.settings .st-sheet.st-diag-sheet .st-diag-actions {
+.settings .st-sheet.st-diag-sheet .st-diag-actions,
+.settings .st-sheet.st-diag-outer .st-diag-actions {
   flex: none;
   justify-content: flex-end;
   padding-top: 10px;
@@ -1869,16 +1874,21 @@
   color: var(--label);
   font: inherit;
 }
+/* data-narrow: SettingsPanel sets it from the window and from its own width, which large text shrinks. */
+.settings[data-narrow] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.settings[data-narrow] .st-side {
+  border-right: 0;
+  border-bottom: 1px solid var(--sep);
+}
+.settings[data-narrow] .st-title,
+.settings[data-narrow] .st-scroll {
+  padding-left: 16px;
+  padding-right: 16px;
+}
 @media (max-width: 599px) {
-  .settings,
-  .settings.settings--inline {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-  .settings .st-side {
-    border-right: 0;
-    border-bottom: 1px solid var(--sep);
-  }
   .cockpit:has(.settings--inline) .ck-side {
     display: none;
   }

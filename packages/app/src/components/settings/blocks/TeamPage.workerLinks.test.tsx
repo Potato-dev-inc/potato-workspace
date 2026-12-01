@@ -38,7 +38,7 @@ function fakeApi(view: TeamConfigView, extra: Partial<TeamApi> = {}) {
     defaultName: async () => 'Pat',
     configSet: async () => view,
     create: async () => view,
-    invite: async (): Promise<InviteView> => ({ link: 'pm://team/join?t=Acme&k=abc', code: 'KQ7M-4XPD', expiresAtMs: Date.now() + 86_400_000 }),
+    invite: async (): Promise<InviteView> => ({ link: 'https://relay.acme.dev/join#v=1&t=Acme&k=abc', code: 'KQ7M-4XPD', expiresAtMs: Date.now() + 86_400_000 }),
     join: async () => view,
     leave: async () => view,
     approveJoin: async () => view,
@@ -155,10 +155,10 @@ describe('Join through a one-time link', () => {
 });
 
 describe('Make an invite on a Potato Worker', () => {
-  it('shows only the one-time link and one Copy invite link button: no pm:// text, no code', async () => {
+  it('shows only the one-time link and one Copy invite link button: no long invite, no code', async () => {
     const joinUrl = 'https://pm-relay.maya.workers.dev/join/ABCDEFGH23456789';
     await mount(teamConfig(), {
-      invite: async () => ({ link: 'pm://team/join?t=Acme&k=abc', code: 'KQ7M-4XPD', expiresAtMs: Date.now() + 86_400_000, joinUrl }),
+      invite: async () => ({ link: 'https://relay.acme.dev/join#v=1&t=Acme&k=abc', code: 'KQ7M-4XPD', expiresAtMs: Date.now() + 86_400_000, joinUrl }),
     });
     await click(buttonStarting('Make an invite') ?? buttonByText(host, 'Make an invite'));
     await settle(3);
@@ -167,13 +167,13 @@ describe('Make an invite on a Potato Worker', () => {
     expect(hasText(host, 'It works once, for 24 hours.')).toBe(true);
     expect(host.querySelector('details.tp-older')).toBeNull();
     expect(hasText(host, 'KQ7M-4XPD')).toBe(false);
-    expect(host.innerHTML).not.toContain('pm://');
+    expect(host.innerHTML).not.toContain('/join#');
     expect(buttonByText(host, 'Copy invite link')).toBeTruthy();
   });
 
   it('an older Worker gets the pasted invite and the one update command', async () => {
     await mount(teamConfig(), {
-      invite: async () => ({ link: 'pm://team/join?t=Acme&k=abc', code: 'KQ7M-4XPD', expiresAtMs: Date.now() + 600_000, joinUrlNote: 'update-worker' }),
+      invite: async () => ({ link: 'https://relay.acme.dev/join#v=1&t=Acme&k=abc', code: 'KQ7M-4XPD', expiresAtMs: Date.now() + 600_000, joinUrlNote: 'update-worker' }),
     });
     await click(buttonStarting('Make an invite') ?? buttonByText(host, 'Make an invite'));
     await settle(3);
@@ -229,7 +229,7 @@ describe('One Worker for the relay and the phone link', () => {
 });
 
 describe('Team > Invite: an older Worker is updated by one button', () => {
-  const OLD: Partial<InviteView> = { link: 'pm://team/join?t=Acme&k=abc', code: 'KQ7M-4XPD', joinUrlNote: 'update-worker' };
+  const OLD: Partial<InviteView> = { link: 'https://relay.acme.dev/join#v=1&t=Acme&k=abc', code: 'KQ7M-4XPD', joinUrlNote: 'update-worker' };
   const stepsApi = (failStep?: string) => {
     const calls: string[] = [];
     return {
@@ -251,7 +251,7 @@ describe('Team > Invite: an older Worker is updated by one button', () => {
           made += 1;
           return made === 1
             ? ({ ...OLD, expiresAtMs: Date.now() + 600_000 } as InviteView)
-            : ({ link: 'pm://team/join?t=Acme&k=abc', code: 'KQ7M-4XPD', expiresAtMs: Date.now() + 600_000, joinUrl: LINK } as InviteView);
+            : ({ link: 'https://relay.acme.dev/join#v=1&t=Acme&k=abc', code: 'KQ7M-4XPD', expiresAtMs: Date.now() + 600_000, joinUrl: LINK } as InviteView);
         },
       },
       { update: update as never },

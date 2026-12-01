@@ -368,7 +368,7 @@ fn a_built_in_card_is_titled_with_its_tui_profile_label() {
         ("claude", "Claude"),
         ("codex", "Codex CLI"),
         ("opencode", "OpenCode"),
-        ("cursor_agent", "Cursor Agent CLI"),
+        ("cursor_agent", "Cursor"),
     ];
     for (id, label) in expected {
         let entry = catalog::all().iter().find(|e| e.entry.store.id == id).unwrap_or_else(|| panic!("{id} is shipped"));

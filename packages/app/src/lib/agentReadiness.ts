@@ -3,14 +3,13 @@
 // can never disagree. Nothing here sees a credential: it reads the install state, the quick health check, the login read
 // (`agent_login_states`) and what the last Test said.
 //
-// Order of proof, strongest first: did not start / failed its Test; the login is gone (or its usage row says it ran out); the last Test
+// Order of proof, strongest first: did not start / failed its Test; the login is gone (or ran out); the last Test
 // works; a login that reads as signed in; a Test or the quick check that says "needs a sign-in"; else not checked yet.
 import { t } from '../i18n';
 import type { OwnLogin } from '../components/settings/agents/ownSignIn';
 import type { AgentHealth } from './agent-health';
 import type { TestMemory } from './setup-checks/test-memory';
 import { timeOf } from './setup-checks/test-memory';
-import type { UsageRow } from './usage';
 
 export type ReadinessState = 'ready' | 'signed_in' | 'needs_sign_in' | 'not_checked' | 'broken' | 'not_installed';
 
@@ -33,7 +32,6 @@ export interface ReadinessSources {
   logins: readonly OwnLogin[] | null;
   /** What the last Test said per agent. */
   tests?: TestMemory;
-  usage?: readonly UsageRow[];
 }
 
 const LABEL: Record<ReadinessState, () => string> = {
@@ -55,9 +53,9 @@ export function agentReadiness(agentId: string, src: ReadinessSources): AgentRea
   // It did not start, or its last Test failed.
   if (quick?.state === 'error') return make('broken', quick.reason || null, { reason: quick.reason });
   if (test?.state === 'error') return make('broken', test.reason ? `${test.reason.replace(/\.$/, '')}. ${when}` : when, { at, reason: test.reason });
-  // The login itself is gone, or its usage row says it ran out.
+  // The login itself is gone, or ran out.
   const login = src.logins?.find((l) => l.agent_id === agentId);
-  const expired = login?.state === 'signed_in' && src.usage?.some((u) => u.agent_id === agentId && u.account_id == null && !u.link && u.state === 'expired');
+  const expired = login?.state === 'signed_in' && !!login.expired;
   if (login?.state === 'signed_out' || expired) return make('needs_sign_in', expired ? t('agentCard.expired') : null);
   if (test?.state === 'ready') return make('ready', when, { at });
   // A login that reads as signed in outranks an older "needs sign-in" (a Test from before it, or the quick check): it never flips back.

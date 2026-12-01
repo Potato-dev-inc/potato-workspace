@@ -6,10 +6,12 @@
 //   - Throw away: waits in a 10 s Undo window (review-desk-pending.ts) before the call is made.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useT } from '../../../i18n';
+import { backendText } from '../../../lib/backendWords';
 import { markStep } from '../../../lib/getting-started';
 import {
   onReviewDeskRefresh,
   reviewDeskApi,
+  reviewDeskError,
   reviewDeskErrorText,
   type ReviewDesk as ReviewList,
   type ReviewAct,
@@ -27,7 +29,7 @@ import {
 import '../../../styles/review-desk.css';
 import { FixSheet } from './FixSheet';
 import { KeepSheet } from './KeepSheet';
-import { ReviewRow } from './ReviewRow';
+import { reviewItemName, ReviewRow } from './ReviewRow';
 import { handleReviewKey, REVIEW_ROW, type ReviewAction, type ReviewKeyHooks } from './review-keys';
 
 /** The backend calls the desk makes. A test passes its own. */
@@ -58,6 +60,8 @@ export interface ReviewDeskProps {
   onFix?: (item: ReviewItem) => void;
   /** Open on the first row (the riskiest item) as soon as the list is read. */
   openFirst?: boolean;
+  /** The sidebar title of an open chat: a row of work in your folder is named by it. */
+  paneTitle?: (paneId: string) => string | undefined;
 }
 
 /** "Looks good" on one pane, with the time its Undo ends. */
@@ -70,7 +74,7 @@ interface LookedMark {
 /** A long title in the Undo line: 40 characters at most. */
 const short = (title: string): string => (title.length > 40 ? `${title.slice(0, 39)}…` : title);
 
-export function ReviewDesk({ api = reviewDeskApi, onOpenPane, onClose, renderDetail, onKeep, onFix, openFirst = false }: ReviewDeskProps) {
+export function ReviewDesk({ api = reviewDeskApi, onOpenPane, onClose, renderDetail, onKeep, onFix, openFirst = false, paneTitle }: ReviewDeskProps) {
   const t = useT();
   const [list, setList] = useState<ReviewList | null>(null);
   const [loadError, setLoadError] = useState('');
@@ -81,6 +85,8 @@ export function ReviewDesk({ api = reviewDeskApi, onOpenPane, onClose, renderDet
   const [going, setGoing] = useState<ReadonlySet<string>>(() => new Set());
   const [throwing, setThrowing] = useState<PendingThrow | null>(() => currentThrow());
   const [looked, setLooked] = useState<LookedMark | null>(null);
+  // A throw refused because newer edits would be lost: what they are, until the person decides.
+  const [ask, setAsk] = useState<{ item: ReviewItem; files: string } | null>(null);
   // The sheet that is open, if any, and (for a push) the push-check reasons it lists.
   const [sheet, setSheet] = useState<{ kind: 'keep' | 'fix'; item: ReviewItem } | null>(null);
   const [sheetExtra, setSheetExtra] = useState<string[] | null>(null);
@@ -157,13 +163,22 @@ export function ReviewDesk({ api = reviewDeskApi, onOpenPane, onClose, renderDet
   const countOf = (level: ReviewLevel): number => items.filter((item) => item.level === level).length;
   const left = throwing ? Math.max(0, Math.ceil((throwing.endsAt - Date.now()) / 1000)) : 0;
 
-  const runThrow = async (item: ReviewItem): Promise<void> => {
+  const nameOf = (item: ReviewItem): string => reviewItemName(t, item, paneTitle);
+
+  const runThrow = async (item: ReviewItem, force?: boolean): Promise<void> => {
     setGoing((s) => new Set(s).add(item.key));
     setNotice('');
+    setAsk(null);
     try {
-      await apiRef.current.throwAway(item.key, item.fingerprint);
+      await (force ? apiRef.current.throwAway(item.key, item.fingerprint, true) : apiRef.current.throwAway(item.key, item.fingerprint));
     } catch (err) {
-      setNotice(reviewDeskErrorText(err));
+      const { code, message } = reviewDeskError(err);
+      if (code === 'CHANGED_SINCE') {
+        // Nothing was changed. Name the files (a few; the rest are counted) and replace them only on a click.
+        const all = (message.split('lost in: ')[1] ?? '').split(' | ').filter(Boolean).map((p) => p.split('/').pop()!);
+        const named = all.slice(0, 3).join(', ');
+        setAsk({ item, files: all.length > 3 ? t('risk.restore.more', { files: named, n: all.length - 3 }) : named });
+      } else setNotice(message);
     } finally {
       await load();
       setGoing((s) => {
@@ -179,7 +194,7 @@ export function ReviewDesk({ api = reviewDeskApi, onOpenPane, onClose, renderDet
       setNotice(item.throw.why ?? t('r11.rd.throwOff'));
       return;
     }
-    const start = startThrow({ key: item.key, title: item.title, fingerprint: item.fingerprint }, () => runThrow(item), setNotice);
+    const start = startThrow({ key: item.key, title: nameOf(item), fingerprint: item.fingerprint }, () => runThrow(item), setNotice);
     if (start.started) markStep('review');
     setNotice(start.started ? '' : start.sentence);
   };
@@ -281,7 +296,7 @@ export function ReviewDesk({ api = reviewDeskApi, onOpenPane, onClose, renderDet
       headed.add(item.group.rootPaneId);
       rows.push(
         <li key={`group-${item.group.rootPaneId}`} className="ck-rd-group" data-rd="group" role="presentation">
-          {item.group.label}
+          {backendText(item.group.label)}
         </li>,
       );
     }
@@ -289,6 +304,7 @@ export function ReviewDesk({ api = reviewDeskApi, onOpenPane, onClose, renderDet
       <ReviewRow
         key={item.key}
         item={item}
+        name={nameOf(item)}
         selected={item.key === selectedKey}
         grouped={item.group !== null}
         onFocus={() => setSelectedKey(item.key)}
@@ -323,7 +339,7 @@ export function ReviewDesk({ api = reviewDeskApi, onOpenPane, onClose, renderDet
       </header>
       {list?.notes.map((note) => (
         <p key={note} className="ck-rd-note">
-          {note}
+          {backendText(note)}
         </p>
       ))}
       <div className={`ck-rd-body${showDetail ? ' is-open' : ''}`}>
@@ -332,7 +348,7 @@ export function ReviewDesk({ api = reviewDeskApi, onOpenPane, onClose, renderDet
             {rows}
           </ul>
           {!loaded && !loadError && <p className="ck-rd-empty">{t('r11.rd.loading')}</p>}
-          {loadError && <p className="ck-rd-notice" role="alert">{loadError}</p>}
+          {loadError && <p className="ck-rd-notice" role="alert">{backendText(loadError)}</p>}
           {loaded && items.length === 0 && !throwing && !loadError && <p className="ck-rd-empty">{t('r11.rd.empty')}</p>}
           {throwing && (
             <div className="ck-rd-toast" role="status">
@@ -350,9 +366,20 @@ export function ReviewDesk({ api = reviewDeskApi, onOpenPane, onClose, renderDet
               </button>
             </div>
           )}
+          {ask && (
+            <div className="ck-rd-toast" role="alert" data-testid="review-throw-ask">
+              {t('r24.rd.askChanged', { files: ask.files || short(nameOf(ask.item)) })}
+              <button type="button" className="ck-rd-link" autoFocus onClick={() => setAsk(null)}>
+                {t('review.askKeep')}
+              </button>
+              <button type="button" className="ck-rd-link" onClick={() => void runThrow(ask.item, true)}>
+                {t('review.askReplace')}
+              </button>
+            </div>
+          )}
           {notice && (
             <p className="ck-rd-notice" role="status">
-              {notice}
+              {backendText(notice)}
             </p>
           )}
         </div>

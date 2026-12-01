@@ -159,6 +159,19 @@ pub struct OauthState {
     /// What the last failed read said (cleared by a good one).
     pub last_failure: Option<LastFailure>,
     pub expired: bool,
+    /// When the credential file was last written at the time the server refused it: a newer file is a new sign-in.
+    pub refused_file: Option<SystemTime>,
+}
+
+impl OauthState {
+    /// The server refused this very credential file.
+    fn refused(&self, file: &Path) -> bool {
+        self.refused_file.is_none() || self.refused_file == written_at(file)
+    }
+}
+
+fn written_at(file: &Path) -> Option<SystemTime> {
+    std::fs::metadata(file).and_then(|m| m.modified()).ok()
 }
 
 /// How often a login-based read runs at most (founder: about every 15 minutes while the app is in use).
@@ -205,7 +218,7 @@ enum LoginNote {
 }
 
 fn read_login(agent: &AgentUsage, home: Option<&Path>, lend_id: Option<&str>, inputs: &Inputs<'_>) -> (Option<Reading>, LoginNote) {
-    let Reader::OauthUsage { credentials_file, token, expires_at, url, headers, used, resets_at, windows, .. } = &agent.source.reader else {
+    let Reader::OauthUsage { credentials_file, token, expires_at, refresh_token, url, headers, used, resets_at, windows, .. } = &agent.source.reader else {
         return (None, LoginNote::None);
     };
     if !inputs.login_reads {
@@ -215,6 +228,10 @@ fn read_login(agent: &AgentUsage, home: Option<&Path>, lend_id: Option<&str>, in
     let now = ms(inputs.now);
     let mut all = inputs.oauth_state.lock();
     let state = all.entry(home.to_string_lossy().into_owned()).or_default();
+    // Signed in again since the server refused: forget the refusal and its wait.
+    if state.expired && !state.refused(&home.join(credentials_file)) {
+        *state = OauthState { last: state.last.take(), ..OauthState::default() };
+    }
     let mut found = oauth::read_token(home, credentials_file, token, expires_at.as_deref(), now);
     // An idle lend sign-in's token runs out every few hours and only the agent renews it. "Expired" is said only after the
     // agent was asked to renew it and the token is still out (never from the file's time alone).
@@ -225,6 +242,8 @@ fn read_login(agent: &AgentUsage, home: Option<&Path>, lend_id: Option<&str>, in
     }
     match found {
         oauth::Token::Missing => {}
+        // My own sign-in renews itself the next time the agent runs, so an idle one is not "ran out".
+        oauth::Token::Expired if lend_id.is_none() && refresh_token.as_deref().is_some_and(|p| oauth::can_renew(home, credentials_file, p)) => {}
         oauth::Token::Expired => state.expired = true,
         oauth::Token::Valid(secret) => {
             if now >= state.next_ms && (inputs.force || inputs.may_fetch) {
@@ -234,10 +253,12 @@ fn read_login(agent: &AgentUsage, home: Option<&Path>, lend_id: Option<&str>, in
                         state.fails = 0;
                         state.last_failure = None;
                         state.expired = false;
+                        state.refused_file = None;
                         state.next_ms = now + LOGIN_READ_EVERY_MS;
                     }
                     oauth::Fetch::Unauthorized => {
                         state.expired = true;
+                        state.refused_file = written_at(&home.join(credentials_file));
                         state.last_failure = Some(LastFailure::Unauthorized);
                         state.fails += 1;
                         state.next_ms = now + oauth::backoff_ms(state.fails, None);
@@ -499,6 +520,10 @@ pub struct OwnSignIn {
     pub agent_id: String,
     pub state: &'static str,
     pub why: Option<String>,
+    /// Whether the app can run this agent's own sign-out.
+    pub can_sign_out: bool,
+    /// The login is there but no longer works: the same answer as an "expired" row of the Usage bar.
+    pub expired: bool,
 }
 
 fn lacks_login_file(agent: &AgentUsage, login: &Login) -> bool {
@@ -506,17 +531,24 @@ fn lacks_login_file(agent: &AgentUsage, login: &Login) -> bool {
     !cfg!(target_os = "macos") && !matches!(agent.source.reader, Reader::StatusJson { .. }) && !scheme.credential_files.is_empty() && !scheme.credential_files.iter().any(|f| home.join(f).is_file())
 }
 
-pub fn own_sign_ins(agents: &[AgentUsage], env: &dyn Fn(&str) -> Option<String>, home: Option<&Path>, probe: &dyn Probe) -> Vec<OwnSignIn> {
+pub fn own_sign_ins(agents: &[AgentUsage], env: &dyn Fn(&str) -> Option<String>, home: Option<&Path>, probe: &dyn Probe, reads: &std::collections::HashMap<String, OauthState>) -> Vec<OwnSignIn> {
     agents
         .iter()
         .map(|agent| {
             let login = main_login(agent, env, home);
-            let (state, why) = match sign_in(agent, &login, probe) {
+            let signed = sign_in(agent, &login, probe);
+            let refused = match (&agent.source.reader, &login.home) {
+                (Reader::OauthUsage { credentials_file, .. }, Some(home)) => reads
+                    .get(home.to_string_lossy().as_ref())
+                    .is_some_and(|s| s.expired && s.last.is_none() && s.refused(&home.join(credentials_file))),
+                _ => false,
+            };
+            let (state, why) = match signed {
                 // Other files in the folder but no login file: off macOS (which keeps it in the keychain) that is signed out, not "can't tell".
                 Signed::Unknown if lacks_login_file(agent, &login) => ("signed_out", None),
                 Signed::In => ("signed_in", None),
                 Signed::Out => ("signed_out", None),
-                // An expired status answer still means a login exists; the usage row says it ran out.
+                // An expired status answer still means a login exists; `expired` says it ran out.
                 Signed::Expired => ("signed_in", None),
                 Signed::Unknown => (
                     "unknown",
@@ -530,7 +562,9 @@ pub fn own_sign_ins(agents: &[AgentUsage], env: &dyn Fn(&str) -> Option<String>,
                     }),
                 ),
             };
-            OwnSignIn { agent_id: agent.id.clone(), state, why }
+            let can_sign_out = crate::tui::profile_for(&agent.id).sign_out_command().is_some();
+            let expired = state == "signed_in" && (signed == Signed::Expired || refused);
+            OwnSignIn { agent_id: agent.id.clone(), state, why, can_sign_out, expired }
         })
         .collect()
 }
@@ -693,13 +727,21 @@ pub fn set_login_reads(on: bool) -> bool {
     LOGIN_READS.swap(on, std::sync::atomic::Ordering::Relaxed) != on
 }
 
+/// What the login reads have found so far (nothing while they are switched off).
+pub fn login_read_states() -> std::collections::HashMap<String, OauthState> {
+    if !LOGIN_READS.load(std::sync::atomic::Ordering::Relaxed) {
+        return Default::default();
+    }
+    OAUTH_STATE.lock().clone().unwrap_or_default()
+}
+
 /// A fresh snapshot from the live registry, accounts and limit log.
 pub fn compute(when: Refresh, focused: bool) -> UsageSnapshot {
     let accounts = Store::default_location().list();
     let limits = limit_log::read(&limit_log::default_path());
     let env = |key: &str| std::env::var(key).ok();
     let probe = HiddenProbe { reuse: when != Refresh::Now };
-    let state = Mutex::new(OAUTH_STATE.lock().take().unwrap_or_default());
+    let state = Mutex::new(OAUTH_STATE.lock().clone().unwrap_or_default());
     let lend = crate::capacity_proxy::usage_view();
     let inputs = Inputs {
         accounts: &accounts,

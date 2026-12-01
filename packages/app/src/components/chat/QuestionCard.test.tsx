@@ -39,7 +39,7 @@ const buttons = () => [...host.querySelectorAll<HTMLButtonElement>('.ck-qcard-op
 describe('the question tool card', () => {
   it('reads the questions out of the tool input', () => {
     expect(questionsOfCall(step().call)?.[0].options.map((o) => o.label)).toEqual(['Red', 'Blue']);
-    expect(questionsOfCall(step({ name: 'bash' }).call)).toBeNull();
+    expect(questionsOfCall(step({ name: 'bash', summary: 'ls' }).call)).toBeNull();
     expect(questionsOfCall(step({ input: { command: 'ls' } }).call)).toBeNull();
   });
 
@@ -66,6 +66,38 @@ describe('the question tool card', () => {
     await act(async () => (host.querySelector('.ck-qcard-send') as HTMLButtonElement).click());
     await flush();
     expect(send).toHaveBeenCalledWith('My answer to "Which?": A, C');
+  });
+
+  it('two questions wait for both answers and go out as one message', async () => {
+    const send = vi.fn(async () => null);
+    const two = { questions: [{ question: 'Colour?', options: ['Red', 'Blue'] }, { question: 'Size?', options: ['S', 'L'] }] };
+    act(() => root.render(<ChatAnswerContext.Provider value={send}><ToolRow step={step({ input: two })} fromScreen={false} /></ChatAnswerContext.Provider>));
+    const sendAll = () => host.querySelector('[data-testid="question-send-all"]') as HTMLButtonElement;
+    expect(sendAll().disabled).toBe(true);
+    await act(async () => buttons()[1].click());
+    expect(send).not.toHaveBeenCalled();
+    expect(sendAll().disabled).toBe(true);
+    await act(async () => buttons()[2].click());
+    expect(sendAll().disabled).toBe(false);
+    await act(async () => sendAll().click());
+    await flush();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith(['My answer to "Colour?": Blue', 'My answer to "Size?": S'].join(String.fromCharCode(10)));
+    expect(host.querySelectorAll('[data-testid="question-answered"]')).toHaveLength(2);
+  });
+
+  it('takes typed words as an Other answer', async () => {
+    const send = vi.fn(async () => null);
+    act(() => root.render(<ChatAnswerContext.Provider value={send}><ToolRow step={step()} fromScreen={false} /></ChatAnswerContext.Provider>));
+    const field = host.querySelector('[data-testid="question-other"]') as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setter.call(field, 'Green');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => (host.querySelector('.ck-qcard-send') as HTMLButtonElement).click());
+    await flush();
+    expect(send).toHaveBeenCalledWith('My answer to "Which colour?": Green');
   });
 
   it('keeps the card and says so when the answer could not be sent', async () => {

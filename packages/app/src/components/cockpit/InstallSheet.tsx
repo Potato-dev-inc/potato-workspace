@@ -5,6 +5,8 @@ import { useState } from 'react';
 import { sourceLine, type InstallPlan } from '../../lib/agent-install';
 import { Sheet } from './Sheet';
 import { t } from '../../i18n';
+import { backendText } from '../../lib/backendWords';
+import { errorSentence } from '../../lib/sayError';
 
 export function InstallSheet({
   plan,
@@ -29,18 +31,18 @@ export function InstallSheet({
     return (
       <Sheet labelledBy="ck-install-t" onClose={onCancel}>
         <h2 className="ck-section" id="ck-install-t">
-          Install {plan.label}
+          {t('r25.in.title', { name: plan.label })}
         </h2>
-        <p className="ck-sub">{plan.reason ?? 'Potato Workspace cannot install this one from here.'}</p>
-        {plan.hint && <code className="ck-doctor-cmd">{plan.hint}</code>}
+        <p className="ck-sub">{backendText(plan.reason) || t('r25.in.cannot')}</p>
+        {plan.hint && <code className="ck-doctor-cmd">{backendText(plan.hint)}</code>}
         <div className="ck-sheet-actions">
           {plan.hint && (
             <button type="button" className="ck-btn ck-btn--plain" onClick={() => onCopy(plan.hint!)}>
-              Copy command
+              {t('r25.in.copy')}
             </button>
           )}
           <button type="button" className="ck-btn ck-btn--secondary" autoFocus onClick={onCancel}>
-            Close
+            {t('r25.close')}
           </button>
         </div>
       </Sheet>
@@ -53,11 +55,11 @@ export function InstallSheet({
   return (
     <Sheet labelledBy="ck-install-t" onClose={busy ? undefined : onCancel} className="ck-sheet--install">
       <h2 className="ck-section" id="ck-install-t">
-        Install {step.label}
+        {t('r25.in.title', { name: step.label })}
       </h2>
       {later.length > 0 && (
         <p className="ck-sub">
-          {plan.label} needs {step.label} first. This is step 1 of {plan.steps.length}.
+          {t('r25.in.needs', { agent: plan.label, step: step.label, n: plan.steps.length })}
         </p>
       )}
       <p className="ck-sub">{t('r21.sw.potatoWorkspaceWillRun')}</p>
@@ -68,30 +70,30 @@ export function InstallSheet({
       {step.method === 'winget' && (
         <p className="ck-sub">{t('r21.sw.windowsMayAskIf')}</p>
       )}
-      {step.note && <p className="ck-sub">{step.note}</p>}
+      {step.note && <p className="ck-sub">{backendText(step.note)}</p>}
       {later.length > 0 && (
         <p className="ck-sub">
-          Next: <code className="ck-doctor-inline">{later.map((s) => s.command).join('  then  ')}</code>
+          {t('r25.in.next')} <code className="ck-doctor-inline">{later.map((s) => s.command).join(`  ${t('r25.in.then')}  `)}</code>
         </p>
       )}
       {needsTrust && (
         <label className="ck-install-risk">
           <input type="checkbox" checked={trusted} onChange={(e) => setTrusted(e.target.checked)} />
           <span>
-            This downloads a script from the internet and runs it. I trust {step.source_host}.
+            {t('r25.in.trust', { host: step.source_host })}
           </span>
         </label>
       )}
-      {error && <p className="ck-sub ck-doctor-error">{error}</p>}
+      {error && <p className="ck-sub ck-doctor-error">{backendText(errorSentence(error))}</p>}
       <div className="ck-sheet-actions">
         <button type="button" className="ck-btn ck-btn--plain" onClick={() => onCopy(step.command)}>
-          Copy command
+          {t('r25.in.copy')}
         </button>
         <button type="button" className="ck-btn ck-btn--secondary" autoFocus disabled={busy} onClick={onCancel}>
-          Cancel
+          {t('r25.cancel')}
         </button>
         <button type="button" className="ck-btn ck-btn--primary" disabled={!canRun} onClick={() => onRun(trusted)}>
-          {busy ? 'Starting…' : 'Run'}
+          {busy ? t('r25.starting') : t('r25.in.run')}
         </button>
       </div>
     </Sheet>

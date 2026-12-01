@@ -1,11 +1,12 @@
 // "Join <team>?" — what a one-time invite link opens. The link is untrusted: only a code and a host were read from it
 // (lib/join-link.ts); the team name and who invited come from that Worker, are shown here as plain text, and
 // the invite is not used up until the person presses Join. The team owner still approves the join afterwards.
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useT } from '../../../i18n';
 import { errorSentence } from '../../../lib/sayError';
 import { joinLinkText, parseJoinLink, JOIN_LINK_EVENT } from '../../../lib/join-link';
-import { teamApi, type InviteLookup, type TeamApi } from '../../../lib/team';
+import { parsePastedInvite } from '../../../lib/team-invite';
+import { teamApi, type InviteLookup, type TeamApi, type TeamJoinInput } from '../../../lib/team';
 import { Btn, FieldInput, Note } from '../settings-ui';
 
 type Phase = { kind: 'loading' } | { kind: 'ready'; look: InviteLookup } | { kind: 'sent'; look: InviteLookup } | { kind: 'error'; text: string };
@@ -143,19 +144,70 @@ export function JoinTeamPopup({
   );
 }
 
+// Loaded when drawn: TeamPage imports this file.
+const JoinForm = lazy(() => import('./TeamPage').then((m) => ({ default: m.JoinForm })));
+
+type HostApi = Pick<TeamApi, 'inviteLookup' | 'inviteAccept'> & Partial<Pick<TeamApi, 'join'>>;
+
+/** A whole invite the OS opened: the join screen, filled in. Only the person's Join button sends anything. */
+function OpenedInvite({ link, api, guess, onClose, onJoined }: { link: string; api: HostApi; guess: string; onClose: () => void; onJoined?: () => void }) {
+  const t = useT();
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const join = async (input: TeamJoinInput) => {
+    if (!api.join) return false;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.join(input);
+      setSent(true);
+      onJoined?.();
+      return true;
+    } catch (e) {
+      setError(errorSentence(e));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="st-scrim">
+      <div className="st-sheet" role="dialog" aria-modal="true" aria-label={t('teamPage.join')} data-testid="join-invite">
+        {sent ? (
+          <>
+            <h2>{t('join.sentTitle')}</h2>
+            <p role="status">{t('join.sent', { who: t('join.theOwner'), team: t('join.thisTeam') })}</p>
+            <div className="st-sheet-actions">
+              <Btn primary onClick={onClose}>
+                {t('join.close')}
+              </Btn>
+            </div>
+          </>
+        ) : (
+          <Suspense fallback={null}>
+            <JoinForm api={api} initialText={link} busy={busy} guess={guess} onBack={onClose} onJoin={join} onJoinedByLink={() => onJoined?.()} />
+            {error && <Note role="alert">{error}</Note>}
+          </Suspense>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** Every mounted host, oldest first. Only the oldest answers a link, so a window that has two (the cockpit's and the Team page's) shows one popup. */
 const hosts: object[] = [];
 
 /**
  * Opens the popup when a link is announced (`window` event `pm:join-link`, `detail` = the link). The desktop shell
- * sends it when the OS opens a `potato-workspace://join/...` link; a pasted link opens the popup directly.
+ * sends it when the OS opens a `potato-workspace://join…` link; a pasted one-time link opens the popup directly.
  */
 export function JoinLinkHost({
   api = teamApi,
   guess,
   onJoined,
 }: {
-  api?: Pick<TeamApi, "inviteLookup" | "inviteAccept">;
+  api?: HostApi;
   guess: string;
   onJoined?: () => void;
 }) {
@@ -168,7 +220,7 @@ export function JoinLinkHost({
       if (hosts[0] !== id) return;
       const detail = (e as CustomEvent<unknown>).detail;
       // Anything that is not a valid link is dropped here, before anything is asked of the network.
-      if (typeof detail === 'string' && parseJoinLink(detail)) setLink(detail);
+      if (typeof detail === 'string' && (parseJoinLink(detail) || parsePastedInvite(detail).link === detail)) setLink(detail);
     };
     window.addEventListener(JOIN_LINK_EVENT, on);
     return () => {
@@ -178,5 +230,6 @@ export function JoinLinkHost({
     };
   }, []);
   if (!link) return null;
-  return <JoinTeamPopup link={link} api={api} guess={guess} onClose={() => setLink(null)} onJoined={onJoined} />;
+  const Opened = parseJoinLink(link) ? JoinTeamPopup : OpenedInvite;
+  return <Opened key={link} link={link} api={api} guess={guess} onClose={() => setLink(null)} onJoined={onJoined} />;
 }

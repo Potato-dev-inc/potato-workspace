@@ -47,10 +47,13 @@ struct Recorder {
     question_changes: AtomicUsize,
     pane_changes: AtomicUsize,
     states: AtomicUsize,
+    /// What the turn summary hears when it asks at each status change.
+    stopped: Mutex<Vec<(PaneStatus, bool)>>,
 }
 
 impl ChatHost for Recorder {
     fn status_changed(&self, pane_id: &str, status: PaneStatus) {
+        self.stopped.lock().push((status, crate::acp::chat::stopped_by_person(pane_id)));
         self.statuses.lock().push((pane_id.to_string(), status));
     }
     fn state_changed(&self, _: &str, _: &Value) {
@@ -467,6 +470,22 @@ fn dismissing_the_card_says_no_it_never_says_yes() {
 }
 
 #[test]
+fn a_no_that_ends_the_turn_reads_as_the_persons_no() {
+    for dismiss in [false, true] {
+        let rig = Rig::new("reject_stops=1");
+        rig.chat.send("perm").unwrap();
+        let card = rig.wait_card();
+        if dismiss {
+            questions::store().dismiss(&card.id, now_ms()).unwrap();
+        } else {
+            questions::store().answer(&card.id, Some("reject_once"), None, "desktop", now_ms()).unwrap();
+        }
+        rig.wait_phase(Phase::Idle);
+        assert!(wait_until(10, || rig.items().iter().any(|i| i["noticeKind"] == "ending:said_no" && i["text"] == "You said no, so the agent stopped")), "{:?}", rig.items());
+    }
+}
+
+#[test]
 fn only_the_person_can_answer_the_card_a_plain_local_request_is_refused() {
     let rig = Rig::new("");
     rig.chat.send("perm").unwrap();
@@ -616,6 +635,42 @@ fn stop_shows_stopping_until_the_agent_ends_the_turn() {
     assert_eq!(rig.pane_status(), "idle");
     // Nothing runs: a second stop finds no turn.
     assert!(!rig.chat.cancel().unwrap());
+}
+
+/// Turns, save points and "Done today" follow the pane status alone: a chat that only wakes must not report work.
+#[test]
+fn waking_a_finished_chat_is_not_a_turn() {
+    let rig = Rig::new("");
+    rig.say("stream 1");
+    assert!(wait_until(10, || rig.pane_status() == "idle"));
+    assert!(rig.chat.session().sleep().unwrap(), "the idle chat goes to sleep");
+    let before = rig.host.statuses.lock().len();
+    rig.chat.restart().expect("the chat wakes");
+    rig.wait_phase(Phase::Idle);
+    assert_eq!(rig.host.statuses.lock()[before..].to_vec(), vec![], "waking changes no pane status");
+    // The next message is a turn again.
+    rig.say("stream 1");
+    assert!(wait_until(10, || rig.host.statuses.lock()[before..].iter().any(|(_, s)| *s == PaneStatus::Running)));
+}
+
+/// What the turn summary asks at the rest point: Stop, and the person closing the pane mid-turn, read as stopped; a finished turn does not.
+#[test]
+fn stop_and_close_mid_turn_read_as_stopped_and_a_finished_turn_does_not() {
+    let rig = Rig::new("");
+    let at_idle = || rig.host.stopped.lock().iter().rev().find(|(s, _)| *s == PaneStatus::Idle).map(|(_, stopped)| *stopped);
+    rig.chat.send("stream 1").unwrap();
+    assert!(wait_until(10, || rig.items().iter().any(|i| i["kind"] == "turnEnd")));
+    assert!(wait_until(10, || at_idle() == Some(false)));
+    rig.chat.send("slow").unwrap();
+    assert!(wait_until(10, || rig.pane_status() == "running"));
+    assert!(rig.chat.cancel().unwrap());
+    assert!(wait_until(10, || at_idle() == Some(true)));
+    rig.chat.send("slow").unwrap();
+    assert!(wait_until(10, || rig.pane_status() == "running"));
+    let before = rig.host.stopped.lock().len();
+    // "Close agent": the registry took the pane, then the chat is told.
+    crate::acp::chat::on_pane_gone(&rig.id(), false);
+    assert!(wait_until(10, || rig.host.stopped.lock()[before..].contains(&(PaneStatus::Idle, true))), "{:?}", rig.host.stopped.lock());
 }
 
 #[test]

@@ -54,6 +54,7 @@ struct Fake {
     audits: RefCell<Vec<(String, Value)>>,
     reenter: RefCell<Option<(String, String)>>,
     reenter_result: RefCell<Option<Result<super::view::ActView, OperationError>>>,
+    edited: Cell<bool>,
 }
 
 impl Fake {
@@ -83,6 +84,7 @@ impl Fake {
             audits: RefCell::new(Vec::new()),
             reenter: RefCell::new(None),
             reenter_result: RefCell::new(None),
+            edited: Cell::new(false),
         }
     }
 
@@ -270,7 +272,11 @@ impl DeskIo for Fake {
         Ok(())
     }
 
-    fn restore(&self, pane_id: &str, checkpoint_id: &str) -> Result<(), OperationError> {
+    fn restore(&self, pane_id: &str, checkpoint_id: &str, force: bool) -> Result<(), OperationError> {
+        // Newer edits in the folder: refused unless the person has been asked and said to replace them.
+        if !force && self.edited.get() {
+            return Err(OperationError::new("CHANGED_SINCE", "CHANGED_SINCE: Nothing was changed. Newer edits would be lost in: a.txt".to_string(), true));
+        }
         self.calls.borrow_mut().push(format!("restore:{pane_id}:{checkpoint_id}"));
         Ok(())
     }
@@ -687,7 +693,7 @@ fn a_stale_fingerprint_is_refused_and_nothing_is_called() {
     // One more file changes in the copy between the list and the click.
     io.set_read("plain-b", read(&["src/cart.test.ts", "src/more.ts"], None, None));
     assert_eq!(code(act::keep(&io, "copy:plain-b", &fingerprint)), "REVIEW_ITEM_CHANGED");
-    assert_eq!(code(act::throw_away(&io, "copy:plain-b", &fingerprint)), "REVIEW_ITEM_CHANGED");
+    assert_eq!(code(act::throw_away(&io, "copy:plain-b", &fingerprint, false)), "REVIEW_ITEM_CHANGED");
     assert_eq!(code(act::fix(&io, "copy:plain-b", &fingerprint, "")), "REVIEW_ITEM_CHANGED");
     assert!(io.calls().is_empty() && io.audits.borrow().is_empty());
     assert_eq!(code(act::keep(&io, "copy:gone", "000000000000")), "REVIEW_ITEM_NOT_FOUND");
@@ -699,7 +705,7 @@ fn bad_keys_are_refused_before_anything_is_read() {
     let long = format!("copy:{}", "a".repeat(300));
     for bad in ["copy:../x", "copy:", "night:nt-xyz", "folder:a:5-2", "issue:ir-zz", long.as_str(), "plain"] {
         assert_eq!(code(act::keep(&io, bad, "x")), "REVIEW_BAD_KEY", "{bad}");
-        assert_eq!(code(act::throw_away(&io, bad, "x")), "REVIEW_BAD_KEY");
+        assert_eq!(code(act::throw_away(&io, bad, "x", false)), "REVIEW_BAD_KEY");
         assert_eq!(code(act::fix(&io, bad, "x", "")), "REVIEW_BAD_KEY");
         assert_eq!(code(act::detail(&io, bad)), "REVIEW_BAD_KEY");
     }
@@ -736,9 +742,9 @@ fn keep_and_throw_route_night_and_issue_items_to_their_own_paths() {
     let kept = act::keep(&io, "night:nt-00000001", &fp).unwrap();
     assert!(kept.gone && kept.sentence.starts_with("Merged"));
     let (_, fp) = io.key("night:nt-00000002");
-    act::throw_away(&io, "night:nt-00000002", &fp).unwrap();
+    act::throw_away(&io, "night:nt-00000002", &fp, false).unwrap();
     let (_, fp) = io.key("issue:ir-000000000002");
-    act::throw_away(&io, "issue:ir-000000000002", &fp).unwrap();
+    act::throw_away(&io, "issue:ir-000000000002", &fp, false).unwrap();
     assert_eq!(
         io.calls(),
         vec![
@@ -753,7 +759,7 @@ fn keep_and_throw_route_night_and_issue_items_to_their_own_paths() {
 fn throw_away_on_a_copy_discards_it_with_project_and_handle() {
     let io = plain_copies();
     let (_, fp) = io.key("copy:plain-c");
-    let done = act::throw_away(&io, "copy:plain-c", &fp).unwrap();
+    let done = act::throw_away(&io, "copy:plain-c", &fp, false).unwrap();
     assert_eq!(io.calls(), vec![format!("discard:{REPO}:plain-c")]);
     assert!(done.gone);
     assert_eq!(io.audits.borrow()[0].1["action"], "throw_away");
@@ -783,11 +789,11 @@ fn restore_checks_the_other_panes_again_at_the_moment_of_the_throw() {
     // Between the list and the end of the Undo window another agent changes the same folder.
     io.panes.borrow_mut().push(pane("pane-2", REPO));
     io.turns.borrow_mut().push((turn("pane-2", 1, 2_500, 3_000, &["src/z.ts"]), Some(PathBuf::from(REPO))));
-    assert_eq!(code(act::throw_away(&io, "folder:pane-1:1-1", &fp)), "REVIEW_CANNOT_THROW");
+    assert_eq!(code(act::throw_away(&io, "folder:pane-1:1-1", &fp, false)), "REVIEW_CANNOT_THROW");
     assert!(io.calls().is_empty(), "nothing was restored");
 
     io.turns.borrow_mut().pop();
-    let done = act::throw_away(&io, "folder:pane-1:1-1", &fp).unwrap();
+    let done = act::throw_away(&io, "folder:pane-1:1-1", &fp, false).unwrap();
     assert_eq!(io.calls(), vec!["restore:pane-1:cp1".to_string()]);
     assert!(done.gone);
     let marks = Marks::load(&io.marks_dir);
@@ -799,12 +805,12 @@ fn a_running_pane_or_a_missing_save_point_cannot_be_restored() {
     let io = folder_fake();
     io.panes.borrow_mut()[0].status = PaneStatus::Running;
     let (_, fp) = io.key("folder:pane-1:1-1");
-    assert_eq!(code(act::throw_away(&io, "folder:pane-1:1-1", &fp)), "REVIEW_CANNOT_THROW");
+    assert_eq!(code(act::throw_away(&io, "folder:pane-1:1-1", &fp, false)), "REVIEW_CANNOT_THROW");
     io.panes.borrow_mut()[0].status = PaneStatus::Idle;
     io.before.borrow_mut().clear();
     // Without a save point the work shows names only, so the fingerprint is new: look again first.
     let (_, fp) = io.key("folder:pane-1:1-1");
-    let why = act::throw_away(&io, "folder:pane-1:1-1", &fp).unwrap_err();
+    let why = act::throw_away(&io, "folder:pane-1:1-1", &fp, false).unwrap_err();
     assert_eq!(why.code, "REVIEW_CANNOT_THROW");
     assert!(why.message.starts_with("No save point"), "{}", why.message);
     assert!(io.calls().is_empty());
@@ -889,4 +895,16 @@ fn a_second_action_on_the_same_key_while_one_runs_is_busy() {
     // The key is free again afterwards.
     let (_, fp) = io.key("copy:plain-c");
     assert!(act::keep(&io, "copy:plain-c", &fp).is_ok());
+}
+
+#[test]
+fn a_throw_with_newer_edits_asks_first_and_replaces_only_when_told() {
+    let io = folder_fake();
+    let (_, fp) = io.key("folder:pane-1:1-1");
+    io.edited.set(true);
+    assert_eq!(code(act::throw_away(&io, "folder:pane-1:1-1", &fp, false)), "CHANGED_SINCE");
+    assert!(io.calls().is_empty(), "nothing was restored");
+    assert!(Marks::load(&io.marks_dir).get("pane-1").is_none(), "and nothing was marked as thrown away");
+    act::throw_away(&io, "folder:pane-1:1-1", &fp, true).unwrap();
+    assert_eq!(io.calls(), vec!["restore:pane-1:cp1".to_string()]);
 }

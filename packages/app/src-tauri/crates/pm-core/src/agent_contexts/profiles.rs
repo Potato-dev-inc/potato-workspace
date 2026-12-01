@@ -208,7 +208,7 @@ pub fn context_profile(id: &str) -> Option<AgentContextProfile> {
             planned_sidebar_actions: &["open pane", "handoff manual review"],
         },
         "cursor_agent" => Static {
-            label: "Cursor Agent CLI",
+            label: "Cursor",
             default_model: None,
             model_detection: ModelDetection::CliBanner,
             smartness: 8,

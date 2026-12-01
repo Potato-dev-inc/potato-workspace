@@ -15,6 +15,8 @@ import {
   type CollisionSide,
   type CollisionView,
 } from '../../lib/collision';
+import { t, useT } from '../../i18n';
+import { collisionText, collisionTitle, sideName } from '../../lib/collisionWords';
 import '../../styles/cockpit-collision.css';
 
 /** The first alert in `views` (newest first) that is loud and names `paneId`, with the other side. */
@@ -34,16 +36,17 @@ export function pickBanner(views: CollisionView[], paneId: string): { view: Coll
 export function bannerText(view: CollisionView, other: CollisionSide): { lead: string; note: string | null } {
   const first = view.files[0];
   const extra = Math.max(0, view.files.length - 1) + view.more;
-  const note = first?.text ? first.text : null;
+  const note = first?.text ? collisionText(first.text) : null;
   if (view.level === 'shared_folder') {
-    return { lead: `${other.label} is working in the same folder`, note };
+    return { lead: t('r23ui.coll.bannerFolder', { name: sideName(other.label) }), note };
   }
-  if (!first) return { lead: view.title, note: null };
-  const more = extra > 0 ? ` and ${extra} more ${extra === 1 ? 'file' : 'files'}` : '';
-  return { lead: `${other.label} also changed ${first.path}${more}`, note };
+  if (!first) return { lead: collisionTitle(view), note: null };
+  const vars = { name: sideName(other.label), path: first.path };
+  return { lead: extra > 0 ? t('r23ui.coll.bannerMore', { ...vars, count: extra }) : t('r23ui.coll.banner', vars), note };
 }
 
 export function CollisionBanner({ paneId, onOpenPane }: { paneId: string; onOpenPane?: (paneId: string) => void }) {
+  useT(); // re-draws when the language changes
   const [views, setViews] = useState<CollisionView[]>([]);
   const alive = useRef(true);
 
@@ -104,11 +107,11 @@ export function CollisionBanner({ paneId, onOpenPane }: { paneId: string; onOpen
       <span className="ck-collision-actions">
         {onOpenPane && (
           <button type="button" className="ck-btn ck-btn--plain" onClick={() => onOpenPane(other.paneId)}>
-            Open {other.label}
+            {t('r23ui.coll.open', { name: sideName(other.label) })}
           </button>
         )}
         <button type="button" className="ck-btn ck-btn--plain" onClick={ignore}>
-          Ignore
+          {t('r23ui.coll.ignore')}
         </button>
       </span>
     </div>

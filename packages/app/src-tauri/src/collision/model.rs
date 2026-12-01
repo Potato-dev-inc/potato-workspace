@@ -165,7 +165,7 @@ pub enum How {
     Apart,
     /// Same file; the sides started from different versions, so lines were not compared.
     DifferentStart,
-    /// Same folder: changed while both worked.
+    /// Same folder: changed recently.
     Shared,
 }
 

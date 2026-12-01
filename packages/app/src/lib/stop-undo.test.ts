@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CONTINUE_TEXT } from './acpChat';
+import { continueText } from './acpChat';
 import { offerCarryOn } from './stop-undo';
 import { currentUndo, resetUndoBar, runUndo } from './undo-bar';
 
@@ -15,8 +15,8 @@ describe('Stop all, undo', () => {
     runUndo();
     await Promise.resolve();
     await Promise.resolve();
-    expect(send).toHaveBeenCalledWith('a', CONTINUE_TEXT);
-    expect(send).toHaveBeenCalledWith('b', CONTINUE_TEXT);
+    expect(send).toHaveBeenCalledWith('a', continueText());
+    expect(send).toHaveBeenCalledWith('b', continueText());
   });
 
   it('one agent reads in the singular', () => {

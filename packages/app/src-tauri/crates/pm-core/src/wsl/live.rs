@@ -20,6 +20,11 @@ pub fn stop_pane(distro: &str, pane_id: &str) -> Option<u32> {
 /// Tests never start `wsl.exe`: the call is recorded (see `recorded_stops`) and reports no process.
 #[cfg(any(test, feature = "test-util"))]
 pub fn stop_pane(distro: &str, pane_id: &str) -> Option<u32> {
+    // The end-to-end harness: `wsl_exe()` is the fake there (`PM_FAKE_WSL_EXE` is set for the whole process).
+    if crate::app_paths::e2e_rooted() {
+        let exe = crate::wsl::probe::wsl_exe()?;
+        return stop_pane_with(&crate::wsl::probe::LiveRunner::new(exe), distro, pane_id);
+    }
     RECORDED.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push((distro.to_string(), pane_id.to_string()));
     Some(0)
 }

@@ -47,7 +47,7 @@ export function dockScenario(moment: DockMoment, theme: 'light' | 'dark'): Harne
     storage: {
       'pm.crew.members': JSON.stringify({ 'wf-front': { slug: 'haiku-router', role: 'Front', front: true, name: 'Research + Write' } }),
       'pm.sidebar.groupBy': 'status',
-      ...(narrow ? { 'pm.sessionRail.open': '0' } : {}),
+      'pm.sessionRail.open': narrow ? '0' : '1',
     },
     after: async (dom) => {
       if (moment === 'pane') {

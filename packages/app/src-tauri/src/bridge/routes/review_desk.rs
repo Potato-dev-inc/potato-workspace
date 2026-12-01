@@ -159,6 +159,7 @@ mod tests {
             keep: Keep::No { why: "Held.".into() },
             throw: Throw::No { why: "Closed.".into() },
             fix: Ok("pane-1".into()),
+            also_changed: Vec::new(),
         }
     }
 

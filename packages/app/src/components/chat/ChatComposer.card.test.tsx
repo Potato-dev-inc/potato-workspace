@@ -103,14 +103,10 @@ describe('ChatComposer card', () => {
     expect(onStop).not.toHaveBeenCalled();
   });
 
-  it('says what the agent does quietly in the footer, and reads Stopping… with the button off', () => {
+  it('keeps the words out of the box (the chat shows them) and turns the button off while Stopping…', () => {
     act(() => root.render(<ChatComposer onSend={onSend} blockedReason={null} running onStop={() => undefined} status={{ text: 'Working…', stopping: false }} />));
-    const status = host.querySelector('[data-testid="chat-composer-status"]')!;
-    expect(status.textContent).toBe('Working…');
-    expect(foot().contains(status)).toBe(true);
-    expect(status.hasAttribute('data-stopping')).toBe(false);
+    expect(host.querySelector('[data-testid="chat-composer-status"]')).toBeNull();
     act(() => root.render(<ChatComposer onSend={onSend} blockedReason={null} running onStop={() => undefined} status={{ text: 'Stopping…', stopping: true }} />));
-    expect(host.querySelector('[data-testid="chat-composer-status"]')!.textContent).toBe('Stopping…');
     expect(host.querySelector<HTMLButtonElement>('[data-testid="chat-composer-stop"]')!.disabled).toBe(true);
   });
 

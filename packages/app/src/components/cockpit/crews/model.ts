@@ -1,6 +1,8 @@
 // Pure helpers of the crew sheets: editing a draft, what blocks Save, and the sentence for a role that failed to start.
 import type { Crew, CrewRole, CrewStartOutcome } from '../../../lib/crews-api';
 import { explainError } from '../error-sentences';
+import { t } from '../../../i18n';
+import { backendText } from '../../../lib/backendWords';
 
 export const MAX_ROLE_NAME = 40;
 export const MAX_CREW_NAME = 60;
@@ -35,19 +37,19 @@ export function dropRole(crew: Crew, index: number): Crew {
 
 /** What stops Save before the server is asked: an empty name or task, or two roles with one name. */
 export function blockedReason(crew: Crew): string | null {
-  if (!crew.name.trim()) return 'Give the crew a name.';
+  if (!crew.name.trim()) return t('r23ui.sheet.needName');
   for (const r of crew.roles) {
-    if (!r.name.trim()) return 'Every role needs a name.';
-    if (!r.task.trim()) return `Write a task for ${r.name.trim()}.`;
+    if (!r.name.trim()) return t('r23ui.sheet.needRoleName');
+    if (!r.task.trim()) return t('r23ui.sheet.needTask', { name: r.name.trim() });
   }
   const names = crew.roles.map((r) => r.name.trim().toLowerCase());
-  if (new Set(names).size !== names.length) return 'Two roles have the same name.';
+  if (new Set(names).size !== names.length) return t('r23ui.sheet.sameName');
   return null;
 }
 
 /** "under Lead" or "lead". */
 export function roleLine(role: CrewRole): string {
-  return role.parent ? `under ${role.parent}` : 'lead';
+  return role.parent ? t('r23ui.sheet.under', { name: role.parent }) : t('r23ui.sheet.lead');
 }
 
 /** The words for a role that did not start: the known sentence for its code (named by the role), else the message. */
@@ -55,5 +57,5 @@ export function failureText(outcome: CrewStartOutcome): string | null {
   const f = outcome.failed;
   if (!f) return null;
   const explained = explainError(f.code, f.role);
-  return explained ? `${explained.title}. ${explained.sentence}` : f.message;
+  return explained ? `${explained.title}. ${explained.sentence}` : backendText(f.message);
 }

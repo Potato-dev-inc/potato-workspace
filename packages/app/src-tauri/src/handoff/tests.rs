@@ -1165,12 +1165,12 @@ fn an_agent_cannot_raise_a_limit_card_through_ask_user() {
 }
 
 #[test]
-fn a_limit_card_outlives_the_hour_an_agent_question_may_wait() {
+fn a_limit_card_outlives_an_hour_and_an_agent_question_waits_at_most_a_day() {
     let env = TestEnv::new();
     let card = super::card::limit_card(&usage("z"), "Claude", PANE, true, env.clock(), &super::keep_going::model::KeepGoingOffer::NotHere);
     let created = env.store.create(card, env.now()).unwrap();
     assert!(created.expires_at_ms - created.created_at_ms > 3_600_000);
-    let plain = crate::questions::NewQuestion { question: "q".into(), timeout_s: Some(7_200), ..Default::default() };
+    let plain = crate::questions::NewQuestion { question: "q".into(), timeout_s: Some(24 * 3600 + 1), ..Default::default() };
     assert_eq!(env.store.create(plain, env.now()).unwrap_err().code, "INVALID_ARGUMENT");
 }
 

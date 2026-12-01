@@ -2,6 +2,7 @@
 // listens for. The shell has already checked the link; it is checked again here (`parseJoinLink`) because it is
 // outside text, and the popup checks once more before it asks the Worker anything.
 import { JOIN_LINK_EVENT, parseJoinLink } from './join-link';
+import { parsePastedInvite } from './team-invite';
 
 /** The Tauri event the shell sends (src-tauri/src/deep_link.rs `EVENT`). */
 export const SHELL_JOIN_EVENT = 'pm-join-link';
@@ -13,7 +14,10 @@ export interface JoinBridgeDeps {
 }
 
 const announce = (link: unknown): void => {
-  if (typeof link === 'string' && link.startsWith('potato-workspace://join/') && parseJoinLink(link)) {
+  if (typeof link !== 'string') return;
+  const oneTime = link.startsWith('potato-workspace://join/') && parseJoinLink(link);
+  // A whole invite (`…/join#…`) must be nothing but the link.
+  if (oneTime || parsePastedInvite(link).link === link) {
     window.dispatchEvent(new CustomEvent(JOIN_LINK_EVENT, { detail: link }));
   }
 };

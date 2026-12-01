@@ -40,6 +40,7 @@ export function useRemotePane(paneId: string | null | undefined): RemotePane | n
       return () => listeners.delete(l);
     },
     () => remotePaneHost(paneId),
+    () => remotePaneHost(paneId),
   );
 }
 

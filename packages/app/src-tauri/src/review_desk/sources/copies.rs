@@ -118,6 +118,7 @@ fn item_of(input: &CopyInput, owned: &HashSet<String>, clean: &Clean) -> Option<
         keep: Keep::Merge { project: worktree.repo.clone(), handle: handle.to_string(), into: worktree.base.clone() },
         throw: Throw::Discard { project: worktree.repo.clone(), handle: handle.to_string() },
         fix,
+        also_changed: Vec::new(),
         key,
     })
 }

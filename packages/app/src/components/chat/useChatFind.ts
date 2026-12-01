@@ -6,19 +6,36 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 /** The most matches that are marked: a very common word would otherwise make a very long list. */
 export const MAX_FIND_MATCHES = 2000;
 
-/** Every case-insensitive match of `query` in the text nodes under `root`, in page order. */
+/** A coloured line of code is one text split over several nodes: a match may run across them. */
+const ONE_LINE = '.ck-agc-line-text';
+
+/** Every case-insensitive match of `query` in the text under `root`, in page order. */
 export function findRanges(root: Element, query: string): Range[] {
   const needle = query.toLowerCase();
   if (needle === '') return [];
   const ranges: Range[] = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode(); node && ranges.length < MAX_FIND_MATCHES; node = walker.nextNode()) {
-    const hay = (node.nodeValue ?? '').toLowerCase();
+  let node = walker.nextNode() as Text | null;
+  while (node && ranges.length < MAX_FIND_MATCHES) {
+    const line = node.parentElement?.closest(ONE_LINE);
+    const nodes: Text[] = [node];
+    node = walker.nextNode() as Text | null;
+    while (line && node && line.contains(node)) {
+      nodes.push(node);
+      node = walker.nextNode() as Text | null;
+    }
+    const hay = nodes.map((part) => part.data).join('').toLowerCase();
+    // The node and offset of a place in the joined text; an end stays in the node it closes.
+    const place = (at: number, end: boolean): [Text, number] => {
+      let i = 0;
+      while (i < nodes.length - 1 && (end ? at > nodes[i]!.length : at >= nodes[i]!.length)) at -= nodes[i++]!.length;
+      return [nodes[i]!, at];
+    };
     let at = hay.indexOf(needle);
     while (at >= 0 && ranges.length < MAX_FIND_MATCHES) {
       const range = document.createRange();
-      range.setStart(node, at);
-      range.setEnd(node, at + needle.length);
+      range.setStart(...place(at, false));
+      range.setEnd(...place(at + needle.length, true));
       ranges.push(range);
       at = hay.indexOf(needle, at + needle.length);
     }

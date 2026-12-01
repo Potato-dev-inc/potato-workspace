@@ -126,7 +126,7 @@ describe('SessionChatPanel and Branch', () => {
   it('shows Branch on each finished turn of a chat with a message box', async () => {
     await mount(true);
     expect(branchButtons()).toHaveLength(2);
-    expect(branchButtons().every((b) => b.textContent === 'Branch')).toBe(true);
+    expect(branchButtons().every((b) => b.textContent === 'Try another way')).toBe(true);
   });
 
   it('shows no Branch in a chat with no message box (read-only)', async () => {
@@ -144,7 +144,7 @@ describe('SessionChatPanel and Branch', () => {
       target: null,
       message: null,
     });
-    expect(document.body.textContent).toContain('Branch from here');
+    expect(document.body.textContent).toContain('Try another way from here');
   });
 
   it('shows the Keep going line and the Branch line under the chat banner slot', async () => {

@@ -29,11 +29,13 @@ import { scopedKey } from "./room";
 import { authenticate, C, checkRegistration, isTeamId } from "./proto";
 import { FEATURES, PAIR_FEATURE, WORKER_NAME } from "./features";
 import { isHash, isRid, isToken, MAX_CT_CHARS } from "./pair";
-import { codeKey, isCode, joinPage } from "./invites";
+import { codeKey, fragmentJoinPage, isCode, joinPage } from "./invites";
 import { bearer, sha256Hex } from "./stablecrypto";
 import { offlineResponse } from "./offline";
 import { originRule } from "./stable";
 import { isRoomId, isSeatId, parseRegistration, readHashOf, registrationError, ROOM, unb64 } from "./roomproto";
+// The invite page: one file with relay/server, bundled as text like the viewer below.
+import joinHtml from "../../server/src/join.html";
 // The viewer, built by relay/viewer, is bundled as text (wrangler `[[rules]] type = "Text"`).
 import viewerCss from "../../viewer/dist/viewer.css";
 import viewerHtml from "../../viewer/dist/viewer.html";
@@ -634,6 +636,7 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/_pm/")) return pmRoute(request, env, url.pathname.slice("/_pm/".length));
+    if (url.pathname === "/join") return request.method === "GET" ? fragmentJoinPage(joinHtml) : refuse(405, "method not allowed");
     if (url.pathname.startsWith("/join/")) return joinRoute(request, env, url);
     if (!ownedByRelay(url.pathname)) {
       // Refuse what is not carried here first (no object, no PC touched), then serve the phone page from the PC.

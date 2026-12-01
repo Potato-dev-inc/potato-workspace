@@ -2,6 +2,7 @@
 // translation keys (`routines.*`); nothing here is English.
 import type { MessageKey } from '../../../i18n';
 import type { RunView, StepView, WorkflowView } from '../../../lib/routines';
+import { backendText } from '../../../lib/backendWords';
 
 export type T = (key: MessageKey, vars?: Record<string, string | number>) => string;
 
@@ -82,5 +83,5 @@ export function noteText(run: Pick<RunView, 'noteCode' | 'noteDetail' | 'dueMs'>
   ];
   if (!known.includes(code)) return '';
   const base = t(`routines.note.${code}` as MessageKey);
-  return run.noteDetail ? `${base} ${run.noteDetail}` : base;
+  return run.noteDetail ? `${base} ${backendText(run.noteDetail)}` : base;
 }

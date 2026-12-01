@@ -346,6 +346,14 @@ describe('empty and first-run states', () => {
     expect(settings.patchSettings).toHaveBeenCalledWith({ simple_mode: true });
   });
 
+  it('after setup was finished or skipped, the welcome points at starting a chat, not at setup', () => {
+    window.localStorage.clear();
+    const { api } = fixture({ panes: [] });
+    act(() => root.render(<Inbox c={api} setupDone onStartAgent={vi.fn()} />));
+    expect(host.querySelector('.ck-empty-line')?.textContent).toBe('Your agents work here. Start a chat and give one something to do.');
+    expect(Array.from(host.querySelectorAll('button')).some((b) => b.textContent === 'Start a chat')).toBe(true);
+  });
+
   it('one welcome: "Set up your agents" opens the first-run flow when the cockpit says so, and errors still open Set up agents', () => {
     window.localStorage.clear();
     const { api } = fixture({ panes: [] });
@@ -459,7 +467,7 @@ describe('Red to Green cards in the Inbox', () => {
 });
 
 describe('Collision alert cards in the Inbox', () => {
-  it('draws the card under the list, and the number and hero do not count it', async () => {
+  it('draws the card under the list, and the green all-clear does not sit above it', async () => {
     const { api } = fixture({ panes: [{ id: 'idle', agent: 'codex', status: 'idle', cwd: 'C:\\work\\shop' }] });
     collision.list.mockResolvedValueOnce([]);
     await act(async () => {
@@ -493,7 +501,7 @@ describe('Collision alert cards in the Inbox', () => {
       root.render(<Inbox c={api} />);
     });
     expect(host.querySelector('.ck-collision-card')).not.toBeNull();
-    expect(host.querySelector('.ck-empty-title')?.textContent).toBe('Nothing needs you');
+    expect(host.querySelector('.ck-empty-title')).toBeNull();
     expect(host.querySelectorAll('[data-ib-card]')).toHaveLength(0);
   });
 });

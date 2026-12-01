@@ -91,7 +91,7 @@ export function pickJumpOut(input: JumpInput): JumpPick {
         if (far.kind === undefined || far.kind === ACP_PERMISSION) entry = { key: far.key, itemId: item.id, kind: 'question', since: far.seenAt, far };
       } else if (q && q.state === 'pending') {
         const kind: JumpKind | null = isConsent(q) ? 'consent' : isBudget(q) ? 'budget' : isLimit(q) || isIssueCard(q) || isCiCard(q) ? null : 'question';
-        const drawn = q.kind === ACP_PERMISSION && drawnByPane(q.pane_id, input.shown, input.panes);
+        const drawn = (q.kind === ACP_PERMISSION || (!q.kind && !q.consent && !q.limit)) && drawnByPane(q.pane_id, input.shown, input.panes);
         if (kind && !drawn) entry = { key: q.id, itemId: item.id, kind, risk: kind === 'consent' ? 'high' : undefined, since: q.created_at_ms, paneId: q.pane_id, question: q };
       }
     }

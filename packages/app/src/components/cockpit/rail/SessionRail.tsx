@@ -68,6 +68,10 @@ export interface SessionRailProps {
   canCreatePr?: boolean;
   /** What the agent asks, in one line, while it waits on the person. */
   ask?: string | null;
+  /** Its last turn was stopped: an idle chat then reads "Stopped", not "Done". */
+  turnStopped?: boolean;
+  /** Its last turn failed: an idle chat then reads "Not finished". */
+  turnFailed?: boolean;
   /** The orange row was clicked: scroll the chat to the question. */
   onAnswer?: () => void;
   /** Set when the pane has a Changes tab; a file in the Changes section opens it. */
@@ -92,6 +96,8 @@ export interface SessionRailProps {
   onOpenWorkflowBig?: () => void;
   /** Reads of a project on another computer (tests give their own). */
   remoteFs?: RemoteFsApi;
+  /** False where the screen has no file tabs (the split view). */
+  fileTabs?: boolean;
 }
 
 /** A section of the panel whose data this place cannot give yet: the same header, one plain line. */
@@ -128,6 +134,8 @@ export function SessionRail({
   copy = null,
   canCreatePr = false,
   ask = null,
+  turnStopped = false,
+  turnFailed = false,
   onAnswer,
   onOpenChanges,
   worktree = null,
@@ -144,6 +152,7 @@ export function SessionRail({
   onOpenWorkflowHelper,
   onOpenWorkflowBig,
   remoteFs = remoteFsApi,
+  fileTabs,
 }: SessionRailProps) {
   const t = useT();
   // The sections that read this PC's disk and git for the pane (outputs, changes, files, Remote control) are answered by the place the screen
@@ -211,7 +220,7 @@ export function SessionRail({
           agentName={agentName}
           title={title}
           tip={tip}
-          state={railState(status, fresh && status !== 'running', host.ended === true)}
+          state={railState(status, host.ended === true, turnStopped, turnFailed)}
           helperOf={helperOf}
           onOpenParent={onOpenPane}
           ask={ask}
@@ -264,7 +273,7 @@ export function SessionRail({
         {!remote && !here && <NotHere id="files" title={t('files.title')} reason={notYet} />}
         {remote ? <RemoteFilesSection paneId={paneId} name={remote.name} refreshKey={turnEnds} api={remoteFs} /> : here && <WhenSeen><FilesCard paneId={paneId} cwd={cwd} canMention={readsChat} refreshKey={`${status}|${touched}`} /></WhenSeen>}
       </aside>
-      <TaskColumn paneId={paneId} agentName={agentName} agentType={agentType} rows={rows} owners={commandOwners} usage={usage} onOpenPane={onOpenPane} onStopHelper={onStopHelper} onStopJob={stopOwnJob} jobsApi={jobsApi} workflow={workflow} onOpenWorkflowHelper={onOpenWorkflowHelper} onOpenWorkflowBig={onOpenWorkflowBig} />
+      <TaskColumn canTell={readsChat} refreshKey={status} fileTabs={fileTabs} paneId={paneId} agentName={agentName} agentType={agentType} rows={rows} owners={commandOwners} usage={usage} onOpenPane={onOpenPane} onStopHelper={onStopHelper} onStopJob={stopOwnJob} jobsApi={jobsApi} workflow={workflow} onOpenWorkflowHelper={onOpenWorkflowHelper} onOpenWorkflowBig={onOpenWorkflowBig} />
     </>
   );
 }

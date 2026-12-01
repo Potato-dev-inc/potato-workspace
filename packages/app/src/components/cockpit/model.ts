@@ -3,6 +3,7 @@ import type { PaneData } from '../../hooks/usePaneRegistry';
 import type { SpawnStageEvent } from '../../lib/cockpit-api';
 import { t } from '../../i18n';
 import { unit } from '../../lib/unitWords';
+import { formatAgo } from './history-model';
 
 export type SpinnerStatus = 'running' | 'waiting_input' | 'idle' | 'error' | 'exited';
 
@@ -33,6 +34,34 @@ export function stateText(status: string): string {
     default:
       return t('state.exited');
   }
+}
+
+/** Summaries seen while their chat was at work: they are about an earlier turn than the one it rests from next. */
+const earlier = new WeakSet<object>();
+
+/** Whether the turn a chat rests from was stopped. The status arrives before that turn's summary, so the previous one never speaks for it. */
+export function turnStoppedNow(status: string, summary: { end?: { kind: string } } | undefined): boolean {
+  if (!summary) return false;
+  if (status === 'running' || status === 'waiting_input') {
+    earlier.add(summary);
+    return false;
+  }
+  return !earlier.has(summary) && summary.end?.kind === 'stopped';
+}
+
+/** The live second line of a chat row. `doneAgoMs` is set only when the last turn finished well. */
+export function liveLine(o: { status: string; asking?: boolean; editing?: number; doing?: string | null; doneAgoMs?: number; stopped?: boolean; chat?: boolean; lastTurn?: string | null }): string {
+  if (o.status !== 'error' && (o.asking || o.status === 'waiting_input')) return t('state.needsYou');
+  if (o.status === 'running') {
+    const what = o.editing ? t('state.live.editing', { count: o.editing }) : o.doing?.trim();
+    return what ? t('state.live.working', { what }) : t('state.working');
+  }
+  if (o.status === 'idle' && (o.stopped || o.lastTurn === 'interrupted')) return t('state.stopped');
+  if (o.status === 'idle' && o.lastTurn === 'failed') return t('pending.notFinished');
+  if (o.status === 'idle' && o.doneAgoMs !== undefined) return t('state.live.done', { ago: formatAgo(o.doneAgoMs) });
+  // A chat that rests says what its header and panel say, with or without a turn on record (a restored chat has none).
+  if (o.status === 'idle' && o.chat) return t('state.done');
+  return stateText(o.status);
 }
 
 export interface PaneGroups {
@@ -125,6 +154,18 @@ export function matchesQuery(haystack: string, query: string): boolean {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const text = haystack.toLowerCase();
   return words.every((w) => text.includes(w));
+}
+
+/** Typed words that all appear in a row's title list it before a row that only matches in its hint or extra words. Rows keep their group order; ties keep their place. */
+export function rankByTitle<T extends { group: string; title: string; keywords?: string }>(rows: T[], query: string): T[] {
+  if (!query.trim()) return rows;
+  const order = new Map<string, number>();
+  for (const r of rows) if (!order.has(r.group)) order.set(r.group, order.size);
+  const tier = (r: T) => (matchesQuery(r.title, query) ? 0 : matchesQuery(`${r.title} ${r.keywords ?? ''}`, query) ? 1 : 2);
+  return rows
+    .map((r, i) => ({ r, i, g: order.get(r.group) ?? 0, k: tier(r) }))
+    .sort((a, b) => a.g - b.g || a.k - b.k || a.i - b.i)
+    .map((x) => x.r);
 }
 
 /** Short one-line summary of a prompt for rows. */

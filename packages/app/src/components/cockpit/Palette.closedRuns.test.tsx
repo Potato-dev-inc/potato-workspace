@@ -68,3 +68,30 @@ describe('Palette: runs of standbys and minions', () => {
     expect(text).not.toContain('Seat chat');
   });
 });
+
+describe('Palette: closed chats by title', () => {
+  const closed = { id: 'c1', agent: 'codex', label: 'Codex', cwd: 'C:\work\shop', updated_ms: 1, title: 'Fix the invoice totals' };
+  const api = (reopen = vi.fn(async () => 'p9')) => ({ list: async () => [closed], reopen, remove: async () => undefined, removeAll: async () => 0, watch: async () => () => undefined });
+  const type = (text: string) => {
+    const input = host.querySelector<HTMLInputElement>('input')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  };
+  it('finds a closed chat by its title and a click reopens it; an empty box lists none', async () => {
+    const reopen = vi.fn(async () => 'p9');
+    const c = cockpit([mk('main')]);
+    const noop = vi.fn();
+    await act(async () => root.render(<Palette c={c} closedChatsApi={api(reopen)} onClose={noop} onUndoLastTurn={noop} onOpenMemory={noop} onOpenTeam={noop} onOpenPlans={noop} onOpenStore={noop} onOpenReview={noop} onOpenShortcuts={noop} />));
+    const rows = () => Array.from(host.querySelectorAll('[role="option"]'));
+    expect(rows().some((r) => r.textContent?.includes('invoice'))).toBe(false);
+    type('invoice');
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    const row = rows().find((r) => r.textContent?.includes('Fix the invoice totals'));
+    expect(row).toBeTruthy();
+    await act(async () => void (row as HTMLElement).click());
+    expect(reopen).toHaveBeenCalledWith('c1');
+    expect(c.select).toHaveBeenCalledWith('p9');
+  });
+});

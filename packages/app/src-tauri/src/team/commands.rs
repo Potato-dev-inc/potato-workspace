@@ -55,6 +55,19 @@ pub async fn team_move_relay(relay: String) -> Result<Value, String> {
     blocking(move || service::move_relay(&relay)).await
 }
 
+/// The verified "My domain > Direct" address a team could use, or none.
+#[tauri::command]
+pub async fn team_my_domain() -> Option<super::own_relay::MyDomain> {
+    super::own_relay::my_domain()
+}
+
+/// Start the team relay on this PC behind that domain. The cockpit then creates the team with the
+/// returned address, or moves it there (`team_move_relay`).
+#[tauri::command]
+pub async fn team_my_domain_enable() -> Result<Value, String> {
+    blocking(service::my_domain_enable).await
+}
+
 #[tauri::command]
 pub async fn team_config_get() -> Result<Value, String> {
     blocking(service::config_get).await

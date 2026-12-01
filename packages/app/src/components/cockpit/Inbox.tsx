@@ -1,4 +1,5 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { paneHeading } from './titles';
 import { useT } from '../../i18n';
 import type { CockpitApi } from '../../hooks/useCockpit';
 import { projectWithCopy } from './shell-labels';
@@ -33,6 +34,7 @@ import { SIGN_IN } from '../../lib/glossary';
 import { TeamSection } from './team/TeamSection';
 import { AskedLends } from './inbox/AskedLends';
 import { DoneToday } from './inbox/DoneToday';
+import { tauriClosedChatsApi } from '../../lib/closedChats';
 import { WorkingNow } from './inbox/WorkingNow';
 import { workingRows } from '../../lib/working-now';
 import { IconTick } from './inbox/ActivityIcons';
@@ -67,6 +69,7 @@ export function Inbox({
   c,
   onOpenDoctor,
   onSetUp,
+  setupDone,
   onStartAgent,
   companions,
   onRestartCompanion,
@@ -96,6 +99,8 @@ export function Inbox({
    * bar), so the Inbox offers no second way in. Absent: Set up agents.
    */
   onSetUp?: (() => void) | null;
+  /** First-run setup was finished or skipped: the welcome offers "Start a chat" instead of "Set up your agents". */
+  setupDone?: boolean;
   /** "Start an agent" on the empty Inbox: the cockpit opens the New agent page. Absent: Set up agents is the main button. */
   onStartAgent?: () => void;
 }) {
@@ -160,6 +165,9 @@ export function Inbox({
     return info.account ? [{ agentId: info.agent_type, label: SIGN_IN.defaultOne, cwd: info.cwd }, ...out] : out;
   };
 
+  // The names the sidebar and the chat header show: the chat's title, else the agent's numbered name.
+  const titles = new Map(c.registry.paneList.map((p) => [p.info.id, paneHeading(p.info, c.names.get(p.info.id) ?? p.info.agent_type).primary]));
+
   const entries = (() => {
     const out: Entry[] = [];
     const answer = (id: string) => (a: QuestionAnswer) => void c.asked.answerQuestion(id, a);
@@ -168,7 +176,7 @@ export function Inbox({
 
     for (const q of c.asked.questions) {
       const qPane = q.consent?.pane_id ?? q.pane_id;
-      const paneName = (q.consent?.pane_id ?? q.pane_id) ? c.names.get((q.consent?.pane_id ?? q.pane_id)!) : undefined;
+      const paneName = qPane ? titles.get(qPane) : undefined;
       if (isConsent(q)) {
         out.push({
           key: `consent:${q.id}`,
@@ -345,10 +353,10 @@ export function Inbox({
   // The card that was answered leaves; the keyboard goes to the one that took its place, and the line says whose it is.
   const nameOfKey = (key: string): string | undefined => {
     const [kind, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
-    if (['approval', 'error', 'stuck'].includes(kind)) return c.names.get(id);
+    if (['approval', 'error', 'stuck'].includes(kind)) return titles.get(id);
     const q = c.asked.questions.find((x) => x.id === id);
     const paneId = q?.consent?.pane_id ?? q?.pane_id;
-    return (paneId ? c.names.get(paneId) : undefined) ?? q?.agent;
+    return (paneId ? titles.get(paneId) : undefined) ?? q?.agent;
   };
   const nextCard = useNextCard(root, entries.map((e) => e.key), nameOfKey);
 
@@ -359,7 +367,8 @@ export function Inbox({
   // all-clear follow the same number, so "Nothing needs you" never sits beside a badge of 1.
   const below = blocking.filter((i) => i.kind === 'team_ci').length;
   // A borrow request is drawn at the top (AskedLends) with the waiting cards, so it counts here but is not "lower down".
-  const count = cards + below + blocking.filter((i) => i.kind === 'lend_request').length;
+  const [collisions, setCollisions] = useState(0);
+  const count = cards + below + collisions + blocking.filter((i) => i.kind === 'lend_request').length;
   const quick = entries.some((e) => e.quick);
   const [keys, setKeys] = useState(false);
 
@@ -416,8 +425,8 @@ export function Inbox({
         <EmptyState
           page
           title={t('inbox.welcomeTitle')}
-          line={t('inbox.welcomeLine')}
-          action={noPanes && setUp ? { label: t('inbox.setUpYourAgents'), onClick: setUp } : null}
+          line={t(setupDone ? 'inbox.welcomeLineDone' : 'inbox.welcomeLine')}
+          action={noPanes && setupDone && onStartAgent ? { label: t('inbox.startAChat'), onClick: onStartAgent } : noPanes && setUp ? { label: t('inbox.setUpYourAgents'), onClick: setUp } : null}
           alternatives={
             onSetUp !== null ? [{ label: t('inbox.simpleMode'), onClick: () => void patchSettings({ simple_mode: true }).catch(() => undefined) }] : []
           }
@@ -526,7 +535,7 @@ export function Inbox({
 
       <AskedLends now={c.now} />
       <MissionsSection missions={missions.missions} onChanged={missions.reload} onOpenPane={(id) => c.select(id)} onNotify={c.notify} />
-      <CollisionSection select={(id) => c.select(id)} hasPane={(id) => c.registry.panes.has(id)} />
+      <CollisionSection onLoudCount={setCollisions} select={(id) => c.select(id)} hasPane={(id) => c.registry.panes.has(id)} />
 
       <AskNotices />
       <CanaryNotices />
@@ -536,7 +545,7 @@ export function Inbox({
       {!firstRun && (
         <WorkingNow
           rows={working}
-          names={c.names}
+          names={titles}
           now={c.now}
           onOpen={(id) => c.select(id)}
           onStop={(id) => void c.interrupt(id)}
@@ -544,9 +553,9 @@ export function Inbox({
         />
       )}
 
-      {!firstRun && <DoneToday summaries={lastTurns} names={c.names} now={c.now} onOpen={(id) => c.select(id)} onMorning={onOpenMorning} onSignIn={() => openSettingsAt('agents', SETUP_CHECK_ROW_ID)} hasPane={(id) => c.registry.panes.has(id)} onClosed={() => c.notify(t('inbox.doneClosed'))} />}
+      {!firstRun && <DoneToday summaries={lastTurns} names={titles} now={c.now} onOpen={(id) => c.select(id)} onMorning={onOpenMorning} onSignIn={() => openSettingsAt('agents', SETUP_CHECK_ROW_ID)} hasPane={(id) => c.registry.panes.has(id)} onClosed={(id) => void tauriClosedChatsApi.reopen(id).then((pane) => c.select(pane), () => c.notify(t('inbox.doneClosed')))} />}
 
-      {!firstRun && <TeamSection now={c.now} paneNames={c.names} team={team} hideAsked />}
+      {!firstRun && <TeamSection now={c.now} paneNames={titles} team={team} hideAsked />}
       {crewOpen && <CrewCanvas slug={crewOpen.slug} focusRole={crewOpen.role} onClose={() => setCrewOpen(null)} />}
     </div>
   );

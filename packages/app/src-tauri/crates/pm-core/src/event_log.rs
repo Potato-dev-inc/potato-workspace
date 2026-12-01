@@ -186,7 +186,9 @@ impl EventLogManager {
     }
 
     pub fn current_path(&self) -> PathBuf {
+        // A project folder that is gone is not made again just to hold the log: the app-wide log takes the events.
         self.active_project_path()
+            .filter(|project_path| project_path.is_dir())
             .map(|project_path| project_event_log_path(&project_path))
             .unwrap_or_else(|| self.fallback_path.clone())
     }
@@ -197,7 +199,7 @@ impl EventLogManager {
         if slot.path == path {
             return Ok(slot.log.clone());
         }
-        if let Some(project) = self.active_project_path() {
+        if let Some(project) = self.active_project_path().filter(|p| p.is_dir()) {
             // The project's events.jsonl must not end up in the user's commits.
             crate::git_exclude::ensure_project_storage_excluded(&project);
         }

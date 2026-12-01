@@ -239,7 +239,7 @@ impl Conversations {
             started_as: None,
             as_reason: None,
             account: account.map(str::to_string),
-            lane_note: None, copy: None,
+            lane_note: None, copy: None, desired_config: Default::default(), title: None, title_user: false,
             created_ms: now,
             updated_ms: now,
         };
@@ -288,7 +288,7 @@ impl Conversations {
             started_as: None,
             as_reason: None,
             account: account.map(str::to_string),
-            lane_note: None, copy: None,
+            lane_note: None, copy: None, desired_config: Default::default(), title: None, title_user: false,
             created_ms: now,
             updated_ms: now,
         };
@@ -321,7 +321,7 @@ impl Conversations {
             started_as: None,
             as_reason: None,
             account: None,
-            lane_note: None, copy: None,
+            lane_note: None, copy: None, desired_config: Default::default(), title: None, title_user: false,
             created_ms: now,
             updated_ms: now,
         };

@@ -205,6 +205,17 @@
   display: flex;
   flex-direction: column;
 }
+/* A file in the dock (TaskColumn): a narrow dock wraps the header's buttons. */
+.cockpit .ck-filedock {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.cockpit .ck-filedock .ck-file-head {
+  flex-wrap: wrap;
+  padding-block: 4px;
+}
 .cockpit .ck-file-head {
   flex: none;
   display: flex;

@@ -3,8 +3,9 @@
 //!
 //! - Limits: turns a day, agent minutes a day, and optionally a share of the plan (percent) the agent's plan may
 //!   have used. Each is optional.
-//! - Counting: a turn counts when it starts, its minutes when it ends. The day is the local calendar day; at
-//!   midnight the counters start again. Nothing is sent anywhere.
+//! - Counting: a turn counts when it starts, its minutes when it ends, whether or not the project has a limit yet
+//!   (a limit set later sees the whole day). The day is the local calendar day; at midnight the counters start again.
+//!   Nothing is sent anywhere.
 //! - When a limit is reached the NEXT turn of a chat in that project does not start (the chat says why and the
 //!   banner offers "Raise" / "Wait until tomorrow"). A turn that is running always finishes.
 //!
@@ -35,9 +36,19 @@ static STORE: Lazy<Store> = Lazy::new(|| {
     }
 });
 
-/// A project as a key (same spelling rules as the project's pins and fences).
+/// A project as a key (same spelling rules as the project's pins and fences). A separate copy is never a project:
+/// a chat in one counts against, and sets the limits of, the project the copy came from.
 pub fn key_of(project: &str) -> String {
-    crate::project_path::comparable_project_path(std::path::Path::new(project))
+    let comparable = |p: &str| crate::project_path::comparable_project_path(std::path::Path::new(p));
+    let mut key = comparable(project);
+    if let Some(origin) = crate::acp::chat::trial::origin_of(std::path::Path::new(&key)) {
+        key = comparable(&origin);
+    }
+    // After `comparable`, so the slashes and letter case of the copy's path do not matter.
+    match crate::worktrees::origin_of_cwd(&key) {
+        Some(origin) => comparable(&origin),
+        None => key,
+    }
 }
 
 pub fn today() -> String {
@@ -84,9 +95,16 @@ pub fn raise(project: &str, plan_percent: Option<f64>) -> Status {
 /// may start turns.
 pub fn sentence(status: &Status) -> Option<String> {
     let reached = status.reached?;
+    let s = |n: u32| if n == 1 { "" } else { "s" };
     let what = match reached {
-        Reached::Turns => format!("{} turns", status.limits.turns_per_day.unwrap_or(0)),
-        Reached::Minutes => format!("{} minutes of agent time", status.limits.minutes_per_day.unwrap_or(0)),
+        Reached::Turns => {
+            let n = status.limits.turns_per_day.unwrap_or(0);
+            format!("{n} turn{}", s(n))
+        }
+        Reached::Minutes => {
+            let n = status.limits.minutes_per_day.unwrap_or(0);
+            format!("{n} minute{} of agent time", s(n))
+        }
         Reached::Plan => format!("{}% of the plan", status.limits.plan_percent.unwrap_or(0)),
     };
     Some(format!("Project budget reached: {what} for today. New turns in this project wait until tomorrow, unless you raise the limit."))

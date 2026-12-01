@@ -7,6 +7,15 @@ export function wordsOf(text: string): string[] {
   return text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 }
 
+/**
+ * Whether the typed word starts one of `own`. Chinese is written without spaces, so a whole phrase is one "word":
+ * a typed word with Han characters matches anywhere inside it.
+ */
+export function wordHits(own: string[], typed: string): boolean {
+  const han = /\p{Script=Han}/u.test(typed);
+  return own.some((w) => (han ? w.includes(typed) : w.startsWith(typed)));
+}
+
 export interface SynonymGroup {
   terms: string[];
   /** Also means the destructive rows: any row marked `danger` matches. */

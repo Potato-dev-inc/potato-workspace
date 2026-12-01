@@ -20,6 +20,7 @@ mod draft_guard;
 mod host;
 mod live;
 mod model;
+mod store;
 mod worker;
 
 #[cfg(test)]
@@ -29,7 +30,7 @@ mod tests;
 pub use host::{Attempt, Host, Look, PaneKind, Pulse};
 pub use worker::target_block;
 pub use live::{global, look_pane, redacted, LiveHost};
-pub use model::{OutboxMessage, State, MAX_CHARS, MAX_WAITING};
+pub use model::{OutboxMessage, State, HELD_MAYBE_SENT, HELD_NOT_SENT, MAX_CHARS, MAX_WAITING};
 /// The one decision per look, for the live checks that ask it of a real screen.
 #[cfg(any(test, feature = "test-util"))]
 pub use worker::{decide, Step};
@@ -107,6 +108,22 @@ struct Inner {
     panes: Mutex<HashMap<String, PaneQueue>>,
     next_id: AtomicU64,
     closed: AtomicBool,
+    /// Where unsent messages are kept across a restart (`store`). `None`: memory only (tests).
+    file: Option<std::path::PathBuf>,
+    /// One writer at a time, so an older list never lands over a newer one.
+    saving: Mutex<()>,
+}
+
+impl Inner {
+    /// Saves what is not sent, then tells the windows. Never called with `panes` locked.
+    fn publish(&self, pane_id: &str, messages: &[OutboxMessage]) {
+        if let Some(file) = &self.file {
+            let _one = self.saving.lock();
+            let unsent = store::unsent(&self.panes.lock());
+            store::save(file, &unsent);
+        }
+        self.host.publish(pane_id, messages);
+    }
 }
 
 pub struct Outbox {
@@ -119,6 +136,11 @@ impl Drop for Outbox {
     }
 }
 
+/// The same words sent again replace their failed copy, so no window or phone can send them once more from it.
+fn drop_failed_copy(queue: &mut PaneQueue, sent: &OutboxMessage) {
+    queue.entries.retain(|e| !(e.message.state == State::Failed && e.message.text == sent.text && e.message.attachments == sent.attachments));
+}
+
 pub(crate) fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
@@ -129,13 +151,21 @@ impl Outbox {
     }
 
     pub fn with_timing(host: Arc<dyn Host>, timing: Timing) -> Self {
+        Self::stored(host, timing, None)
+    }
+
+    /// With `file`, unsent messages outlive the app: they come back held, and nothing sends them by itself.
+    pub fn stored(host: Arc<dyn Host>, timing: Timing, file: Option<std::path::PathBuf>) -> Self {
+        let panes = file.as_deref().map(|f| store::load(f, now_ms())).unwrap_or_default();
         Self {
             inner: Arc::new(Inner {
                 host,
                 timing,
-                panes: Mutex::new(HashMap::new()),
+                panes: Mutex::new(panes),
                 next_id: AtomicU64::new(1),
                 closed: AtomicBool::new(false),
+                file,
+                saving: Mutex::new(()),
             }),
         }
     }
@@ -209,7 +239,7 @@ impl Outbox {
             if queue.entries.iter().filter(|e| e.message.state.active()).count() >= MAX_WAITING {
                 return Err(TOO_MANY.into());
             }
-            let id = format!("m{}-{:x}", self.inner.next_id.fetch_add(1, Ordering::SeqCst), now_ms());
+            let id = self.new_id(queue);
             let message = OutboxMessage {
                 id,
                 text: text.to_string(),
@@ -221,6 +251,7 @@ impl Outbox {
                 attachments: attachments.to_vec(),
                 from: from.map(str::to_string),
             };
+            drop_failed_copy(queue, &message);
             queue.entries.push(Entry { message: message.clone(), created: Instant::now(), finished: None, held: None, watch: None });
             let start_worker = !queue.worker;
             if start_worker {
@@ -230,11 +261,21 @@ impl Outbox {
             queue.worker = true;
             (message, worker::snapshot(queue), start_worker)
         };
-        self.inner.host.publish(pane_id, &list);
+        self.inner.publish(pane_id, &list);
         if start_worker {
             worker::spawn(self.inner.clone(), pane_id);
         }
         Ok(message)
+    }
+
+    /// An id no message of the pane has: one held since the last run may carry the same counter and millisecond.
+    fn new_id(&self, queue: &PaneQueue) -> String {
+        loop {
+            let id = format!("m{}-{:x}", self.inner.next_id.fetch_add(1, Ordering::SeqCst), now_ms());
+            if !queue.entries.iter().any(|e| e.message.id == id) {
+                return id;
+            }
+        }
     }
 
     /// A message that was handed to the agent at once (steering): listed as sent, like any message that finished.
@@ -243,18 +284,19 @@ impl Outbox {
             let mut panes = self.inner.panes.lock();
             let queue = panes.entry(pane_id.to_string()).or_default();
             worker::prune(queue, &self.inner.timing);
-            let id = format!("m{}-{:x}", self.inner.next_id.fetch_add(1, Ordering::SeqCst), now_ms());
+            let id = self.new_id(queue);
             let message = OutboxMessage { id, text: text.to_string(), created_at: now_ms(), state: State::Sent, waiting_for: None, error: None, no_answer: false, attachments: attachments.to_vec(), from: from.map(str::to_string) };
             let mut entry = Entry { message: message.clone(), created: Instant::now(), finished: None, held: None, watch: None };
             entry.finish(State::Sent, None);
+            drop_failed_copy(queue, &entry.message);
             queue.entries.push(entry);
             (message, worker::snapshot(queue))
         };
-        self.inner.host.publish(pane_id, &list);
+        self.inner.publish(pane_id, &list);
         message
     }
 
-    /// Cancels a message that has not started to be typed.
+    /// Cancels a message that has not started to be typed, or discards one held since the app last closed.
     pub fn cancel(&self, pane_id: &str, message_id: &str) -> Result<OutboxMessage, String> {
         let (message, list) = {
             let mut panes = self.inner.panes.lock();
@@ -266,13 +308,14 @@ impl Outbox {
                 .ok_or_else(|| NO_SUCH_MESSAGE.to_string())?;
             match entry.message.state {
                 State::Queued => entry.finish(State::Cancelled, None),
+                State::Failed if entry.finished.is_none() => entry.finish(State::Cancelled, None),
                 State::Sending => return Err(ALREADY_SENDING.into()),
                 State::Sent | State::Failed | State::Cancelled => return Err(NO_SUCH_MESSAGE.into()),
             }
             let message = entry.message.clone();
             (message, worker::snapshot(queue))
         };
-        self.inner.host.publish(pane_id, &list);
+        self.inner.publish(pane_id, &list);
         Ok(message)
     }
 
@@ -315,7 +358,7 @@ impl Outbox {
             let message = entry.message.clone();
             (message, worker::snapshot(queue))
         };
-        self.inner.host.publish(pane_id, &list);
+        self.inner.publish(pane_id, &list);
         Ok(message)
     }
 

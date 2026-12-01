@@ -50,6 +50,7 @@ import { teamPage } from './en/teamPage';
 import { phone } from './en/phone';
 import { phoneChat } from './en/phoneChat';
 import { noReply } from './en/noReply';
+import { pending } from './en/pending';
 import { desk } from './en/desk';
 import { sentFrom } from './en/sentFrom';
 import { projectBudget } from './en/projectBudget';
@@ -61,6 +62,7 @@ import { pet } from './en/pet';
 import { minions } from './en/minions';
 import { taskDrag } from './en/taskDrag';
 import { crewChip } from './en/crewChip';
+import { modelPick } from './en/modelPick';
 import { r15misc } from './en/r15misc';
 import { r21 } from './en/r21';
 import { phoneCompose } from './en/phoneCompose';
@@ -77,6 +79,9 @@ import { r14ui } from './en/r14ui';
 import { r15far } from './en/r15far';
 import { r21fn } from './en/r21fn';
 import { r23ui } from './en/r23ui';
+import { r24words } from './en/r24words';
+import { r25words } from './en/r25words';
+import { r24pal } from './en/r24pal';
 import { r11ui } from './en/r11ui';
 import { point } from './en/point';
 import { markup } from './en/markup';
@@ -144,6 +149,7 @@ export const en = {
   ...phone,
   ...phoneChat,
   ...noReply,
+  ...pending,
   ...desk,
   ...sentFrom,
   ...projectBudget,
@@ -166,6 +172,9 @@ export const en = {
   ...r15far,
   ...r21fn,
   ...r23ui,
+  ...r24words,
+  ...r25words,
+  ...r24pal,
   ...r11ui,
   ...flow,
   ...point,
@@ -189,6 +198,7 @@ export const en = {
   ...minions,
   ...taskDrag,
   ...crewChip,
+  ...modelPick,
   ...r15misc,
   ...r21,
 } as const;

@@ -4,7 +4,7 @@ import type { EnglishKey } from '../en';
 export const settingsTelegram: Partial<Record<EnglishKey, string>> = {
   'telegram.warning': 'Telegram 是第三方服務。這個機器人傳送和接收的所有內容，都存放在 Telegram 的伺服器上，沒有端對端加密。Potato Workspace 會隱藏密碼、電子郵件和資料夾名稱，但 AI 助理的問題和回覆會以文字傳送。需要保密的工作請不要使用。',
   'telegram.footer': '電腦睡眠或關閉 Potato Workspace 時，機器人不會有反應。',
-  'telegram.audit': '可以在「安全性 > 稽核」查看 Telegram 的動作。',
+  'telegram.audit': '要查看 Telegram 的動作，請打開「AI 助理 > 所有 AI 助理的規則 > 最近的核准與控制權變更」。',
   'telegram.noStore': '這台電腦沒有安全的地方可以存放憑證，所以無法使用 Telegram。',
   'telegram.disconnectBody': '要忘掉機器人憑證和對話嗎？之後還可以再連線。',
   'telegram.disconnectTitle': '中斷 Telegram 連線？',

@@ -111,8 +111,9 @@ fn collect(io: &dyn DeskIo, only: Option<&ItemKey>) -> Gathered {
     }
 
     if hint.is_none() || hint == Some("folder") {
-        let (turns, closed) = folder_turns(io, &copies, &panes, now);
+        let (mut turns, closed) = folder_turns(io, &copies, &panes, now);
         panes.extend(closed);
+        drop_undone(io, &mut turns, &panes);
         let marks = Marks::load(&io.marks_root());
         let from_folder = from_turns(&turns, &panes, &marks, &|pane, started| io.checkpoint_before(pane, started), now);
         for mut item in from_folder.into_iter().filter(|item| wants(&item.key)) {
@@ -270,6 +271,21 @@ fn folder_turns(io: &dyn DeskIo, copies: &[ListItem], open: &[PaneFacts], now: u
     (turns, closed)
 }
 
+/// Leaves out the turns in a pane's own folder that were undone: nothing of them is left to keep or throw away.
+fn drop_undone(io: &dyn DeskIo, turns: &mut Turns, panes: &[PaneFacts]) {
+    for pane in panes {
+        let own = |turn: &TurnSummary, copy: &Option<PathBuf>| {
+            copy.is_none() && turn.pane_id == pane.id && turn.files.as_ref().is_some_and(|files| files.count > 0)
+        };
+        let starts: Vec<u64> = turns.iter().filter(|(turn, copy)| own(turn, copy)).map(|(turn, _)| turn.started_at_ms).collect();
+        if starts.is_empty() {
+            continue;
+        }
+        let gone = io.undone_turns(&pane.id, &pane.cwd, &starts);
+        turns.retain(|(turn, copy)| !(own(turn, copy) && gone.contains(&turn.started_at_ms)));
+    }
+}
+
 /// The copy whose checkout holds `folder`, if any.
 fn copy_root_of(folder: &Path, roots: &[PathBuf]) -> Option<PathBuf> {
     roots.iter().find(|root| crate::project_path::workspace_covers(root, folder)).cloned()
@@ -304,10 +320,18 @@ fn fill_folder(io: &dyn DeskIo, turns: &Turns, item: &mut Item, clean: &Clean) {
         let read = io.range_read(&pane, &from, &to);
         if read.changes.is_some() {
             apply_read(&mut item.facts, &read, clean, true);
+            // Several turns wait: the last turn's own sentence would name only its files, while the list is all of them.
+            if item.turns > 1 && !item.agent_label.is_empty() {
+                let f = &item.facts;
+                let files = if f.files_total == 1 { "file" } else { "files" };
+                item.title = format!("{} edited {} {files} (+{} −{}), now idle.", item.agent_label, f.files_total, f.added, f.deleted);
+            }
             return;
         }
     }
     // No save points: only the names the turn summaries kept, and no line scan.
+    // Those are this chat's own, so no other chat's files are in the list.
+    item.also_changed.clear();
     let raw: Vec<String> = item.facts.files.iter().flatten().map(|row| row.path.clone()).collect();
     for row in item.facts.files.iter_mut().flatten() {
         row.path = tidy_path(&row.path, clean);

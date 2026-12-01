@@ -87,7 +87,6 @@ export interface MostHelpersView {
 
 export const tauriHelperAgentsApi = {
   get: () => call<HelperVisibilityView>('helper_visibility_get'),
-  set: (mode: HelperVisibility) => call<HelperVisibilityView>('helper_visibility_set', { mode }),
   getKeepOpen: () => call<KeepOpenView>('keep_helpers_open_get'),
   setKeepOpen: (on: boolean) => call<KeepOpenView>('keep_helpers_open_set', { on }),
   getCloseWithAgent: () => call<KeepOpenView>('close_helpers_with_agent_get'),
@@ -132,8 +131,6 @@ export interface StartedAgentsView {
 
 export const tauriStartedAgentsApi = {
   get: () => call<StartedAgentsView>('started_agents_get'),
-  set: (change: Partial<StartedAgentsView>) =>
-    call<StartedAgentsView>('started_agents_set', { types: change.types ?? null, kind: change.kind ?? null }),
 };
 
 export type StartedAgentsApi = typeof tauriStartedAgentsApi;

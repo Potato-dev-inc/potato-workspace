@@ -170,6 +170,6 @@ describe('Quick handoff (mode "file")', () => {
 
   it('the button label follows the mode', () => {
     expect(handoffLabel('file')).toBe('Quick handoff');
-    expect(handoffLabel('new_agent')).toBe('Hand off to new agent');
+    expect(handoffLabel('new_agent')).toBe('Pass to a new agent');
   });
 });

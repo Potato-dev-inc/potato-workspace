@@ -125,6 +125,7 @@ export const farChatState = (paneId: string, over: Record<string, unknown> = {})
   inTerminal: null,
   agentAnswering: false,
   forceYes: false,
+  yolo: false,
   interruptedTurn: false,
   signIn: { needed: false, hint: '' },
   ...over,
@@ -658,7 +659,10 @@ data: ${JSON.stringify({ event: 'terminal-data', payload })}
       if (cmd === 'acp_chat_set_config') {
         state.configOptions = (state.configOptions as { id: string }[]).map((o) => (o.id === a.optionId ? { ...o, currentValue: a.value } : o));
       }
-      if (cmd === 'acp_chat_set_force_yes') state.forceYes = a.on === true;
+      if (cmd === 'acp_chat_set_force_yes') {
+        state.forceYes = a.on === true;
+        state.yolo = state.forceYes && a.yolo === true;
+      }
       return { status: 200, body: state };
     }
     if (method === 'GET' && segs[1] === 'me') return { status: 200, body: { level, name: d.name, asked: this.asksAt.has(node), you: this.youId } };

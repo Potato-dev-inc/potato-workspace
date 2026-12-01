@@ -69,6 +69,36 @@ pub async fn files_reveal(state: State<'_, AppState>, pane_id: String, path: Str
     blocking(move || files::reveal(&root, &path)).await
 }
 
+/// The folder a mentioned file is looked for in. A mentioned path may be absolute, so a chat on another computer is
+/// refused here: its paths name that computer's files.
+fn mention_root(state: &AppState, pane_id: &str) -> Result<String, String> {
+    if crate::acp::chat::is_remote_pane(pane_id) {
+        return Err("FILES_REFUSED: That file is on another computer.".to_string());
+    }
+    Ok(pane_root(state, pane_id))
+}
+
+/// A file the chat mentions: what it is on this PC (see `files::find_mentioned`).
+#[tauri::command]
+pub async fn file_ref_find(state: State<'_, AppState>, pane_id: String, path: String) -> Result<files::Mentioned, String> {
+    let root = mention_root(&state, &pane_id)?;
+    blocking(move || files::find_mentioned(&root, &path)).await
+}
+
+/// Shows a mentioned file in the system file manager.
+#[tauri::command]
+pub async fn file_ref_reveal(state: State<'_, AppState>, pane_id: String, path: String) -> Result<(), String> {
+    let root = mention_root(&state, &pane_id)?;
+    blocking(move || files::reveal_mentioned(&root, &path)).await
+}
+
+/// Opens a mentioned document or picture in its default program; programs and scripts are refused.
+#[tauri::command]
+pub async fn file_ref_open(state: State<'_, AppState>, pane_id: String, path: String) -> Result<(), String> {
+    let root = mention_root(&state, &pane_id)?;
+    blocking(move || files::open_mentioned(&root, &path)).await
+}
+
 /// What the agent changed in one file (a unified diff against the last commit).
 #[tauri::command]
 pub async fn files_diff(state: State<'_, AppState>, pane_id: String, path: String) -> Result<String, String> {

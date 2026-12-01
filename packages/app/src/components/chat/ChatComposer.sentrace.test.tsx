@@ -149,6 +149,37 @@ describe('a sent message does not come back', () => {
     expect(field().value).toBe('next words');
   });
 
+  it('D2: two Enters in one tick send once', async () => {
+    const s = slowSend();
+    show(pane(), s.onSend);
+    type('pong');
+    act(() => {
+      enter();
+      enter();
+    });
+    expect(s.onSend).toHaveBeenCalledTimes(1);
+    await s.finish();
+  });
+
+  it('D3: new words sent while a send is in flight go out right after it, not dropped', async () => {
+    const onSend = vi.fn(async (_text: string): Promise<string | null> => null);
+    let finish: (v: string | null) => void = () => undefined;
+    onSend.mockImplementationOnce(() => new Promise<string | null>((r) => (finish = r)));
+    show(pane(), onSend);
+    type('first');
+    enter();
+    type('second');
+    enter();
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(field().value).toBe('second');
+    await act(async () => {
+      finish(null);
+      await wait(30);
+    });
+    expect(onSend.mock.calls.map((c) => c[0])).toEqual(['first', 'second']);
+    expect(field().value).toBe('');
+  });
+
   it('E: a refused slow send puts its words back into an empty box', async () => {
     const k = pane();
     const s = slowSend();
@@ -168,5 +199,58 @@ describe('a sent message does not come back', () => {
     type('and also');
     await s.finish('Not now.');
     expect(field().value).toBe('please\nand also');
+  });
+});
+
+// Run 23 live defect (R23-1): type, Enter at once, twice; leave the chat later (past the sent guard) and come back.
+describe('a message sent inside the draft debounce does not come back later', () => {
+  afterEach(() => vi.useRealTimers());
+  const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  /** The PC's copy, with the invoke delay on both ways. */
+  function pc() {
+    const box = { copy: '' };
+    const remote: RemoteDraft = {
+      read: () => new Promise((r) => setTimeout(() => r(box.copy), 40)),
+      write: (t) => void setTimeout(() => (box.copy = t), 40),
+    };
+    return { box, remote };
+  }
+
+  it('G: two quick sends, then another screen and back', async () => {
+    vi.useFakeTimers();
+    const k = pane();
+    const { box, remote } = pc();
+    const onSend = vi.fn(() => new Promise<string | null>((r) => setTimeout(() => r(null), 60)));
+    show(k, onSend, remote);
+    for (const words of ['first message', 'second message']) {
+      await tick(100);
+      type(words);
+      await tick(20);
+      enter();
+      await tick(5000);
+    }
+    show(null, onSend, remote);
+    await tick(100);
+    expect(box.copy).toBe('');
+    show(k, onSend, remote);
+    await tick(100);
+    expect(field().value).toBe('');
+  });
+
+  it('H: typed on, then back to what the PC has, then left: the PC keeps what the box showed', async () => {
+    vi.useFakeTimers();
+    const k = pane();
+    const { box, remote } = pc();
+    const onSend = vi.fn(async () => null);
+    show(k, onSend, remote);
+    type('abc');
+    await tick(REMOTE_DRAFT_MS + 100);
+    type('abcd');
+    await tick(50);
+    type('abc');
+    await tick(50);
+    show(null, onSend, remote);
+    await tick(100);
+    expect(box.copy).toBe('abc');
   });
 });

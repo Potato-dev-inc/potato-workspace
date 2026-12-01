@@ -6,6 +6,7 @@ import { plainMergeError } from '../Changes';
 import { Sheet } from '../Sheet';
 import { t, useT } from '../../../i18n';
 import { reasonText } from '../../../lib/review-reasons';
+import { backendText } from '../../../lib/backendWords';
 import { reviewDeskApi, reviewDeskError, type ReviewAct, type ReviewItem } from '../../../lib/review-desk';
 
 /** The one call this sheet makes. A test double can stand in for it. */
@@ -32,7 +33,7 @@ export function keepSheetCopy(item: ReviewItem) {
       footer: t('r11.rd.pushFoot'),
     };
   }
-  const into = item.keep.into || t('r11.rd.yourProject');
+  const into = backendText(item.keep.into) || t('r11.rd.yourProject');
   const n = item.files.total;
   return {
     title: t('r11.rd.mergeTitle', { into }),
@@ -65,7 +66,7 @@ export function KeepSheet({ item, extra = [], api = reviewDeskApi, onDone, onCan
       setBusy(false);
       const failure = reviewDeskError(err);
       const mapped = plainMergeError(failure.code ? `${failure.code}: ${failure.message}` : failure.message);
-      setError({ text: mapped.title ? mapped.text : failure.message, title: mapped.title });
+      setError({ text: mapped.title ? mapped.text : backendText(failure.message), title: mapped.title });
     }
   };
 
@@ -88,7 +89,7 @@ export function KeepSheet({ item, extra = [], api = reviewDeskApi, onDone, onCan
           ) : extra.length > 0 ? (
             <ul className="ck-rd-sheet-list">
               {extra.map((line, i) => (
-                <li key={i}>{line}</li>
+                <li key={i}>{backendText(line)}</li>
               ))}
             </ul>
           ) : (

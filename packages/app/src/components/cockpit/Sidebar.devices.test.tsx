@@ -294,7 +294,7 @@ describe('sidebar: another PC is projects like This PC', () => {
     const minion = within(`[data-pane-row="dev:${NODE_MAC}:p3"]`)!;
     expect(minion.closest('.ck-helpers')).not.toBeNull();
     expect(minion.querySelector('[data-testid="row-spinoff-mark"]')).not.toBeNull();
-    expect(minion.querySelector('.ck-row-pill--error')).not.toBeNull();
+    expect(minion.querySelector('.ck-row-live--error')).not.toBeNull();
     // The "···" opens the same row menu as a local row: Open, Rename, Close.
     const more = within('.ck-row-more') as HTMLButtonElement;
     expect(more.disabled).toBe(false);

@@ -26,6 +26,7 @@ export const routines: Partial<Record<EnglishKey, string>> = {
   'routines.form.days': '日子',
   'routines.form.time': '幾點',
   'routines.form.project': '專案資料夾',
+  'routines.form.browse': '瀏覽…',
   'routines.form.projectPlaceholder': '貼上或輸入資料夾',
   'routines.form.agent': 'AI 助理',
   'routines.form.task': '任務',

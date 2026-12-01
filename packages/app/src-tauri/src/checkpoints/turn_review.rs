@@ -4,16 +4,16 @@
 //! It only ever touches a path that differs between that checkpoint and the disk right now, always inside the
 //! project folder, and it saves the current files as a checkpoint first, so Put back can itself be undone
 //! (the undo bar puts the file back from that safety checkpoint). A file the checkpoints never tracked
-//! (ignored, oversized, outside the folder) is never written or deleted.
+//! (ignored, oversized, outside the folder) is never written or deleted. A file holding something newer than the turn
+//! left (someone edited, made or deleted it since) is only replaced when the caller says so (`force`).
 
-use std::collections::HashMap;
 use std::path::Path;
 
 use serde::Serialize;
 
 use super::engine::{
-    changes_between, index_path, list_in, lock_for, name_status, prepare, remove_file_forced, safe_relative,
-    snapshot_locked, Checkpoint, CheckpointError, Kind, Limits, Snapshot,
+    before_of, blob_ids, changes_between, disk_blob_ids, index_path, latest_turn, list_in, lock_for, name_status, prepare,
+    remove_file_forced, safe_relative, snapshot_locked, unsaved, Checkpoint, CheckpointError, FileChange, Kind, Limits, Snapshot,
 };
 use super::git::{git_available, Shadow};
 
@@ -31,6 +31,10 @@ pub struct ReviewFile {
     pub binary: bool,
     /// The file's content id at the end of the turn (empty for a deleted file). "Changed since you looked" compares it.
     pub blob: String,
+    /// The disk holds the file as it was before the turn (a Put back, or the same by hand): the turn's change is gone.
+    pub put_back: bool,
+    /// The disk holds neither the turn's start nor its end: the file was changed afterwards.
+    pub changed_since: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -43,6 +47,9 @@ pub struct TurnReview {
     pub files: Vec<ReviewFile>,
     /// More files changed than are listed.
     pub truncated: bool,
+    /// Set when "Undo last turn" or a restore took this turn back and none of its work is on disk (`files` is then empty).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub undone_at_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -54,8 +61,8 @@ pub struct PutBackReport {
     pub action: String,
 }
 
-/// The files the newest finished turn of `pane` changed. `None`: no before/after pair (never snapshotted, the turn
-/// is still running for the first time, or nothing changed).
+/// The files the newest finished turn of `pane` changed (an empty list: it changed nothing). `None`: no before/after
+/// pair (never snapshotted, or the turn is still running for the first time).
 pub fn turn_review(project: &Path, pane: &str) -> Result<Option<TurnReview>, CheckpointError> {
     if !git_available() {
         return Err(CheckpointError::GitMissing);
@@ -66,76 +73,110 @@ pub fn turn_review(project: &Path, pane: &str) -> Result<Option<TurnReview>, Che
     }
     let items = list_in(&shadow, pane)?;
     let Some((before, after)) = latest_turn(&items) else { return Ok(None) };
-    if before.tree == after.tree || is_undone(&items, before, after) {
-        return Ok(None);
-    }
+    // A read-only turn is still a review, with no files: "none" would send the side panel back to the chat's older writes.
     let changes = changes_between(&shadow, &before.tree, &after.tree)?;
+    if let Some(at) = undone_at(&shadow, &items, before, after, &changes)? {
+        let (turn, before_id, after_id) = (after.turn, before.id.clone(), after.id.clone());
+        return Ok(Some(TurnReview { turn, before_id, after_id, files: Vec::new(), truncated: false, undone_at_ms: Some(at) }));
+    }
     let truncated = changes.len() > MAX_FILES;
     let kept: Vec<_> = changes.into_iter().take(MAX_FILES).collect();
     let blobs = blob_ids(&shadow, &after.tree, kept.iter().filter(|c| c.status != "D").map(|c| c.path.as_str()))?;
+    let old = blob_ids(&shadow, &before.tree, kept.iter().filter(|c| c.status != "A").map(|c| c.path.as_str()))?;
+    let disk = disk_blob_ids(&shadow, kept.iter().map(|c| c.path.as_str()))?;
     let files = kept
         .into_iter()
         .map(|c| {
             let blob = blobs.get(&c.path).cloned().unwrap_or_default();
-            ReviewFile { path: c.path, status: c.status, added: c.added, deleted: c.deleted, binary: c.binary, blob }
+            // `old != after` keeps a mode-only change from reading as put back.
+            let put_back = disk.get(&c.path) == old.get(&c.path) && old.get(&c.path) != blobs.get(&c.path);
+            let changed_since = disk.get(&c.path) != old.get(&c.path) && disk.get(&c.path) != blobs.get(&c.path);
+            ReviewFile { path: c.path, status: c.status, added: c.added, deleted: c.deleted, binary: c.binary, blob, put_back, changed_since }
         })
         .collect();
-    Ok(Some(TurnReview { turn: after.turn, before_id: before.id.clone(), after_id: after.id.clone(), files, truncated }))
+    Ok(Some(TurnReview { turn: after.turn, before_id: before.id.clone(), after_id: after.id.clone(), files, truncated, undone_at_ms: None }))
 }
 
-/// The newest finished turn: the newest "after" save point and the one the turn started from (the newest "before" or
-/// "after" taken earlier). `items` are oldest first.
-fn latest_turn(items: &[Checkpoint]) -> Option<(&Checkpoint, &Checkpoint)> {
-    let at = items.iter().rposition(|c| c.kind == "after")?;
-    let after = &items[at];
-    // A turn can leave several "after" points (the agent's status flickers to idle mid-turn): the turn started at its
-    // own "before", not at the earlier "after" of the same turn, or the files made before that flicker would be lost.
-    let (mut first_same, mut prev) = (None, None);
-    for c in items[..at].iter().rev().filter(|c| c.kind == "before" || c.kind == "after") {
-        if c.turn == after.turn {
-            first_same = Some(c);
-        } else {
-            prev = Some(c);
-            break;
+/// The restore that left the files without this turn: `Some` when the save points say they were put back to (or before)
+/// its start by "Undo last turn" or a restore. A Put back's safety point carries no target, so it never counts.
+fn undo_of<'a>(items: &'a [Checkpoint], before: &Checkpoint, after: &Checkpoint) -> Option<&'a Checkpoint> {
+    let id = |s: &str| s.parse::<u64>().unwrap_or(0);
+    // Each restore after the turn, with whether the turn was already undone when its safety point was taken.
+    let mut seen: Vec<(u64, bool)> = Vec::new();
+    let (mut undone, mut last) = (false, None);
+    for c in items.iter().filter(|c| id(&c.id) > id(&after.id) && c.kind == "undo" && !c.restored_to.is_empty()) {
+        seen.push((id(&c.id), undone));
+        let to = id(&c.restored_to);
+        // A target made after the turn holds the files as they were then: undone or not, as at that moment.
+        undone = to <= id(&before.id) || (to > id(&after.id) && seen.iter().find(|(at, _)| *at >= to).is_some_and(|(_, u)| *u));
+        last = Some(c);
+    }
+    last.filter(|_| undone)
+}
+
+/// When the turn was undone, and only if the disk agrees: every file it changed is as before the turn, or as the last
+/// restore left it, and none holds what the turn left. A file a restore could not write, or one changed to something
+/// else since, keeps the turn in review.
+fn undone_at(shadow: &Shadow, items: &[Checkpoint], before: &Checkpoint, after: &Checkpoint, changes: &[FileChange]) -> Result<Option<u64>, CheckpointError> {
+    let Some(undo) = undo_of(items, before, after).filter(|_| !changes.is_empty()) else { return Ok(None) };
+    let target = items.iter().find(|c| c.id == undo.restored_to);
+    // In pieces: Windows limits how long one git command line can be.
+    for piece in changes.chunks(100) {
+        let paths = || piece.iter().map(|c| c.path.as_str());
+        let old = blob_ids(shadow, &before.tree, paths())?;
+        let new = blob_ids(shadow, &after.tree, paths())?;
+        let left = target.map(|t| blob_ids(shadow, &t.tree, paths())).transpose()?;
+        let disk = disk_blob_ids(shadow, paths())?;
+        let gone = paths().all(|p| disk.get(p) != new.get(p) && (disk.get(p) == old.get(p) || left.as_ref().is_some_and(|l| disk.get(p) == l.get(p))));
+        if !gone {
+            return Ok(None);
         }
     }
-    let before = match first_same {
-        Some(c) if c.kind == "before" => c,
-        _ => prev.or(first_same)?,
+    Ok(Some(undo.at_ms))
+}
+
+fn is_undone(shadow: &Shadow, items: &[Checkpoint], before: &Checkpoint, after: &Checkpoint) -> bool {
+    // Asked first: it needs no git call, and most turns were never restored.
+    if undo_of(items, before, after).is_none() {
+        return false;
+    }
+    // An unreadable answer is "not undone": the work stays listed.
+    changes_between(shadow, &before.tree, &after.tree)
+        .and_then(|changes| undone_at(shadow, items, before, after, &changes))
+        .is_ok_and(|at| at.is_some())
+}
+
+/// Of the turns of `pane` that started at `starts`, those that were undone (Review Desk does not list them).
+pub fn undone_turns(project: &Path, pane: &str, starts: &[u64]) -> Vec<u64> {
+    let shadow = Shadow::new(project);
+    if !git_available() || !shadow.exists() {
+        return Vec::new();
+    }
+    let Ok(items) = list_in(&shadow, pane) else { return Vec::new() };
+    let gone = |started: u64| {
+        let before = before_of(&items, started)?;
+        let end = items.iter().find(|c| c.kind == "after" && c.at_ms > started)?;
+        // The last end point of that turn: an agent that flickered to idle left earlier ones.
+        let after = items.iter().rev().find(|c| c.kind == "after" && c.turn == end.turn)?;
+        Some(is_undone(&shadow, &items, before, after))
     };
-    Some((before, after))
+    starts.iter().copied().filter(|s| gone(*s) == Some(true)).collect()
 }
 
-/// Whether the files were put back to (or before) the start of the newest turn by "Undo last turn" or a restore:
-/// the turn then has nothing left to review. A Put back's safety point carries no target, so it never counts.
-fn is_undone(items: &[Checkpoint], before: &Checkpoint, after: &Checkpoint) -> bool {
-    let id = |c: &Checkpoint| c.id.parse::<u64>().unwrap_or(0);
-    items
-        .iter()
-        .rev()
-        .take_while(|c| id(c) > id(after))
-        .find(|c| c.kind == "undo" && !c.restored_to.is_empty())
-        .is_some_and(|c| c.restored_to.parse::<u64>().is_ok_and(|to| to <= id(before)))
-}
-
-/// The content ids of `paths` in `tree`.
-fn blob_ids<'a>(shadow: &Shadow, tree: &str, paths: impl Iterator<Item = &'a str>) -> Result<HashMap<String, String>, CheckpointError> {
-    let mut args: Vec<String> = vec!["--literal-pathspecs".into(), "ls-tree".into(), "-r".into(), "-z".into(), tree.into(), "--".into()];
-    let before = args.len();
-    args.extend(paths.map(str::to_string));
-    let mut out = HashMap::new();
-    if args.len() == before {
-        return Ok(out);
-    }
-    let listing = shadow.run(&args, None, None, &[])?;
-    for record in listing.stdout.split(|b| *b == 0) {
-        let line = String::from_utf8_lossy(record);
-        let Some((meta, name)) = line.split_once('\t') else { continue };
-        if let Some(object) = meta.split_whitespace().nth(2) {
-            out.insert(name.to_string(), object.to_string());
+/// The newest end-of-turn save point whose turn was not undone (the end of the work Review Desk shows).
+pub fn last_standing_after(project: &Path, pane: &str) -> Option<String> {
+    let shadow = Shadow::new(project);
+    let items = list_in(&shadow, pane).ok()?;
+    let mut upto = items.len();
+    loop {
+        let at = items[..upto].iter().rposition(|c| c.kind == "after")?;
+        match latest_turn(&items[..=at]) {
+            Some((before, after)) if is_undone(&shadow, &items, before, after) => {
+                upto = items.iter().position(|c| c.kind == "after" && c.turn == after.turn)?;
+            }
+            _ => return Some(items[at].id.clone()),
         }
     }
-    Ok(out)
 }
 
 /// Whether `rel` stays inside the work tree once the folders on its way are resolved (a link out of the folder is refused).
@@ -171,7 +212,9 @@ pub fn file_patch(project: &Path, pane: &str, from_id: &str, to_id: &str, path: 
     super::engine::patch_between_trees(project, &from.tree, &to.tree, path, PATCH_MAX_BYTES).map(|(patch, _)| patch)
 }
 
-/// Return the file `path` to its state in checkpoint `before_id`. Refused while the pane is working.
+/// Return the file `path` to its state in checkpoint `before_id`. Refused while the pane is working, and with
+/// `ChangedSince` when newer content would be replaced and `force` is off.
+#[allow(clippy::too_many_arguments)]
 pub fn put_back(
     project: &Path,
     pane: &str,
@@ -180,6 +223,7 @@ pub fn put_back(
     pane_running: bool,
     now_ms: u64,
     limits: &Limits,
+    force: bool,
 ) -> Result<PutBackReport, CheckpointError> {
     if pane_running {
         return Err(CheckpointError::Running);
@@ -200,6 +244,17 @@ pub fn put_back(
     if !changes_between(&shadow, &turn_before.tree, &turn_after.tree)?.iter().any(|c| c.path == path) {
         return Err(CheckpointError::Other("The agent did not change that file in its last turn.".into()));
     }
+    if !force {
+        // Replaceable without asking: the disk already says what is wanted, or still holds what this turn started or
+        // ended with. A save point from before the latest turn ended (an old list, an old Undo) always asks.
+        let number = |c: &Checkpoint| c.id.parse::<u64>().unwrap_or(0);
+        let current_pair = target.id == turn_before.id || number(&target) >= number(turn_after);
+        let disk = disk_blob_ids(&shadow, std::iter::once(path))?.remove(path);
+        let holds = |tree: &str| -> Result<bool, CheckpointError> { Ok(blob_ids(&shadow, tree, std::iter::once(path))?.remove(path) == disk) };
+        if !holds(&target.tree)? && !(current_pair && (holds(&turn_before.tree)? || holds(&turn_after.tree)?)) {
+            return Err(CheckpointError::ChangedSince(vec![path.to_string()]));
+        }
+    }
     let safety = snapshot_locked(&shadow, pane, Kind::Undo, None, now_ms, limits, None)?;
     let safety_id = match &safety {
         Snapshot::Created(c) => Some(c.id.clone()),
@@ -210,6 +265,9 @@ pub fn put_back(
     let current = shadow.run(&["write-tree"], Some(&index), None, &[])?.text();
     let status = name_status(&shadow, &current, &target.tree)?.into_iter().find(|(_, p)| p == path).map(|(s, _)| s);
     let abs = shadow.work_tree.join(&rel);
+    if status.is_some() && !unsaved(&shadow, &current, std::iter::once(path), limits)?.is_empty() {
+        return Err(CheckpointError::Other("That file is too big to save a copy of first, so it was left as it is.".into()));
+    }
     let action = match status {
         None => "nothing",
         // In the folder now, not in the checkpoint: the agent created it. It is a file the checkpoints track

@@ -22,6 +22,8 @@ export interface DoneRow {
   checks: string | null;
   /** The turn's own sentence (shown when it has no changes). */
   sentence: string;
+  /** The turn was stopped before it finished: the row says so. */
+  stopped: boolean;
 }
 
 /** Local midnight of the day that holds `now`. */
@@ -59,6 +61,7 @@ export function doneToday(summaries: Iterable<TurnSummary>, now: number): DoneRo
       deleted: s.files?.deleted ?? 0,
       checks: s.receipt?.checks?.trim() || null,
       sentence: s.sentence,
+      stopped: s.end.kind === 'stopped',
     });
   }
   return rows.sort((a, b) => b.endedAtMs - a.endedAtMs);

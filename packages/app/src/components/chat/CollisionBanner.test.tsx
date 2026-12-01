@@ -107,6 +107,11 @@ describe('CollisionBanner: who sees it', () => {
     expect(row()).toBeNull();
   });
 
+  it('shows the row when two chats wrote one file itself (same_file in the same folder)', async () => {
+    await mount('pane-a', [view({ level: 'same_file', relation: 'same_folder' })]);
+    expect(row()).not.toBeNull();
+  });
+
   it('shows nothing when there is no alert at all', async () => {
     await mount('pane-a', []);
     expect(row()).toBeNull();

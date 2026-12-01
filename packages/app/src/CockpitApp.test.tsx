@@ -266,15 +266,16 @@ vi.mock('./components/cockpit/Sidebar', async () => {
     onOpenPlaced?: (id: string, where: 'left' | 'down') => void;
     onOpenNewAgent?: () => void;
     newAgentOpen?: boolean;
+    mainPageOpen?: boolean;
     companions?: { id: string; name: string }[] | null;
     onOpenCompanion?: (id: string) => void;
     onNewCompanion?: () => void;
   };
   return {
-    Sidebar: ({ c, onOpenDoctor, onOpenMemory, onOpenScores, onOpenToday, onOpenReview, onOpenMorning, onOpenRoutines, onOpenConnect, onOpenStore, onOpenToSide, onOpenPlaced, onOpenNewAgent, newAgentOpen, companions, onOpenCompanion, onNewCompanion }: Props) =>
+    Sidebar: ({ c, onOpenDoctor, onOpenMemory, onOpenScores, onOpenToday, onOpenReview, onOpenMorning, onOpenRoutines, onOpenConnect, onOpenStore, onOpenToSide, onOpenPlaced, onOpenNewAgent, newAgentOpen, mainPageOpen, companions, onOpenCompanion, onNewCompanion }: Props) =>
       h(
         'div',
-        null,
+        { 'data-main-page': String(Boolean(mainPageOpen)) },
 
         h('button', { type: 'button', onClick: onOpenDoctor }, 'Set up agents'),
         h('button', { type: 'button', onClick: () => onOpenNewAgent?.(), 'aria-current': newAgentOpen ? 'page' : undefined }, 'New agent row'),
@@ -487,7 +488,10 @@ vi.mock('./components/history/BringChatsPanel', async () => {
   const { createElement: h } = await import('react');
   return { BRING_CHATS_TITLE_ID: 'bc-panel-title', BringChatsPanel: ({ onClose }: { onClose?: () => void }) => h('p', null, 'BRING PANEL', h('button', { type: 'button', onClick: onClose }, 'Close bring')) };
 });
-vi.mock('./components/cockpit/UndoSheet', () => ({ UndoSheet: () => null }));
+vi.mock('./components/cockpit/UndoSheet', async () => {
+  const { createElement: h } = await import('react');
+  return { UndoSheet: ({ paneId }: { paneId: string }) => h('div', { 'data-testid': 'undo-sheet' }, paneId) };
+});
 vi.mock('./components/cockpit/PanicSheet', () => ({ PanicSheet: () => null }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -657,14 +661,38 @@ describe('CockpitApp: the Getting started buttons', () => {
     expect(mainText()).toContain('SPLIT VIEW p1|p2|left');
   });
 
-  it('"Open commands" opens the palette', () => {
-    expect(host.querySelector('[data-testid="palette"]')).toBeNull();
+  it('"Undo last turn" goes to the chat on screen, not to a list of commands', () => {
     act(() => requestGettingStarted('undo'));
-    expect(host.querySelector('[data-testid="palette"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="palette"]')).toBeNull();
+    expect(host.querySelector('[data-testid="undo-sheet"]')?.textContent).toBe('p1');
+  });
+
+  it('with no chat open, "Undo last turn" says to open one first', async () => {
+    cockpit.startedAs = { p1: 'minion', p2: 'minion' };
+    await act(async () => root.render(createElement(CockpitApp, { key: 'nochat' })));
+    live.notes.length = 0;
+    act(() => requestGettingStarted('undo'));
+    expect(live.notes).toContain('Open a chat first, then undo its last turn.');
+    expect(host.querySelector('[data-testid="palette"]')).toBeNull();
+    expect(host.querySelector('[data-testid="undo-sheet"]')).toBeNull();
+    cockpit.startedAs = {};
   });
 });
 
 describe('CockpitApp main view precedence', () => {
+  it('a page from the More menu tells the sidebar to unlight the chat, and names the window', () => {
+    const flag = () => document.querySelector('[data-main-page]')?.getAttribute('data-main-page');
+    expect(flag()).toBe('false');
+    clickButton('Project memory');
+    expect(flag()).toBe('true');
+    expect(document.title).toBe('Project — Potato Workspace');
+    clickButton('Scores');
+    expect(flag()).toBe('true');
+    expect(document.title).toBe('Scores — Potato Workspace');
+    clickButton('pane p2');
+    expect(flag()).toBe('false');
+  });
+
   it('shows the selected pane by default', () => {
     expect(mainText()).toBe('PANE VIEW p1');
   });
@@ -758,6 +786,17 @@ describe('CockpitApp main view precedence', () => {
     expect(mainText()).toBe('DOCTOR VIEW');
     clickButton('pane p2');
     expect(mainText()).toBe('PANE VIEW p2');
+  });
+
+  it('(4b) the away digest is not drawn over Settings', () => {
+    away.digest = {};
+    act(() => root.render(createElement(CockpitApp)));
+    expect(host.textContent).toContain('Open digest pane');
+    clickButton('Settings');
+    expect(mainText()).toContain('SETTINGS VIEW');
+    expect(host.textContent).not.toContain('Open digest pane');
+    clickButton('Settings back');
+    expect(host.textContent).toContain('Open digest pane');
   });
 
   it('(4) a pane opened from the away digest leaves the Set up agents view', () => {
@@ -893,6 +932,7 @@ describe('CockpitApp Agent Store wiring', () => {
     act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true })));
     clickButton('Open Agent Store');
     expect(mainText()).toContain('STORE VIEW');
+    expect(document.title).toBe('Agent Store — Potato Workspace');
   });
 
   it('Set up agents and Settings > Agents can open it, and Back returns to the resting view', () => {
@@ -2013,10 +2053,22 @@ describe('Inbox rows open their chat', () => {
     expect(mainText()).toBe('PANE VIEW p2');
   });
 
-  it('a row of a closed chat says so and stays on the Inbox', () => {
+  it('a row of a closed chat reopens it and opens it', async () => {
+    const reopen = vi.spyOn(tauriClosedChatsApi, 'reopen').mockResolvedValue('p2');
     openInbox();
-    act(() => row('gone').click());
+    await act(async () => row('gone').click());
+    expect(reopen).toHaveBeenCalledWith('gone');
+    expect(inb.notes).toEqual([]);
+    expect(mainText()).toBe('PANE VIEW p2');
+    reopen.mockRestore();
+  });
+
+  it('a row of a closed chat that cannot be reopened says so and stays on the Inbox', async () => {
+    const reopen = vi.spyOn(tauriClosedChatsApi, 'reopen').mockRejectedValue(new Error('gone'));
+    openInbox();
+    await act(async () => row('gone').click());
     expect(inb.notes).toContain('This chat is closed.');
     expect(mainText()).toContain('Done today');
+    reopen.mockRestore();
   });
 });

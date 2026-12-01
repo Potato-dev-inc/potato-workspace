@@ -14,9 +14,8 @@ import { AgentLaneRows } from '../blocks/AgentLaneRows';
 import { AgentVersions } from '../blocks/AgentVersions';
 import { CHAT_ADDONS_LABEL, ChatAddonRows } from '../blocks/ChatAddonRows';
 import { COLLISION_LABEL, CollisionSettings } from '../blocks/CollisionSettings';
-import { CloseHelpersWithAgentToggle, HelperAgentsChoice, KeepHelpersOpenToggle, MostHelpersAtOnce, StuckHelperMinutes } from '../blocks/HelperAgents';
+import { CloseHelpersWithAgentToggle, KeepHelpersOpenToggle, MostHelpersAtOnce, StuckHelperMinutes } from '../blocks/HelperAgents';
 import { HELPER_MODELS_HINT, HELPER_MODELS_LABEL, HelperDefaultModels } from '../blocks/HelperModels';
-import { StartedAgents } from '../blocks/StartedAgents';
 import { StandbyHelpersSettings } from '../blocks/StandbyHelpersSettings';
 import { PreloadSettings } from '../blocks/PreloadSettings';
 import { HANDOFF_MODE_HINT, HANDOFF_MODE_LABEL, QuickHandoffRows } from '../blocks/QuickHandoffRows';
@@ -30,7 +29,6 @@ import { Popup } from '../controls';
 import type { RowDef, SettingsEnv } from '../model';
 import { requestBringChats } from '../../../lib/chatImport';
 import { SettingRow, SettingToggle } from '../settings-ui';
-import { useHelpersInSidebar } from '../../../lib/helpersInSidebar';
 import { KeepGoingRows } from './KeepGoingRows';
 import { LinuxRows } from './LinuxRows';
 import { copyOfferRow } from './CopyOfferRow';
@@ -91,13 +89,6 @@ function LiveUpdates({ env }: { env: SettingsEnv }) {
       ))}
     </>
   );
-}
-
-/** Settings > Agents > Chat: the rail beside the chat scroll bar. Kept on this device (the phone has its own), not in settings.json. */
-/** Settings > Agents > How helpers run: bring the indented helper list back under each agent in the sidebar. Kept on this device. */
-function HelpersInSidebarRow() {
-  const [on, setOn] = useHelpersInSidebar();
-  return <SettingToggle label={t('settings.row.helpers-in-sidebar.label')} description={t('settings.row.helpers-in-sidebar.hint')} checked={on} onChange={setOn} />;
 }
 
 /** "Check my setup": one list of what works and one fix per problem. Its id is SETUP_CHECK_ROW_ID (Repair install opens it). */
@@ -194,7 +185,7 @@ export const agentsRows: RowDef[] = [
   {
     id: 'agent-rules',
     label: 'Rules for agents',
-    hint: 'Force yes, fences and starting settings for new agents.',
+    hint: 'Always allow, fences and starting settings for new agents.',
     keywords: 'force yes auto answer allow permission fence fences protect do not touch folder file pins pinned starting settings notes new agent claude codex opencode cursor',
     group: 'Rules for all agents',
     render: () => <AgentRulesPanel />,
@@ -213,30 +204,6 @@ export const agentsRows: RowDef[] = [
         onChange={(value) => void env.patch({ pane_mcp_enabled: value })}
       />
     ),
-  },
-  {
-    id: 'started-agents',
-    label: 'Agents that agents start',
-    hint: 'One type: as today. Two types: minions the agent runs, and spin-offs you talk to.',
-    keywords: 'minion minions spin-off spin off spinoff one type two types helper helpers subagent sub-agent started agents agent starts another background chat nested let it choose',
-    group: 'How helpers run',
-    render: (env) => <StartedAgents onSaved={env.markSaved} />,
-  },
-  {
-    id: 'helper-agents',
-    label: 'How started agents show',
-    hint: 'Choose whether agents an agent starts are shown in a window or run in the background.',
-    keywords: 'hidden helper helpers headless background invisible no window pane subagent sub-agent agent hide show visible watch inbox always show choose',
-    group: 'How helpers run',
-    render: (env) => <HelperAgentsChoice onSaved={env.markSaved} />,
-  },
-  {
-    id: 'helpers-in-sidebar',
-    label: 'Show started agents in the sidebar',
-    hint: 'Started agents show in the bar above the chat. On: list them under their agent too.',
-    keywords: 'helpers sidebar tree list under agent bar top subagents show hide',
-    group: 'How helpers run',
-    render: () => <HelpersInSidebarRow />,
   },
   {
     id: 'helper-default-models',

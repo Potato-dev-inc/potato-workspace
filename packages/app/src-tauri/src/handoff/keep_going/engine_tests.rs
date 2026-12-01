@@ -661,6 +661,16 @@ fn a_start_that_fails_raises_a_retry_card_and_the_retry_works_without_stopping_a
 }
 
 #[test]
+fn a_switch_brief_reads_the_pane_and_changes_nothing() {
+    let io = FakeIo::new();
+    let text = super::live::switch_brief_in(&io, "p-gone", "fake_b").map_err(|e| e.code);
+    assert!(text.is_err());
+    let text = super::live::switch_brief_in(&io, PANE, "fake_b").expect("a brief");
+    assert!(text.starts_with("Continue: the task is in the fenced block"), "{text}");
+    assert!(io.records().is_empty());
+}
+
+#[test]
 fn a_second_hand_over_for_the_same_pane_is_refused() {
     let io = FakeIo::new();
     let (_engine, _run) = continue_on_b(&io);

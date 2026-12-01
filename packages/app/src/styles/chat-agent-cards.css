@@ -171,6 +171,12 @@
   color: var(--label-3);
   font-size: 11.5px;
 }
+:is(.cockpit, .ph) .ck-agc-why {
+  padding: 0 12px 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 :is(.cockpit, .ph) .ck-agc-detail {
   padding: 0;
 }
@@ -323,15 +329,48 @@
 }
 :is(.cockpit, .ph) .ck-agc-line {
   display: grid;
-  grid-template-columns: 28px 1fr;
+  grid-template-columns: 28px minmax(0, 1fr);
   width: 100%;
-  min-width: max-content;
   padding: 0;
+  border-left: 3px solid transparent;
   color: var(--label-2);
   font: 12px/1.6 var(--font-mono);
   font-weight: 400;
   text-decoration: none;
   opacity: 1;
+}
+:is(.cockpit, .ph) .ck-agc-diff-scroll[data-numbered] .ck-agc-line {
+  grid-template-columns: calc(var(--agc-digits) * 1ch + 10px) 22px minmax(0, 1fr);
+}
+:is(.cockpit, .ph) .ck-agc-lineno {
+  color: var(--label-3);
+  text-align: right;
+  user-select: none;
+}
+/* Code colours: the file editor's own (components/files/editor-style.ts). */
+:is(.cockpit, .ph) .ck-agc-line-text .tok-keyword {
+  color: var(--accent);
+}
+:is(.cockpit, .ph) .ck-agc-line-text :is(.tok-string, .tok-string2) {
+  color: var(--live);
+}
+:is(.cockpit, .ph) .ck-agc-line-text :is(.tok-number, .tok-bool, .tok-atom, .tok-link, .tok-url) {
+  color: var(--icon-blue);
+}
+:is(.cockpit, .ph) .ck-agc-line-text :is(.tok-typeName, .tok-className, .tok-namespace) {
+  color: var(--risk);
+}
+:is(.cockpit, .ph) .ck-agc-line-text .tok-propertyName {
+  color: var(--label-2);
+}
+:is(.cockpit, .ph) .ck-agc-line-text .tok-comment {
+  color: var(--label-3);
+}
+:is(.cockpit, .ph) .ck-agc-line-text .tok-heading {
+  color: var(--label);
+}
+:is(.cockpit, .ph) .ck-agc-line-text .tok-invalid {
+  color: var(--danger);
 }
 :is(.cockpit, .ph) .ck-agc-gutter {
   color: var(--label-3);
@@ -340,11 +379,23 @@
 }
 :is(.cockpit, .ph) .ck-agc-line-text {
   padding-right: 12px;
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
-/* Added lines: a lighter fill and full ink. Removed lines: a soft fill and dimmed ink. The gutter says which. */
+:is(.cockpit, .ph) .ck-agc-diff-count {
+  flex: none;
+  font: 12px var(--font-mono);
+}
+:is(.cockpit, .ph) .ck-agc-diff-count .is-add {
+  color: var(--add);
+}
+:is(.cockpit, .ph) .ck-agc-diff-count .is-del {
+  color: var(--del);
+}
+/* Added lines: a green bar and wash. Removed lines: a red bar and wash, dimmed ink. The gutter says which too. */
 :is(.cockpit, .ph) .ck-agc-line.ck-chat-diff-line--add {
-  background: var(--fill-hover);
+  border-left-color: var(--add);
+  background: color-mix(in srgb, var(--add) 14%, transparent);
   color: var(--label);
   font-weight: 400;
 }
@@ -352,8 +403,9 @@
   color: var(--label);
 }
 :is(.cockpit, .ph) .ck-agc-line.ck-chat-diff-line--del {
-  background: var(--fill);
-  color: var(--label-3);
+  border-left-color: var(--del);
+  background: color-mix(in srgb, var(--del) 14%, transparent);
+  color: var(--label-2);
   text-decoration: none;
   opacity: 1;
 }
@@ -636,3 +688,11 @@
 .ck-qcard-done { margin: 0; font-size: 12px; color: var(--label-2); }
 .ck-qcard-error { margin: 0; font-size: 12px; color: var(--label); }
 .ck-qcard-send { align-self: flex-start; }
+.ck-qcard-other { width: 100%; box-sizing: border-box; min-height: 36px; padding: 6px 10px; font: inherit; font-size: 13px; color: var(--label); background: var(--fill); border: 1px solid var(--sep); border-radius: 8px; }
+.ck-qcard-other::placeholder { color: var(--label-3); }
+.ck-qcard-other:focus-visible { outline: none; border-color: var(--label-2); box-shadow: var(--focus); }
+:is(.cockpit, .ph) .ck-agc-diff-head .ck-chat-chips {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}

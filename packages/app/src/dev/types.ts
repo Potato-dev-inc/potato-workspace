@@ -155,7 +155,7 @@ export interface HarnessScenario {
   projectBudget?: import('./project-budget-fixtures').ProjectBudgetScenario;
   /** Keep going: the picker rows, the hand-over lines per pane and the brief the mocked `keep_going_*` commands answer. */
   keepGoing?: import('./keep-going-fixtures').KeepGoingScenario;
-  /** Branch from here: what the mocked `branch_lineage` and `branch_brief` commands answer (see branch-fixtures.ts). */
+  /** Try another way from here: what the mocked `branch_lineage` and `branch_brief` commands answer (see branch-fixtures.ts). */
   branch?: import('./branch-fixtures').BranchScenario;
   /** Collision Alert: the alerts and the switch the mocked `collision_*` commands answer (see collision-fixtures.ts). */
   collision?: import('./collision-fixtures').CollisionScenario;
@@ -203,6 +203,8 @@ export interface HarnessScenario {
   account?: import('./account-pcs-fixtures').AccountScenario;
   /** Settings > Labs > Team: overrides on top of the example config (on a team as admin) the mocked `team_config_get` returns. */
   teamConfig?: Partial<import('../lib/team').TeamConfigView>;
+  /** Team: a verified own domain, as `team_my_domain` answers it. Absent = none. */
+  myDomain?: { address: string; host: string };
   /** Potato Worker: what the mocked invite and worker commands answer (one-time invite link, what the Worker lists). */
   worker?: { inviteLink?: boolean; features?: string[]; inviteNote?: string };
   /** Set up agents > Install: what the mocked `agents_install_*` commands answer. */

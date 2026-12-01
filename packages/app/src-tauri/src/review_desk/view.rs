@@ -89,6 +89,17 @@ pub struct ItemView {
     pub fix_why_not: Option<String>,
     /// Only the file names were checked (the patch was too big or not read): the row says so.
     pub names_only: bool,
+    /// Other chats whose changes are in the file list too.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub also_changed: Vec<OtherChatView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OtherChatView {
+    pub pane_id: String,
+    /// Empty when unknown (a closed pane).
+    pub title: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
@@ -180,6 +191,11 @@ impl ItemView {
             fix_pane_id,
             fix_why_not,
             names_only: item.facts.files.is_some() && !item.facts.lines_scanned,
+            also_changed: item
+                .also_changed
+                .iter()
+                .map(|(pane_id, title)| OtherChatView { pane_id: pane_id.clone(), title: title.clone() })
+                .collect(),
         }
     }
 }
@@ -319,6 +335,7 @@ mod tests {
             keep,
             throw,
             fix: Ok("pane-1".into()),
+            also_changed: Vec::new(),
         }
     }
 

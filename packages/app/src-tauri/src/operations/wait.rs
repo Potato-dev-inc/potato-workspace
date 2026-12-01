@@ -64,6 +64,7 @@ pub fn wait_for_operation_with_stage(
     timeout_ms: u64,
 ) -> Result<OperationWaitResult, OperationError> {
     let deadline = Instant::now() + Duration::from_millis(timeout_ms.min(300_000));
+    let _guard = enter_wait(&[id]);
     loop {
         let (lock, cv) = change();
         let mut guard = lock.lock();
@@ -77,6 +78,7 @@ pub fn wait_for_operation_with_stage(
         if snapshot.revision > after_revision
             && (until.is_none() || matched || matched_stage || snapshot.status.terminal())
         {
+            mark_delivered(id);
             return Ok(OperationWaitResult {
                 snapshot,
                 reason: if matched { wait_reasons::MATCHED_STATE } else { wait_reasons::REVISION_CHANGED }
@@ -84,6 +86,7 @@ pub fn wait_for_operation_with_stage(
             });
         }
         if snapshot.status.terminal() {
+            mark_delivered(id);
             return Ok(OperationWaitResult {
                 snapshot,
                 reason: wait_reasons::TERMINAL.into(),
@@ -103,6 +106,45 @@ pub fn wait_for_operation_with_stage(
     }
 }
 
+/// Operations a call is blocking on right now, and when a wait last returned a hit for each (unix ms): the finish-wake
+/// stays quiet for a result the caller already got.
+static WAITING: once_cell::sync::Lazy<parking_lot::Mutex<(std::collections::HashMap<String, usize>, std::collections::HashMap<String, u64>)>> =
+    once_cell::sync::Lazy::new(Default::default);
+
+struct WaitGuard(Vec<String>);
+impl Drop for WaitGuard {
+    fn drop(&mut self) {
+        let mut state = WAITING.lock();
+        for id in &self.0 {
+            if let Some(n) = state.0.get_mut(id) {
+                *n -= 1;
+                if *n == 0 {
+                    state.0.remove(id);
+                }
+            }
+        }
+    }
+}
+
+fn mark_delivered(id: &str) {
+    let now_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+    WAITING.lock().1.insert(id.to_string(), now_ms);
+}
+
+fn enter_wait(ids: &[&str]) -> WaitGuard {
+    let mut state = WAITING.lock();
+    for id in ids {
+        *state.0.entry((*id).to_string()).or_default() += 1;
+    }
+    WaitGuard(ids.iter().map(|id| id.to_string()).collect())
+}
+
+/// A caller blocks on this operation now, or got a hit for it at or after `since_ms`.
+pub fn result_reached_caller(operation_id: &str, since_ms: u64) -> bool {
+    let state = WAITING.lock();
+    state.0.contains_key(operation_id) || state.1.get(operation_id).is_some_and(|at| *at >= since_ms)
+}
+
 /// Wait on multiple durable handles without polling the filesystem. Any mode returns on the
 /// first changed/terminal operation; all mode returns once every operation meets the predicate.
 pub fn wait_for_operations(
@@ -120,6 +162,8 @@ pub fn wait_for_operations(
         ));
     }
     let deadline = Instant::now() + Duration::from_millis(timeout_ms.min(300_000));
+    let ids: Vec<&str> = cursors.iter().map(|c| c.operation_id.as_str()).collect();
+    let _guard = enter_wait(&ids);
     loop {
         let (lock, cv) = change();
         let mut guard = lock.lock();
@@ -152,6 +196,15 @@ pub fn wait_for_operations(
             } else {
                 wait_reasons::TIMEOUT.into()
             };
+            if any_ready {
+                let now_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+                let mut state = WAITING.lock();
+                for (snapshot, is_ready) in snapshots.iter().zip(&ready) {
+                    if *is_ready {
+                        state.1.insert(snapshot.operation_id.clone(), now_ms);
+                    }
+                }
+            }
             return Ok(MultiOperationWaitResult {
                 snapshots,
                 reason,

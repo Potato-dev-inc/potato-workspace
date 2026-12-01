@@ -17,7 +17,7 @@ const s: HarnessScenario = {
       Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(el, value);
       el?.dispatchEvent(new Event('input', { bubbles: true }));
     };
-    setValue(await dom.waitFor('textarea[aria-label="Invite link"]'), 'Hi Leo! Join our team here: pm://team/join?v=1&t=team-7f3a&n=Acme&k=8Vh2mQ0pXn4c. The code comes in the next message.');
+    setValue(await dom.waitFor('textarea[aria-label="Invite link"]'), 'Hi Leo! Join our team here: https://relay.acme.dev/join#v=1&t=team-7f3a&n=Acme&k=8Vh2mQ0pXn4c. The code comes in the next message.');
     await dom.sleep(150);
     setValue(document.querySelector('input[placeholder="ABCD-EFGH"]'), 'kq7m4xpd');
     await dom.sleep(250);

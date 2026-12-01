@@ -66,6 +66,19 @@ describe('closing the floating notice', () => {
     expect(document.documentElement.hasAttribute('data-update-notice')).toBe(false);
     dismissedNotices.clear();
   });
+  it('"Later" closes it too, and the Settings row has no such button', async () => {
+    dismissedNotices.clear();
+    const h = await mount(<AppUpdateHost transport={transport()} />);
+    await click(buttonByText(h, 'Later'));
+    expect(h.querySelector('.app-update-notice')).toBeNull();
+    await act(async () => root!.unmount());
+    h.remove();
+    const row = await mount(<UpdateRow transport={transport()} />);
+    expect(row.querySelector('.app-update-notice')).not.toBeNull();
+    expect(buttonByText(row, 'Later')).toBeFalsy();
+    dismissedNotices.clear();
+    localStorage.removeItem('potato.update.dismissed');
+  });
   it('remembers the closed version across launches', async () => {
     dismissedNotices.clear();
     const h = await mount(<AppUpdateHost transport={transport()} />);
@@ -421,6 +434,33 @@ describe('the in-flow slot', () => {
     document.body.appendChild(slot);
     await mount(<AppUpdateHost transport={transport()} />);
     expect(slot.querySelector('.app-update-notice')).not.toBeNull();
+    slot.remove();
+  });
+});
+
+// R22-1: the missing-tools line floated over Send, Install and Files rows, and could not be closed.
+describe('the missing built-in tools line', () => {
+  it('takes its place in the slot when the answer comes late, closes without repairing, and stays closed', async () => {
+    const slot = document.createElement('div');
+    slot.className = 'ck-update-slot';
+    document.body.appendChild(slot);
+    let answer!: (s: { ok: boolean }) => void;
+    const repairTools = vi.fn(async () => undefined);
+    const t = transport({ check: vi.fn(async () => null), repairTools, toolsStatus: () => new Promise((r) => (answer = r as typeof answer)) });
+    await mount(<AppUpdateHost transport={t} />);
+    expect(document.querySelector('[data-testid="tools-missing"]')).toBeNull();
+    await act(async () => answer({ ok: false }));
+    await settle(3);
+    expect(slot.querySelector('[data-testid="tools-missing"]')).not.toBeNull();
+    await click(slot.querySelector<HTMLButtonElement>('[data-testid="tools-missing"] .app-update-x')!);
+    expect(document.querySelector('[data-testid="tools-missing"]')).toBeNull();
+    expect(repairTools).not.toHaveBeenCalled();
+    await act(async () => root!.unmount());
+    host!.remove();
+    await mount(<AppUpdateHost transport={t} />);
+    await act(async () => answer({ ok: false }));
+    await settle(3);
+    expect(document.querySelector('[data-testid="tools-missing"]')).toBeNull();
     slot.remove();
   });
 });

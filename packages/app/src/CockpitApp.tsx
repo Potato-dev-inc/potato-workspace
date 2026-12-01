@@ -62,6 +62,7 @@ import { RoutinesPage } from './components/cockpit/routines/RoutinesPage';
 import { useRoutineNotices } from './lib/routines';
 import { AgentScores } from './components/cockpit/AgentScores';
 import { ReviewDesk } from './components/cockpit/review/ReviewDesk';
+import { reviewItemName } from './components/cockpit/review/ReviewRow';
 import { ReviewDetail } from './components/cockpit/review/ReviewDetail';
 import { StoreHost } from './components/store/StoreHost';
 import { runStoreCheck } from './lib/agentStoreCheck';
@@ -89,7 +90,7 @@ import { useT } from './i18n';
 import { setFocusMode, toggleFocusMode, useFocusMode } from './lib/focus-mode';
 import { SIDE_MAX, SIDE_MIN, resetSideWidth, saveWidths, setSideWidth, useLayout } from './lib/panel-widths';
 import { ResizeHandle } from './components/cockpit/ResizeHandle';
-import { nextNeedingPane, paneAtNumber, recordPaneUse, stepPane } from './lib/pane-order';
+import { nextNeedingPane, paneAtNumber, rankPanes, recordPaneUse, stepPane } from './lib/pane-order';
 import { useKeybindingsSync, useKeybindingsVersion } from './hooks/useKeybindings';
 import { DragLayer } from './components/dnd/DragLayer';
 import { WorkAreaDrop } from './components/dnd/WorkAreaDrop';
@@ -281,7 +282,7 @@ export default function CockpitApp() {
   const width = useWindowWidth();
   const t = useT();
   // The window title names what is open ("Inbox — Potato Workspace"), so a window list and a screen reader tell the windows apart.
-  const pageName = view === 'inbox' ? t('sidebar.inbox') : view === 'settings' ? t('sidebar.settings') : view === 'connect' ? t('connect.title') : view === 'newagent' ? t('sidebar.newAgent') : view === 'scores' ? t('sidebar.scores') : view === 'plans' ? t('r21.plans.title') : view === 'routines' ? t('sidebar.routines') : view === 'spaces' ? t('sidebar.spaces') : view === 'doctor' ? t('r21.doc.title') : view === 'review' ? t('sidebar.review') : view === 'today' ? t('sidebar.today') : view === 'pane' && c.selectedId ? ((p) => (p ? paneHeading(p.info, c.names.get(c.selectedId!) ?? p.info.agent_type).primary : c.names.get(c.selectedId!)))(c.registry.panes.get(c.selectedId)) : undefined;
+  const pageName = view === 'inbox' ? t('sidebar.inbox') : view === 'settings' ? t('sidebar.settings') : view === 'connect' ? t('connect.title') : view === 'newagent' ? t('sidebar.newAgent') : view === 'scores' ? t('sidebar.scores') : view === 'plans' ? t('r21.plans.title') : view === 'routines' ? t('sidebar.routines') : view === 'spaces' ? t('sidebar.spaces') : view === 'doctor' ? t('r21.doc.title') : view === 'store' ? t('r21.sw.agentStore') : view === 'review' ? t('sidebar.review') : view === 'today' ? t('sidebar.today') : view === 'memory' ? t('sidebar.project') : view === 'morning' ? t('r11.n.morning') : view === 'pane' && c.selectedId ? ((p) => (p ? paneHeading(p.info, c.names.get(c.selectedId!) ?? p.info.agent_type).primary : c.names.get(c.selectedId!)))(c.registry.panes.get(c.selectedId)) : undefined;
   useEffect(() => {
     document.title = pageName ? `${pageName} — Potato Workspace` : 'Potato Workspace';
   }, [pageName]);
@@ -561,8 +562,18 @@ export default function CockpitApp() {
       const action = (e as CustomEvent<{ action: GettingStartedAction }>).detail?.action;
       if (action === 'review') openReview();
       else if (action === 'undo') {
-        setPaletteMode('commands');
-        setPaletteOpen(true);
+        // The chat on screen, else the one used last.
+        const chats = c.registry.paneList.filter((p) => !isCompanionPaneId(p.info.id) && isListedAgentPane(p.info, openedStandbyPanes) && agentListing.agents.find((a) => a.id === p.info.agent_type)?.kind !== 'shell').map((p) => ({ id: p.info.id })).reverse();
+        const far = view === 'device' && remoteRow?.chat ? remoteRow.key : null;
+        const id = far ?? chats.find((p) => p.id === c.selectedId)?.id ?? rankPanes(chats, new Set())[0]?.id;
+        if (!id) c.notify(t('gs.undo.needChat'));
+        else {
+          if (!far) {
+            nav.select(id);
+            setView('pane');
+          }
+          setUndoPane(id);
+        }
       } else if (action === 'side') {
         const ids = paneIds.filter((id) => !isCompanionPaneId(id));
         if (ids.length < 2) c.notify(t('gs.side.needTwo'));
@@ -598,6 +609,7 @@ export default function CockpitApp() {
     const p = c.registry.panes.get(id);
     return p ? paneHeading(p.info, c.names.get(id) ?? p.info.agent_type).primary : id;
   };
+  const openChatTitle = (id: string) => (c.registry.panes.has(id) ? titleOfPane(id) : undefined);
   // A chat dropped on the work area (components/dnd/work-drop.ts says where it lands). Also the keyboard way: the
   // row menu's "Open on the left" / "Open below".
   const dropChat = (id: string, zone: WorkDropZone, column: WorkDropColumn = 'right') => {
@@ -1062,6 +1074,7 @@ export default function CockpitApp() {
         }}
         newAgentOpen={view === 'newagent'}
         settingsOpen={view === 'settings'}
+        mainPageOpen={!(['inbox', 'pane', 'spawn', 'task', 'companion', 'device'] as const).some((v) => v === view)}
         spaces={{ enabled: spacesOn }}
         devices={
           deviceGroups.enabled
@@ -1147,9 +1160,12 @@ export default function CockpitApp() {
             openFirst={reviewFirst}
             onOpenPane={(id) => nav.select(id)}
             onClose={closeOverlay}
+            paneTitle={openChatTitle}
             renderDetail={(item, ctl) => (
               <ReviewDetail
                 item={item}
+                name={reviewItemName(t, item, openChatTitle)}
+                paneTitle={openChatTitle}
                 onOpenPane={(id) => nav.select(id)}
                 onKeep={ctl.keep}
                 onKept={ctl.kept}
@@ -1158,7 +1174,7 @@ export default function CockpitApp() {
             )}
           />
         ) : view === 'settings' ? (
-          <SettingsView key={settings.viewKey} {...settings.viewProps} onOpenStore={openStore} />
+          <SettingsView key={settings.viewKey} {...settings.viewProps} onOpenStore={openStore} activeChatProject={selectedProject} />
         ) : view === 'board' ? (
           <AgentBoard c={nav} needsYou={needsYou} onClose={closeOverlay} />
         ) : view === 'newagent' ? (
@@ -1170,7 +1186,7 @@ export default function CockpitApp() {
             <TodayPage
               onClose={closeOverlay}
               notify={c.notify}
-              panes={c.registry.paneList.map((p) => ({ id: p.info.id, cwd: p.info.cwd, name: c.names.get(p.info.id) ?? p.info.id, status: p.status }))}
+              panes={c.registry.paneList.map((p) => ({ id: p.info.id, cwd: p.info.cwd, name: titleOfPane(p.info.id), status: p.status }))}
               agentName={(type) => c.launchEntries.find((e) => e.type === type)?.label ?? defaultAgentName(type)}
             />
           </ErrorBoundary>
@@ -1256,6 +1272,7 @@ export default function CockpitApp() {
             onOpenMorning={() => setView('morning')}
             onOpenDoctor={() => setView('doctor')}
             onSetUp={welcomeSetUp}
+            setupDone={welcome.done}
             onStartAgent={() => {
               setNewAgentProject(null);
               setView('newagent');
@@ -1270,7 +1287,7 @@ export default function CockpitApp() {
         )}
         <WorkAreaDrop shown={shownNow} remembered={ratio} partnerOf={partnerFor} nameOf={titleOfPane} onDrop={dropChat} />
         <LiveBar />
-        {away.digest && c.mode !== 'individual' && (
+        {away.digest && c.mode !== 'individual' && view !== 'settings' && (
           <AwayDigest
             digest={away.digest}
             now={c.now}
@@ -1314,7 +1331,12 @@ export default function CockpitApp() {
           onOpenReview={() => openReview()}
           onReviewRiskiest={() => openReview(true)}
           onOpenStore={openStore}
+          onOpenToday={todayOn ? () => setView('today') : undefined}
           onUndoLastTurn={setUndoPane}
+          /* As from Closed chats in the sidebar: it opens now if that PC lists it, else its list is read again. */
+          onReopenedFar={(key) => {
+            if (!openFarChat(key)) deviceGroups.refresh();
+          }}
           onWhatBroke={setWhatBrokePane}
           onOpenWelcome={welcome.reopen}
           onStartCrew={() => setCrewOpen(true)}
@@ -1361,6 +1383,8 @@ export default function CockpitApp() {
       {undoPane && (
         <UndoSheet
           paneId={undoPane}
+          // The name the sidebar shows. A chat of another PC is not in this list: its own name, if any.
+          chat={c.registry.panes.has(undoPane) ? titleOfPane(undoPane) : c.names.get(undoPane)}
           // A chat of another PC is undone on that PC (its own checkpoints); any other on this one.
           api={undoApi}
           sharedWith={panesSharingFolder(c.registry.paneList, c.names, undoPane)}
@@ -1450,11 +1474,16 @@ export default function CockpitApp() {
       />
       <div className="ck-toasts" aria-live="polite">
         {c.toasts.map((t) => (
-          <div className="ck-toast" key={t.id}>
+          <div className={t.action?.dismissLabel ? 'ck-toast ck-toast-ask' : 'ck-toast'} key={t.id} role={t.action?.dismissLabel ? 'alertdialog' : undefined}>
             <span>{t.text}</span>
             {t.action && (
               <button type="button" className="ck-toast-action" onClick={t.action.run}>
                 {t.action.label}
+              </button>
+            )}
+            {t.action?.dismissLabel && (
+              <button type="button" className="ck-toast-action" onClick={() => c.dismissToast(t.id)}>
+                {t.action.dismissLabel}
               </button>
             )}
           </div>

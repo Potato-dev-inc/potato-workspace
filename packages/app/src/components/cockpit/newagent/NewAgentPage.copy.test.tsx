@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// "Work on a copy" on the New agent page, for a chat: the switch is off by default, is remembered per project, shows for a
+// "Work on a safe copy" on the New agent page, for a chat: the switch is off by default, is remembered per project, shows for a
 // Git project and for a folder without Git (a plain trial copy), and what it says reaches the start request.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -65,7 +65,7 @@ async function mount(state: GitState, props: Partial<NewAgentPageProps> = {}) {
   await act(async () => {});
   return { onStart };
 }
-const openPlus = async () => act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Add to your message"]')!.click());
+const openMore = async () => act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="More options"]')!.click());
 const copySwitch = () => document.querySelector<HTMLButtonElement>('[role="switch"][aria-labelledby="na-copy-label"]')!;
 async function send() {
   const box = document.querySelector<HTMLTextAreaElement>('textarea')!;
@@ -76,11 +76,11 @@ async function send() {
   await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Start"]')!.click());
 }
 
-describe('Work on a copy, for a chat on the New agent page', () => {
+describe('Work on a safe copy, for a chat on the New agent page', () => {
   it('is off by default and a chat starts in the folder itself', async () => {
     const { onStart } = await mount('repo');
-    await openPlus();
-    expect(document.querySelector('#na-copy-label')?.textContent).toBe('Work on a copy');
+    await openMore();
+    expect(document.querySelector('#na-copy-label')?.textContent).toBe('Work on a safe copy');
     expect(copySwitch().getAttribute('aria-checked')).toBe('false');
     expect(copySwitch().disabled).toBe(false);
     await act(async () => copySwitch().click()); // on...
@@ -91,7 +91,7 @@ describe('Work on a copy, for a chat on the New agent page', () => {
 
   it('turned on, it reaches the start request, and the choice is remembered for the project', async () => {
     const first = await mount('repo');
-    await openPlus();
+    await openMore();
     await act(async () => copySwitch().click());
     expect(copySwitch().getAttribute('aria-checked')).toBe('true');
     await send();
@@ -101,7 +101,7 @@ describe('Work on a copy, for a chat on the New agent page', () => {
     await act(async () => root.unmount());
     root = createRoot(host);
     const again = await mount('repo');
-    await openPlus();
+    await openMore();
     expect(copySwitch().getAttribute('aria-checked')).toBe('true');
     await send();
     expect(again.onStart.mock.calls[0][0]).toMatchObject({ isolated: true });
@@ -109,7 +109,7 @@ describe('Work on a copy, for a chat on the New agent page', () => {
 
   it('a folder without Git is offered a plain trial copy, and says so', async () => {
     const { onStart } = await mount('folder');
-    await openPlus();
+    await openMore();
     expect(copySwitch().disabled).toBe(false);
     expect(host.textContent).toContain('plain trial copy');
     await act(async () => copySwitch().click());
@@ -119,10 +119,10 @@ describe('Work on a copy, for a chat on the New agent page', () => {
 
 });
 
-describe('Settings can hide "Work on a copy" (Offer "Work on a copy")', () => {
+describe('Settings can hide "Work on a safe copy" (Offer "Work on a safe copy")', () => {
   it('on by default: the switch is there', async () => {
     await mount('repo');
-    await openPlus();
+    await openMore();
     expect(copySwitch()).not.toBeNull();
   });
 
@@ -130,7 +130,7 @@ describe('Settings can hide "Work on a copy" (Offer "Work on a copy")', () => {
     writeCopyPreference('/work/alpha-app', true);
     setCopyOfferGlobal(false);
     const { onStart } = await mount('repo');
-    await openPlus();
+    await openMore();
     expect(copySwitch()).toBeNull();
     expect(document.querySelector('#na-copy-label')).toBeNull();
     await send();
@@ -141,16 +141,18 @@ describe('Settings can hide "Work on a copy" (Offer "Work on a copy")', () => {
     setCopyOfferGlobal(false);
     setProjectOffer('/work/alpha-app', 'on');
     await mount('repo');
-    await openPlus();
+    await openMore();
     expect(copySwitch()).not.toBeNull();
   });
 
   it('a project set to "Never offer" hides it even when the global switch is on', async () => {
     setProjectOffer('/work/alpha-app', 'off');
     await mount('repo');
-    await openPlus();
+    await openMore();
     expect(copySwitch()).toBeNull();
-    // The "Add files" item is still in the same menu.
+    // The card is open all the same; "Add files" is in the + menu.
+    expect(document.querySelector('[data-testid="na-pin"]')).not.toBeNull();
+    await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Add to your message"]')!.click());
     expect(host.textContent).toContain('Add files');
   });
 });

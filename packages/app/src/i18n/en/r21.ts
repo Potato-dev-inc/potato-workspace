@@ -236,6 +236,8 @@ export const r21 = {
   'r21.sw.noFilesToShow': 'No files to show.',
   'r21.sw.noFileChangesYet': 'No file changes yet.',
   'r21.sw.thisChatIsClosed': 'This chat is closed, so this is all that was kept.',
+  'r22.search.closedOpen': 'This chat is closed. Open it to read the rest.',
+  'r22.search.openChat': 'Open chat',
   'r21.sw.tellMeOnMy': 'Tell me on my phone',
   'r21.sw.aPushWhenIt': 'A push when it replies.',
   'r21.sw.noCheckInsYet': 'No check-ins yet.',

@@ -70,7 +70,7 @@ describe('SaveCrewSheet', () => {
     expect(host.querySelectorAll('[data-testid="crew-role"]')).toHaveLength(2);
     expect(host.textContent).toContain('Alpha · lead');
     expect(host.textContent).toContain('Wizard Made · under Lead');
-    expect(field('Task of Checker').value).toBe('Run the checks in {folder}');
+    expect(field('Task of Checker').value).toBe('Run the checks in [this folder]');
   });
 
   it('saves the edited names and tasks, then reports the crew name', async () => {

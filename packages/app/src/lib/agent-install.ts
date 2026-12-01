@@ -2,6 +2,7 @@
 // Tauri commands only: there is no bridge route, so an agent can never start an install.
 import { invoke } from '@tauri-apps/api/core';
 import type { AgentHealth } from './agent-health';
+import { t } from '../i18n';
 
 export interface InstallStep {
   index: number;
@@ -71,5 +72,5 @@ export const agentInstallApi: AgentInstallApi = {
 
 /** "code.claude.com" style host for the "this comes from" line. */
 export function sourceLine(step: InstallStep): string {
-  return `This comes from ${step.source_host}.`;
+  return t('r25.in.from', { host: step.source_host });
 }

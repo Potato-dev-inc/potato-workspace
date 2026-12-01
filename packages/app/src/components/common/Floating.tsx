@@ -189,7 +189,16 @@ function Float({ menu, role, as = 'div', ...p }: FloatProps & { menu: boolean })
     const size = { width: el.offsetWidth, height: p.maxHeight ? Math.min(el.scrollHeight, p.maxHeight) : el.scrollHeight };
     setPlace(placeFloating(box, size, { width: window.innerWidth / z, height: window.innerHeight / z }, p.align ?? (menu ? 'end' : 'start'), p.prefer ?? 'down'));
   };
+  const measureNow = useRef(measure);
+  measureNow.current = measure;
   useLayoutEffect(measure, [p.align, p.prefer, p.point?.x, p.point?.y, p.children]);
+  // Items that arrive later (a menu that first asks about a file) move the layer back inside the window.
+  useEffect(() => {
+    if (!ref.current || typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(() => measureNow.current());
+    watch.observe(ref.current);
+    return () => watch.disconnect();
+  }, []);
 
   const self = ref as RefObject<Element | null>;
   useDismissable(true, {

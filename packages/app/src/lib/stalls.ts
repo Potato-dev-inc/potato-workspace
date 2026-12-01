@@ -15,10 +15,18 @@ export function setStalls(next: ReadonlyMap<string, number>): void {
 
 /** One pane's answer: minutes without progress, or null. */
 export function setStall(paneId: string, minutes: number | null): void {
+  if (minutes === null) dismissed.delete(paneId);
   const next = new Map(current);
   if (minutes === null) next.delete(paneId);
   else next.set(paneId, minutes);
   setStalls(next);
+}
+
+/** Panes whose stuck card the person dismissed: it stays away until the pane stops being stuck (a later tool call must not bring it back). */
+const dismissed = new Set<string>();
+export function dismissStall(paneId: string): void {
+  dismissed.add(paneId);
+  for (const l of listeners) l();
 }
 
 const subscribe = (l: () => void) => {
@@ -44,7 +52,7 @@ export function useStall(paneId: string | null | undefined): number | null {
   useEffect(() => startStallSync(), []);
   return useSyncExternalStore(
     subscribe,
-    () => (paneId ? (current.get(paneId) ?? null) : null),
+    () => (paneId && !dismissed.has(paneId) ? (current.get(paneId) ?? null) : null),
     () => null,
   );
 }

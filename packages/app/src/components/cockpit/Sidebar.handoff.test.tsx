@@ -138,16 +138,16 @@ describe('Handoff from here (pane row menu)', () => {
   it('shows the item on an agent pane, not on a plain shell', async () => {
     await render(fakeApi(), fakeDeps(true));
     await act(async () => rightClick(rowOf('Agent X')));
-    expect(menuItem('Handoff from here')).toBeTruthy();
+    expect(menuItem('Pass to another agent')).toBeTruthy();
     await act(async () => rightClick(rowOf('Shell')));
-    expect(menuItem('Handoff from here')).toBeUndefined();
+    expect(menuItem('Pass to another agent')).toBeUndefined();
   });
 
   it('starts the flow: asks the agent for the temporary note, then reports the new pane', async () => {
     const deps = fakeDeps(true);
     await render(fakeApi(), deps);
     await act(async () => rightClick(rowOf('Agent X')));
-    await act(async () => menuItem('Handoff from here')!.click());
+    await act(async () => menuItem('Pass to another agent')!.click());
     await vi.waitFor(() => expect(statusText()).toContain('Opened Agent X two'));
     expect(deps.send).toHaveBeenCalledWith('p1', quickWritePrompt(PATH));
     expect(deps.startTerminal).toHaveBeenCalledWith('agentx', 'C:\\work\\shop');
@@ -158,14 +158,14 @@ describe('Handoff from here (pane row menu)', () => {
   it('says in plain words when the file was not written, and can be dismissed', async () => {
     await render(fakeApi(), fakeDeps(false));
     await act(async () => rightClick(rowOf('Agent X')));
-    await act(async () => menuItem('Handoff from here')!.click());
+    await act(async () => menuItem('Pass to another agent')!.click());
     await vi.waitFor(() => expect(statusText()).toContain("The agent finished but the handoff file wasn't written."));
     await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="handoff-status"] button')!.click());
     expect(statusText()).toBeNull();
   });
 
   it('Quick handoff: shows "HANDOFF.md saved" with Open file, which opens that file for the pane', async () => {
-    const handoff: HandoffControl = { status: { kind: 'saved', paneId: 'p1', text: 'HANDOFF.md saved' }, busy: false, mode: 'file', allowed: () => true, start: vi.fn(), dismiss: vi.fn() };
+    const handoff: HandoffControl = { status: { kind: 'saved', paneId: 'p1', text: 'HANDOFF.md saved' }, busy: false, mode: 'file', allowed: () => true, start: vi.fn(), switchTo: vi.fn(), otherOff: () => null, dismiss: vi.fn() };
     await act(async () => root.render(<Sidebar c={fakeApi()} onOpenPalette={() => {}} ship={makeShip()} handoff={handoff} />));
     expect(statusText()).toContain('HANDOFF.md saved');
     await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="handoff-open-file"]')!.click());

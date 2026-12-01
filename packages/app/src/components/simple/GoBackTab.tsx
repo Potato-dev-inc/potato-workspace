@@ -1,6 +1,7 @@
 // Go back: earlier versions of her project, newest first. It reads the checkpoints PM already
 // saves after every step (the History tab's data) and restores them through the same call, so
 // there is one undo, drawn twice. No hashes, no turn numbers, no Git words.
+import { isChangedSince } from '../../lib/turn-review';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cockpitApi, type CheckpointList, type CheckpointsApi, type TurnSummary } from '../../lib/cockpit-api';
 import { restoreWithUndo, type Notify, type RestoreWords } from '../cockpit/restore-flow';
@@ -71,8 +72,10 @@ export function GoBackTab({
     setBusy(true);
     // The restore's own error text is for a developer; she gets one plain sentence.
     const plainApi = {
-      checkpointRestore: (id: string, cp: string) =>
-        api.checkpointRestore(id, cp).catch(() => {
+      checkpointRestore: (id: string, cp: string, force?: boolean) =>
+        (force ? api.checkpointRestore(id, cp, true) : api.checkpointRestore(id, cp)).catch((e: unknown) => {
+          // Newer edits would be lost: the restore flow asks about it.
+          if (isChangedSince(e)) throw e;
           throw new Error(T.goBackUnavailable);
         }),
     };

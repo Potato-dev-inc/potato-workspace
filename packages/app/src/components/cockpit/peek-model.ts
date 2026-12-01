@@ -1,6 +1,8 @@
 // What the peek card of a sidebar row says, as plain functions (no React): the current step, how long it has
 // run, the files the last turn changed, usage, the last thing it said, and the answers it may take inline.
 // Only data the app already has: the activity line, the status clock, the last turn summary, the pane's usage.
+import { t } from '../../i18n';
+import { turnSentence } from '../../lib/turn-sentence';
 import type { PanePrompt, PromptChoice, TurnSummary } from '../../lib/cockpit-api';
 import { activityText, type PaneActivity } from '../../lib/pane-activity';
 import type { PaneUsage } from '../../lib/pane-usage';
@@ -48,7 +50,7 @@ export function peekModel(input: PeekInput): PeekModel {
   const running = status === 'running' && input.since ? formatElapsed(now - input.since) : null;
   const files = input.lastTurn?.files ? input.lastTurn.files.count : null;
   const usage = input.usage && input.usage.own.turns > 0 ? { turns: input.usage.own.turns, time: formatElapsed(input.usage.own.busyMs) } : null;
-  const lastLine = input.lastTurn?.sentence ? clip(input.lastTurn.sentence, 160) : null;
+  const lastLine = input.lastTurn?.sentence ? clip(turnSentence(t, input.lastTurn.sentence), 160) : null;
   const prompt = status === 'waiting_input' ? input.prompt : null;
   const question = prompt && prompt.choices.length > 0 ? { text: clip(prompt.summary || prompt.text, 140), promptId: prompt.promptId, quick: quickChoicesFor(status, prompt) } : null;
   const empty = !step && !running && files === null && !usage && !lastLine && !question;

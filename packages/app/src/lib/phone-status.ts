@@ -25,6 +25,8 @@ export interface StatusInput {
   asking?: boolean;
   /** How long the last turn took, when it ended well (ms). Shows "Done · 48s" for a chat that is not working. */
   doneMs?: number | null;
+  /** The last turn was stopped. */
+  stopped?: boolean;
   /** Steps in the plan, when the agent gave one. */
   total?: number | null;
 }
@@ -66,6 +68,7 @@ export function phoneStatus(t: T, input: StatusInput): PhoneStatus {
     }
     return { kind: 'working', dot: 'working', text: parts.join(' · ') };
   }
+  if (input.stopped) return { kind: 'stopped', dot: 'none', text: t('phone.st.stopped') };
   if (input.doneMs != null && input.doneMs > 0) {
     return { kind: 'done', dot: 'none', text: `${t('phone.st.done')} · ${durationWords(t, input.doneMs)}` };
   }

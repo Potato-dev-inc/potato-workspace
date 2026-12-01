@@ -28,6 +28,7 @@ import { WorkflowPanel } from './WorkflowPanel';
 import { LiveStrip } from './LiveStrip';
 import { MAX_ROLES, addRole, afterAddInWorkflow, isCalled, isWorkflow, keyOf, moveRole, removeRole, type Spot } from './model';
 import '../../styles/crew-canvas.css';
+import { backendText } from '../../lib/backendWords';
 
 const CHECK_DELAY_MS = 350;
 const json = (c: Crew, rules: string) => JSON.stringify([c, rules]);
@@ -207,7 +208,7 @@ export function CrewCanvas({
         onSaved?.(out.slug);
       } else {
         const first = out.errors[0];
-        setError(first?.code === 'CREW_NAME_TAKEN' ? t('crewcanvas.nameTaken') : (first?.message ?? t('crewcanvas.saveFailed')));
+        setError(first?.code === 'CREW_NAME_TAKEN' ? t('crewcanvas.nameTaken') : (first ? backendText(first.message) : t('crewcanvas.saveFailed')));
         setProblems(out.errors);
       }
     } catch (err) {
@@ -301,7 +302,7 @@ export function CrewCanvas({
         {readOnly && note ? <span>{note}</span> : null}
         {problems.length > 0 ? (
           <span className="crewc-bad" data-testid="crew-problems">
-            {t('crewcanvas.problems', { count: problems.length })}: {problems[0].message}
+            {t('crewcanvas.problems', { count: problems.length })}: {backendText(problems[0].message)}
           </span>
         ) : null}
         {error ? (

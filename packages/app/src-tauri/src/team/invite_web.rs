@@ -211,7 +211,7 @@ mod tests {
         let junk = [
             "",
             "hello",
-            "pm://team/join?v=1&t=x",
+            "https://a.dev/join#v=1&t=x",
             "potato-workspace://join/",
             "potato-workspace://join/ABCDEFGH23456789",
             "potato-workspace://join/ABCDEFGH23456789?w=",
@@ -279,13 +279,13 @@ mod tests {
     #[test]
     fn claim_is_a_post_and_a_used_invite_is_said_plainly() {
         let (base, seen) = fake(vec![
-            (200, r#"{"state":"claimed","payload":"{\"link\":\"pm://team/join?v=1\",\"code\":\"ABCD-EFGH\"}"}"#),
+            (200, r#"{"state":"claimed","payload":"{\"link\":\"https://a.dev/join#v=1\",\"code\":\"ABCD-EFGH\"}"}"#),
             (410, r#"{"state":"used"}"#),
             (410, r#"{"state":"expired"}"#),
             (404, r#"{"error":"invite not found"}"#),
         ]);
         let got = claim(&base, &target()).unwrap();
-        assert_eq!((got.link.as_str(), got.code.as_str()), ("pm://team/join?v=1", "ABCD-EFGH"));
+        assert_eq!((got.link.as_str(), got.code.as_str()), ("https://a.dev/join#v=1", "ABCD-EFGH"));
         assert!(claim(&base, &target()).unwrap_err().contains("already used"));
         assert!(claim(&base, &target()).unwrap_err().contains("ran out"));
         assert!(claim(&base, &target()).unwrap_err().contains("isn't valid"));

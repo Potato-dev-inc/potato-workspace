@@ -7,3 +7,18 @@ pub mod harden;
 pub mod holders;
 pub mod preset;
 pub mod proc;
+
+/// The origin project a working directory belongs to, when it lies inside
+/// `<project>/.potato-workspace/worktrees/<name>/...`.
+pub fn origin_of_cwd(cwd: &str) -> Option<String> {
+    let normalized = cwd.replace('\\', "/");
+    let marker = "/.potato-workspace/worktrees/";
+    let at = normalized.find(marker)?;
+    let origin = &normalized[..at];
+    if origin.is_empty() {
+        None
+    } else {
+        // keep the platform spelling the caller used for the prefix
+        Some(cwd[..at].to_string())
+    }
+}

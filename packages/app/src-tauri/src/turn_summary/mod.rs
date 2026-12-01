@@ -100,6 +100,10 @@ impl Env for LiveEnv {
         describe_prompt(&registry, pane_id).map(|(_, text)| text)
     }
 
+    fn stopped(&self, pane_id: &str) -> bool {
+        crate::acp::chat::stopped_by_person(pane_id)
+    }
+
     fn receipt(&self, pane_id: &str) -> Option<ReceiptFacts> {
         let registry = crate::bridge::live_registry()?;
         let info = crate::agent_runs::pane_api::pane_run_info(&registry, pane_id).ok().flatten()?;
@@ -302,7 +306,7 @@ struct Desk {
 }
 
 static DESK: Lazy<Mutex<Desk>> =
-    Lazy::new(|| Mutex::new(Desk { presence: presence::Presence::new(presence::DEFAULT_AWAY_MS), pending: None }));
+    Lazy::new(|| Mutex::new(Desk { presence: presence::Presence::new(presence::DEFAULT_AWAY_MS).launched_at(now_ms()), pending: None }));
 
 /// The setting `away_minutes` (public settings; default 5, 0 = off) in milliseconds.
 fn away_threshold_ms() -> u64 {

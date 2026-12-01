@@ -45,6 +45,7 @@ struct FakeEnv {
     files: Mutex<Option<FileStats>>,
     prompt: Mutex<Option<String>>,
     receipt: Mutex<Option<ReceiptFacts>>,
+    stopped: AtomicBool,
 }
 
 impl FakeEnv {
@@ -57,6 +58,7 @@ impl FakeEnv {
             files: Mutex::new(None),
             prompt: Mutex::new(None),
             receipt: Mutex::new(None),
+            stopped: AtomicBool::new(false),
         })
     }
     fn at(&self, ms: u64) {
@@ -85,6 +87,9 @@ impl Env for FakeEnv {
     }
     fn receipt(&self, _pane_id: &str) -> Option<ReceiptFacts> {
         self.receipt.lock().clone()
+    }
+    fn stopped(&self, _pane_id: &str) -> bool {
+        self.stopped.load(Ordering::SeqCst)
     }
 }
 
@@ -167,6 +172,19 @@ fn summary_round_trips_through_json_in_camel_case() {
 }
 
 // ---- tracker ----
+
+#[test]
+fn a_stopped_turn_ends_as_stopped_and_the_next_one_as_idle() {
+    let tmp = Tmp::new("stopped");
+    let env = FakeEnv::new(tmp.p());
+    let tracker = Tracker::new(env.clone());
+    env.stopped.store(true, Ordering::SeqCst);
+    let first = finish_idle(&tracker, &env, 1_000, 9_000);
+    assert_eq!(first.end.kind, "stopped");
+    assert!(first.sentence.ends_with("stopped."), "{}", first.sentence);
+    env.stopped.store(false, Ordering::SeqCst);
+    assert_eq!(finish_idle(&tracker, &env, 10_000, 19_000).end.kind, "idle");
+}
 
 #[test]
 fn a_turn_across_an_approval_is_one_turn_and_the_last_summary_wins() {
@@ -445,6 +463,19 @@ fn summaries_survive_a_restart_through_the_ring_file() {
     assert_eq!(second_run.since(0), vec![kept]);
 }
 
+#[test]
+fn a_closed_chats_summaries_are_found_after_a_restart_once_its_folder_is_read() {
+    let tmp = Tmp::new("closed-restart");
+    let env = FakeEnv::new(tmp.p());
+    let kept = finish_idle(&Tracker::new(env.clone()), &env, 1_000, 9_000);
+
+    env.pane_exists.store(false, Ordering::SeqCst);
+    let second_run = Tracker::new(env.clone());
+    assert!(second_run.summaries("p1").is_empty(), "no pane, no folder");
+    second_run.load_project(tmp.p());
+    assert_eq!(second_run.summaries("p1"), vec![kept]);
+}
+
 // ---- the ring file ----
 
 fn summary(pane: &str, turn: u32, ended: u64) -> TurnSummary {
@@ -539,6 +570,15 @@ fn presence_goes_away_after_the_threshold_and_returns_when_the_cockpit_is_focuse
     assert_eq!(p.set_focus(true), Some(Return { since_ms: 0 }));
     assert_eq!(p.set_focus(false), None);
     assert_eq!(p.set_focus(true), None, "already delivered");
+}
+
+#[test]
+fn presence_away_never_starts_before_the_app_did() {
+    // Windows had been idle for an hour when the app started 12 minutes ago.
+    let mut p = Presence::new(DEFAULT_AWAY_MS).launched_at(100 * MIN);
+    p.set_focus(true);
+    assert_eq!(p.tick(112 * MIN, 62 * MIN), None);
+    assert_eq!(p.tick(113 * MIN, 500), Some(Return { since_ms: 100 * MIN }));
 }
 
 #[test]
@@ -1027,4 +1067,22 @@ fn a_stale_trust_answer_does_not_hide_a_later_turn() {
     env.at(1_000 + super::tracker::STARTUP_CARRY_MS + 5_000);
     let ended = tracker.on_status("p1", "idle").expect("a real turn the user typed by hand");
     assert_eq!(tracker.finish(ended).unwrap().turn, 1);
+}
+
+/// A chat restored after a restart goes on numbering where it stopped, for summaries and save points alike.
+#[test]
+fn turn_numbers_go_on_after_a_restart() {
+    let tmp = Tmp::new("restart-numbers");
+    let env = FakeEnv::new(tmp.p());
+    let before_restart = Tracker::new(env.clone());
+    finish_idle(&before_restart, &env, 2_000, 5_000);
+    finish_idle(&before_restart, &env, 6_000, 9_000);
+
+    let restarted = Tracker::new(env.clone());
+    restarted.on_status("p1", "idle");
+    assert_eq!(restarted.turn_for_checkpoint("p1", true), Some(3));
+    env.at(10_000);
+    restarted.on_status("p1", "running");
+    env.at(20_000);
+    assert_eq!(restarted.on_status("p1", "idle").unwrap().turn, 3);
 }

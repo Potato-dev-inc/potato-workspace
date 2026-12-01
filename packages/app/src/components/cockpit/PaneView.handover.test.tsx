@@ -286,7 +286,7 @@ describe('settings chips and slash commands in a chat session', () => {
     const setConfig = vi.fn(async () => state());
     await mount(c, fakeAcpApi({ state: async () => state({ configOptions: options }), setConfig }));
     const chips = chipControls();
-    expect(chips.map((s) => s.querySelector('button')!.getAttribute('aria-label'))).toEqual(['Mode', 'Model']);
+    expect(chips.map((s) => s.querySelector('button')!.getAttribute('aria-label'))).toEqual(['Mode', expect.stringMatching(/^Model: .+ · Fast$/)]);
     expect(chips.every((s) => !s.hasAttribute('data-disabled'))).toBe(true);
     await choose(chips[1], 'Deep');
     expect(setConfig).toHaveBeenCalledWith('p1', 'model', 'b');

@@ -28,7 +28,6 @@ export function WorkflowPanel({ crew, disabled, onChange }: { crew: Crew; disabl
         <input type="number" min={1} max={MAX_HELPER_CAP} value={crew.helper_cap ?? DEFAULT_HELPER_CAP} data-testid="wf-cap" onChange={(e) => onChange(setHelperCap(crew, Number(e.target.value)))} />
       </label>
       <p className="crewc-hint">{t('crewcanvas.wf.capHint')}</p>
-      <p className="crewc-hint">{t('crewcanvas.wf.twoTypes')}</p>
     </fieldset>
   );
 }

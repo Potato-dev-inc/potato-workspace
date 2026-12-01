@@ -31,6 +31,8 @@ export interface AcpPermission {
   questionId: string | null;
   options: { id: string; name: string; kind: string }[] | null;
   sinceMs: number;
+  /** What the call would change, as the agent described it (Rust `ask_facts::Change`): untrusted text, already bounded. */
+  change?: { text: string; cut: boolean } | null;
 }
 
 /** Who drives a chat (Rust `acp::chat::drive`). `typing_ms` is how much longer the typing signal counts, from when the state came. */
@@ -51,6 +53,8 @@ export interface AcpChatState {
   turnInFlight: boolean;
   /** What it is doing right now (the newest tool that has not ended), or null. A short live line for the lists. */
   doing?: string | null;
+  /** How many files the running turn has changed or is changing. */
+  editing?: number;
   /** Stop was asked and the agent has not ended the turn yet. */
   stopping: boolean;
   /** The agent has said nothing for this many seconds and the person is asked: Stop or Keep waiting. Absent/null: not asked. */
@@ -76,6 +80,8 @@ export interface AcpChatState {
   agentAnswering?: boolean;
   /** Force yes is on for this chat: the app answers plain asks "yes, once" for the person. Risky asks still come to them. */
   forceYes?: boolean;
+  /** Yolo (only with Force yes on): the app also answers asks the risk check would leave to the person. Secrets and fenced files still come to them. */
+  yolo?: boolean;
   /** How many fences the chat's project has. */
   fences?: number;
   /** Tool kinds the person said "don't ask again" for in this chat (memory only; ends with the chat). */
@@ -87,6 +93,10 @@ export interface AcpChatState {
   drive?: AcpDrive | null;
   /** The app closed during a turn (found in the chat journal). The chat says so and offers "Continue" until a new turn starts. */
   interruptedTurn?: boolean;
+  /** What the person had asked in that turn, so "Continue" can name it. */
+  interruptedRequest?: string | null;
+  /** How the newest turn ended; null while one runs or before any has ended. */
+  lastTurn?: 'completed' | 'interrupted' | 'failed' | null;
   /** The agent's own settings (model, mode, effort), as ACP reports them. */
   configOptions?: AcpConfigOption[];
   /** The slash commands the agent offers. */
@@ -411,7 +421,7 @@ export interface AcpChatApi {
   /** Let (or stop letting) an agent answer this chat's permission questions. */
   setAgentAnswering: (paneId: string, allowed: boolean) => Promise<AcpChatState>;
   /** Turn Force yes on or off for this chat (the person's own switch; off by default). */
-  setForceYes?: (paneId: string, on: boolean) => Promise<AcpChatState>;
+  setForceYes?: (paneId: string, on: boolean, yolo?: boolean) => Promise<AcpChatState>;
   /** "Don't ask again in this chat" for one kind of tool call (`on`), or "Turn back on" (off). Refused for deleting and moving. */
   setAutoAllow?: (paneId: string, kind: string, on: boolean) => Promise<AcpChatState>;
   /** Hand the conversation to a terminal pane. `force` stops the running turn first. */
@@ -448,7 +458,7 @@ export interface AcpChatApi {
   /** "Restart chat": brings the adapter of a stopped chat back. */
   restart?: (paneId: string) => Promise<AcpChatState>;
   /** "Continue" after the app closed in the middle of a turn: the person's click sends one ordinary message. */
-  continueTurn?: (paneId: string) => Promise<unknown>;
+  continueTurn?: (paneId: string, request?: string | null) => Promise<unknown>;
 }
 
 const noopUnlisten: UnlistenFn = () => {};
@@ -484,7 +494,7 @@ export function acpChatApi(host: Host): AcpChatApi {
   },
   setConfig: (paneId, optionId, value) => call<AcpChatState>('acp_chat_set_config', { paneId, optionId, value }),
   setAgentAnswering: (paneId, allowed) => call<AcpChatState>('acp_chat_set_agent_answering', { paneId, allowed }),
-  setForceYes: (paneId, on) => call<AcpChatState>('acp_chat_set_force_yes', { paneId, on }),
+  setForceYes: (paneId, on, yolo) => call<AcpChatState>('acp_chat_set_force_yes', yolo ? { paneId, on, yolo } : { paneId, on }),
   setAutoAllow: (paneId, kind, on) => call<AcpChatState>('acp_chat_set_auto_allow', { paneId, kind, on }),
   openInTerminal: (conversation, force) => call<HandOver<OpenedInTerminal>>('acp_open_in_terminal', { conversation, force: force ?? false }),
   backToChat: (conversation, force) => call<HandOver<BackInChat>>('acp_back_to_chat', { conversation, force: force ?? false }),
@@ -523,7 +533,7 @@ export function acpChatApi(host: Host): AcpChatApi {
     return { ...normalizeLaneView(view), removal: view.removal };
   },
   restart: (paneId) => call<AcpChatState>('acp_chat_restart', { paneId }),
-  continueTurn: (paneId) => paneOutboxTransport(host).send(paneId, CONTINUE_TEXT),
+  continueTurn: (paneId, request) => paneOutboxTransport(host).send(paneId, continueText(request)),
   };
 }
 
@@ -730,8 +740,20 @@ export function startTerminalChat(agentId: string, cwd?: string, accountId?: str
 
 // ---- The app closed during a turn (P-29) --------------------------------------------------------------------------
 
-/** What "Continue" sends: an ordinary message, sent by the person's click. */
-export const CONTINUE_TEXT = 'Continue where you left off.';
+/**
+ * What "Continue" sends: an ordinary message, sent by the person's click. It repeats the interrupted request, because
+ * an agent that was killed may not have kept it. The cut leaves room under the message limit (8000).
+ */
+export function continueText(request?: string | null): string {
+  const asked = Array.from(request?.trim() ?? '').slice(0, 7500).join('');
+  return asked ? t('pending.continueRequest', { request: asked }) : t('pending.continuePlain');
+}
+
+/** The newest message the person started a turn with, not one sent into a running turn (`u1.s1`): what Retry sends again. Empty when there is none. */
+export function lastRequestText(turns: readonly { user: { id: string; text: string } | null }[]): string {
+  const own = turns.filter((turn) => turn.user && !/\.s\d+$/.test(turn.user.id));
+  return (own.length > 0 ? own : turns.filter((turn) => turn.user)).at(-1)?.user?.text ?? '';
+}
 
 /** The line under the chat after a restart that found a turn the app never saw end: `null` when there is none. */
 export function interruptedStrip(state: AcpChatState | null): { text: string } | null {

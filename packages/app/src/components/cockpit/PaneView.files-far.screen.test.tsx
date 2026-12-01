@@ -88,6 +88,7 @@ let root: Root;
 beforeEach(() => {
   useEnglish();
   window.localStorage.clear();
+  window.localStorage.setItem('pm.sessionRail.open', '1'); // the right panel is closed until asked for
   forgetRememberedTabs();
   resetFileTabs();
   resetFileDrafts();

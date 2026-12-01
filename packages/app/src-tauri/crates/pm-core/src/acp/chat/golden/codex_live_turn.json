@@ -33,6 +33,7 @@
     "id": "t:exec-133eccce-5ec4-446c-a14e-406ab0bde24b",
     "input": {
       "file_path": "D:\\pm-hunt\\demo-a\\spike.txt",
+      "line": 1,
       "new_string": "ok\n",
       "old_string": ""
     },

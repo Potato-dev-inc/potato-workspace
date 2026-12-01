@@ -81,6 +81,13 @@ describe('Review the last turn', () => {
     expect(host.textContent).toContain('Checkpoints are turned off in Settings.');
   });
 
+  it('a read-only turn (a review with no files) reads like no review, with no counter', async () => {
+    const { api, editor } = fakes(review([]));
+    await show(<TurnFiles paneId="p1" status="idle" api={api} editor={editor} />);
+    expect(host.textContent).toContain('The last turn changed no files.');
+    expect(host.querySelector('[data-testid="turn-files-counter"]')).toBeNull();
+  });
+
   it('Keep marks one file and the counter follows: "1 kept · 2 left"', async () => {
     const { api, editor } = fakes();
     await show(<TurnFiles paneId="p1" status="idle" api={api} editor={editor} />);
@@ -104,6 +111,59 @@ describe('Review the last turn', () => {
     });
     expect(api.putBack).toHaveBeenLastCalledWith('p1', '9', 'src/b.ts');
     expect(counter()).toBe('3 left');
+  });
+
+  it('after Put back a file cannot be kept (button or A): the screen never says kept for a change that is gone from disk', async () => {
+    const { api, editor } = fakes();
+    let finish!: (r: { safetyId: string; action: string }) => void;
+    api.putBack = vi.fn(() => new Promise<{ safetyId: string; action: string }>((r) => (finish = r)));
+    await show(<TurnFiles paneId="p1" status="idle" api={api} editor={editor} />);
+    await act(async () => button(rows()[0], 'Put back').click());
+    // Keep while the put back is still on its way: the put back wins when it lands.
+    await act(async () => button(rows()[0], 'Keep').click());
+    await act(async () => finish({ safetyId: '9', action: 'written' }));
+    expect(rows()[0].dataset.decision).toBe('back');
+    expect(button(rows()[0], 'Keep').disabled).toBe(true);
+    await act(async () => button(rows()[0], 'Keep').click());
+    await press('a');
+    expect(rows()[0].dataset.decision).toBe('back');
+    expect(counter()).toBe('1 put back · 2 left');
+  });
+
+  it('the row says Put back at once, before the call returns, and goes back to left if it fails', async () => {
+    const { api, editor } = fakes();
+    let fail!: (e: unknown) => void;
+    api.putBack = vi.fn(() => new Promise<{ safetyId: string; action: string }>((_, rej) => (fail = rej)));
+    await show(<TurnFiles paneId="p1" status="idle" api={api} editor={editor} />);
+    await act(async () => button(rows()[0], 'Put back').click());
+    expect(rows()[0].dataset.decision).toBe('back');
+    await act(async () => fail('disk is full'));
+    expect(rows()[0].dataset.decision).toBe('left');
+  });
+
+  it('after a reload the disk still says which files are put back: no Keep, and Undo restores the turn’s version', async () => {
+    const { api, editor } = fakes(review([file('src/a.ts', { putBack: true }), file('src/b.ts', { putBack: false })]));
+    await show(<TurnFiles paneId="p1" status="idle" api={api} editor={editor} />);
+    expect(rows()[0].dataset.decision).toBe('back');
+    expect(button(rows()[0], 'Keep').disabled).toBe(true);
+    await press('a');
+    expect(counter()).toBe('1 put back · 1 left');
+    await act(async () => button(rows()[0], 'Undo').click());
+    // No safety point is remembered after a reload: the end of the turn is what comes back.
+    expect(api.putBack).toHaveBeenCalledWith('p1', '4', 'src/a.ts');
+  });
+
+  it('a Keep is checked against the disk: a file that was put back elsewhere turns back to "Put back"', async () => {
+    let gone = false;
+    const { api, editor } = fakes();
+    api.review = vi.fn(async () => review([file('src/a.ts', { putBack: gone })]));
+    await show(<TurnFiles paneId="p1" status="idle" api={api} editor={editor} />);
+    gone = true;
+    await act(async () => button(rows()[0], 'Keep').click());
+    await act(async () => {
+      await new Promise((r) => setImmediate(r));
+    });
+    expect(rows()[0].dataset.decision).toBe('back');
   });
 
   it('says plainly when Put back could not be done, and changes nothing', async () => {
@@ -194,5 +254,64 @@ describe('Review the last turn', () => {
     none.editor.found = vi.fn(async () => []);
     await show(<TurnFiles paneId="p3" status="idle" api={none.api} editor={none.editor} />);
     expect(button(rows()[0], 'Open in editor').disabled).toBe(true);
+  });
+});
+
+describe('Newer text is never replaced without asking', () => {
+  const refusal = 'CHANGED_SINCE: Nothing was changed. Newer edits would be lost in: src/a.ts';
+
+  it('Put back on a file changed after the turn asks first; only "Replace it" sends the confirm', async () => {
+    const { api, editor } = fakes();
+    api.putBack = vi.fn(async (_p: string, _b: string, _path: string, force?: boolean) => {
+      if (!force) throw refusal;
+      return { safetyId: '9', action: 'written' };
+    });
+    await show(<TurnFiles paneId="p1" status="idle" api={api} editor={editor} />);
+    await act(async () => button(rows()[0], 'Put back').click());
+    const ask = () => host.querySelector<HTMLElement>('[data-testid="turn-files-ask"]');
+    expect(ask()!.textContent).toContain('a.ts was changed after the agent finished');
+    expect(rows()[0].dataset.decision).toBe('left');
+    expect(currentUndo()).toBeNull();
+    await act(async () => button(ask()!, 'Keep the newer text').click());
+    expect(ask()).toBeNull();
+    expect(api.putBack).toHaveBeenCalledTimes(1);
+    await act(async () => button(rows()[0], 'Put back').click());
+    await act(async () => button(ask()!, 'Replace it').click());
+    expect(api.putBack).toHaveBeenLastCalledWith('p1', '3', 'src/a.ts', true);
+    expect(rows()[0].dataset.decision).toBe('back');
+  });
+
+  it('a file changed after the turn says so and cannot be kept', async () => {
+    const { api, editor } = fakes(review([file('src/a.ts', { changedSince: true })]));
+    await show(<TurnFiles paneId="p1" status="idle" api={api} editor={editor} />);
+    expect(rows()[0].textContent).toContain('Changed after this turn');
+    expect(button(rows()[0], 'Keep').disabled).toBe(true);
+    await press('a');
+    expect(counter()).toBe('1 left');
+  });
+
+  it('Undo from the file row takes the "Put back" popup away', async () => {
+    const { api, editor } = fakes();
+    await show(<TurnFiles paneId="p1" status="idle" api={api} editor={editor} />);
+    await act(async () => button(rows()[1], 'Put back').click());
+    expect(currentUndo()?.text).toBe('Put back b.ts');
+    await act(async () => button(rows()[1], 'Undo').click());
+    expect(currentUndo()).toBeNull();
+  });
+
+  it('reads again after the agent stops, until the turn’s save point is there', async () => {
+    vi.useFakeTimers();
+    try {
+      let data: TurnReviewData | null = review([file('src/old.ts')], '4');
+      const { api, editor } = fakes();
+      api.review = vi.fn(async () => data);
+      await act(async () => root.render(<TurnFiles paneId="p1" status="running" api={api} editor={editor} />));
+      await act(async () => root.render(<TurnFiles paneId="p1" status="idle" api={api} editor={editor} />));
+      data = null;
+      await act(async () => void (await vi.advanceTimersByTimeAsync(2000)));
+      expect(host.textContent).toContain('The last turn changed no files.');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

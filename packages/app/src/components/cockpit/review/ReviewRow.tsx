@@ -15,6 +15,12 @@ export function filesLine(item: ReviewItem): string {
   return `${t('r11.rd.files', { count: total })} +${number(added)} −${number(deleted)}`;
 }
 
+/** Work in your folder is named by its chat's sidebar title (turn sentences all read alike); else the item's own title. */
+export function reviewItemName(say: Parameters<typeof turnTitle>[0], item: ReviewItem, paneTitle?: (paneId: string) => string | undefined): string {
+  const chat = item.source === 'folder' && item.paneId ? paneTitle?.(item.paneId) : undefined;
+  return chat || turnTitle(say, item.title);
+}
+
 /** The riskiest reason, and how many more follow. "No flags" when there are none. */
 export function reasonLine(item: ReviewItem): string {
   const first = item.reasons[0];
@@ -25,12 +31,14 @@ export function reasonLine(item: ReviewItem): string {
 
 export function ReviewRow({
   item,
+  name,
   selected,
   grouped,
   onFocus,
   onOpen,
 }: {
   item: ReviewItem;
+  name?: string;
   selected: boolean;
   /** The row sits under a group header, so it is indented. */
   grouped: boolean;
@@ -54,8 +62,8 @@ export function ReviewRow({
         <span className="ck-rd-glyph" role="img" aria-label={levelWord} title={levelWord}>
           {levelGlyph(item.level)}
         </span>
-        <span className="ck-rd-title" title={turnTitle(t, item.title)}>
-          {turnTitle(t, item.title)}
+        <span className="ck-rd-title" title={name ?? turnTitle(t, item.title)}>
+          {name ?? turnTitle(t, item.title)}
         </span>
         <span className="ck-rd-agent">{item.agentLabel}</span>
       </div>

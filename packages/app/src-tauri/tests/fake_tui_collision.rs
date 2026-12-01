@@ -383,7 +383,7 @@ fn when_one_agent_ends_its_turn_the_advice_names_it_first() {
 // ---- 5. two agents in one folder -----------------------------------------------------------------------------------
 
 /// Both work in the project folder itself; one keeps writing a file. They can overwrite each other: the softer alert,
-/// worded "changed while both worked" (nobody can tell who wrote what).
+/// worded "changed recently" (nobody can tell who wrote what).
 #[test]
 fn two_agents_in_one_folder_get_the_shared_folder_alert() {
     let session = World::get().session("ca-same-folder");
@@ -406,7 +406,7 @@ fn two_agents_in_one_folder_get_the_shared_folder_alert() {
     let (name_a, name_b) = (label_of(&alert, &panes.0), label_of(&alert, &panes.1));
     assert!(alert["title"].as_str().unwrap_or_default().ends_with("are working in the same folder"), "{alert}");
     assert!(alert["title"].as_str().unwrap_or_default().contains(&name_a) && alert["title"].as_str().unwrap_or_default().contains(&name_b), "{alert}");
-    assert!(alert["detail"].as_str().unwrap_or_default().contains(&format!("Changed while both worked: {AUTH}")), "{alert}");
+    assert!(alert["detail"].as_str().unwrap_or_default().contains(&format!("Changed recently: {AUTH}")), "{alert}");
     assert_eq!(alert["footer"], FOOTER, "{alert}");
     assert!(file_paths(&alert).contains(&AUTH.to_string()), "{alert}");
     let id = alert["id"].as_str().expect("an alert id").to_string();

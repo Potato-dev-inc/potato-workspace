@@ -118,9 +118,11 @@ describe('sidebar helpers', () => {
     const group = host.querySelector('.ck-helpers')!;
     expect(titles(group)).toEqual(['Check tests', 'Read docs']);
     expect(host.querySelector('.ck-helper-chip')?.textContent).toBe('2 agents');
-    // Parent first, and the helpers are not also top-level rows of Idle.
+    // Parent first, and the helpers are not also top-level rows of Idle (only a row's own line says Idle).
     expect(titles()).toEqual(['Refactor auth', 'Check tests', 'Read docs']);
-    expect(host.textContent).not.toContain('Idle');
+    const rest = host.cloneNode(true) as HTMLElement;
+    rest.querySelectorAll('.ck-row-live').forEach((e) => e.remove());
+    expect(rest.textContent).not.toContain('Idle');
   });
 
   it('folds and unfolds the helpers from the chip', async () => {

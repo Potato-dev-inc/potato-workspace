@@ -1,15 +1,18 @@
-//! `potato-workspace://join/<code>?w=<host>` links from the operating system (Team invites).
+//! `potato-workspace://join…` links from the operating system (Team invites): a one-time link
+//! (`join/<code>?w=<host>`), or a whole invite after `#` (what the relay's `/join` page opens).
 //!
 //! The OS hands the link to the app through `tauri-plugin-deep-link`; a link opened while the app already
 //! runs reaches the running copy through the single-instance plugin (its `deep-link` feature). A link is
-//! untrusted text from outside: only the `join` path is accepted, the code and host are checked again here
-//! (the same rules as `team::invite_web::parse_target`), and every other link is dropped without a trace in
-//! the window. What the window gets is the cleaned link in one fixed form.
+//! untrusted text from outside: only `join` is accepted, checked again here (the same rules as
+//! `team::invite_web::parse_target` and `team::invite::InviteLink::parse`), and every other link is dropped
+//! without a trace in the window. What the window gets is the cleaned link in one fixed form, and it only
+//! opens a screen: joining takes the person's press and the owner's approval.
 //!
 //! The window may not be open yet (a cold start by link), so the link is also kept until the window asks for
 //! it (`take_pending_join_link`). The window turns it into the `pm:join-link` window event that the Join popup
 //! already listens for.
 
+use crate::team::invite::{InviteLink, APP_LINK};
 use parking_lot::Mutex;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_deep_link::DeepLinkExt;
@@ -19,9 +22,22 @@ pub const EVENT: &str = "pm-join-link";
 
 const SCHEME_PATH: &str = "potato-workspace://join/";
 
-/// The cleaned link (`potato-workspace://join/<CODE>?w=<host>`) for a link that is exactly an invite, else `None`.
+/// A whole invite, rebuilt from only the parts the app reads, else `None`.
+fn full_invite(url: &str) -> Option<String> {
+    let (head, fragment) = url.split_once('#')?;
+    let head = head.strip_suffix('/').unwrap_or(head);
+    if !head.eq_ignore_ascii_case("potato-workspace://join") {
+        return None;
+    }
+    Some(InviteLink::parse(&format!("{APP_LINK}{fragment}")).ok()?.to_url())
+}
+
+/// The cleaned link for a link that is exactly an invite, else `None`.
 pub fn join_link(url: &str) -> Option<String> {
     let url = url.trim();
+    if let Some(link) = full_invite(url) {
+        return Some(link);
+    }
     if url.len() > 512 || url.len() < SCHEME_PATH.len() {
         return None;
     }
@@ -256,6 +272,42 @@ mod tests {
         assert_eq!(first_join_link(&args), Some(format!("potato-workspace://join/{CODE}?w=team.example.com")));
         assert_eq!(first_join_link(&["--background".to_string()]), None);
         assert_eq!(first_join_link::<String>(&[]), None);
+    }
+
+    #[test]
+    fn a_whole_invite_after_the_hash_is_rebuilt_and_junk_is_dropped() {
+        let (root, salt) = ([7u8; 32], [9u8; 16]);
+        let invite = InviteLink {
+            team: pm_relay_protocol::team_id(&root, &salt),
+            name: "\u{8a2d}\u{8a08}".repeat(30),
+            root: crate::team::crypto::b64(&root),
+            salt: crate::team::crypto::b64(&salt),
+            relay: Some("https://team.example.com".into()),
+            folder: None,
+            admin_kem: crate::team::crypto::b64(&[1u8; 32]),
+            invite: "abc".into(),
+        };
+        let web = invite.to_url();
+        let fragment = web.split_once('#').unwrap().1;
+        assert!(web.starts_with("https://team.example.com/join#v=1&") && web.len() > 512);
+        // What a person pastes: the web link, also as a browser's address bar writes it.
+        assert_eq!(InviteLink::parse(&web).unwrap(), invite);
+        assert!(InviteLink::parse(&web.replacen("example.com/", "EXAMPLE.com:443/", 1)).is_ok());
+        // A page address that is not the relay inside the link is refused.
+        assert!(InviteLink::parse(&web.replacen("team.example.com/", "evil.example.com/", 1)).is_err());
+        for head in ["potato-workspace://join#", "POTATO-WORKSPACE://join/#"] {
+            // Extra parts (a code, say) never reach the window.
+            assert_eq!(join_link(&format!("{head}{fragment}&code=ABCDEFGH")), Some(web.clone()));
+        }
+        for url in [
+            web.clone(),
+            format!("potato-workspace://signin#{fragment}"),
+            format!("potato-workspace://join/x#{fragment}"),
+            "potato-workspace://join#v=1&t=x".to_string(),
+            format!("potato-workspace://join#{fragment}&x={}", "a".repeat(5000)),
+        ] {
+            assert_eq!(join_link(&url), None, "{url}");
+        }
     }
 
     #[test]

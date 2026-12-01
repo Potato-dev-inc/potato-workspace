@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { agentHealthApi, type AgentHealth, type AgentHealthApi } from '../../lib/agent-health';
 import type { AgentInstallApi } from '../../lib/agent-install';
-import { ownLoginApi, type OwnLogin } from '../settings/agents/ownSignIn';
+import { ownLoginApi, watchOwnLogins, type OwnLogin } from '../settings/agents/ownSignIn';
 import { agentReadiness } from '../../lib/agentReadiness';
 import { loadTestMemory, type TestMemory } from '../../lib/setup-checks';
 import { AgentDoctor } from '../cockpit/AgentDoctor';
@@ -124,7 +124,11 @@ export function StepAgents({
   // Back from a sign-in or install window: look again.
   useEffect(() => {
     window.addEventListener('focus', check);
-    return () => window.removeEventListener('focus', check);
+    const off = watchOwnLogins(check);
+    return () => {
+      off();
+      window.removeEventListener('focus', check);
+    };
   }, [check]);
 
   const labels = (): Record<EverythingStepId, string> => ({ addons: T.stepAddons, connect: T.stepConnect, ready: T.stepReady });

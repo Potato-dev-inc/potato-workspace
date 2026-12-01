@@ -36,6 +36,7 @@ describe('every dropdown closes through useDismissable', () => {
       'cockpit/newagent/NewAgentPage.tsx', // the New agent project picker
       'common/Floating.tsx', // the shared Popover and Menu (the New agent menu and other floating menus)
       'chat/ChipMenu.tsx', // the chat chips (agent, mode, model)
+      'chat/AgentModelPicker.tsx', // the agent and model picker
       'chat/AttachMenu.tsx',
       'cockpit/UsageBar.tsx',
       'cockpit/ProjectHeader.tsx',

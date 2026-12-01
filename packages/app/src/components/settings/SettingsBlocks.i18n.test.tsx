@@ -52,7 +52,7 @@ function teamApi(view = teamConfig()): TeamApi {
     defaultName: async () => 'Pat',
     configSet: same,
     create: same,
-    invite: async () => ({ link: 'pm://team/join?t=Acme&k=abc123', code: 'KQ7M-4XPD', expiresAtMs: Date.now() + 600_000 }),
+    invite: async () => ({ link: 'https://relay.acme.dev/join#v=1&t=Acme&k=abc123', code: 'KQ7M-4XPD', expiresAtMs: Date.now() + 600_000 }),
     join: same,
     leave: same,
     approveJoin: same,

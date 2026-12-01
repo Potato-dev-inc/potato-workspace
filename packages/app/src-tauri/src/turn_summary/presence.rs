@@ -21,11 +21,19 @@ pub struct Presence {
     /// Input resumed after being away; the digest waits for the cockpit to be in front.
     active_again: bool,
     focused: bool,
+    /// When the app started; away never begins before it (Windows idle time counts from before launch). 0 = no clamp.
+    launched_ms: u64,
 }
 
 impl Presence {
     pub fn new(threshold_ms: u64) -> Self {
-        Self { threshold_ms, away_since: None, active_again: false, focused: false }
+        Self { threshold_ms, away_since: None, active_again: false, focused: false, launched_ms: 0 }
+    }
+
+    /// The app started at `ms`: the idle clock cannot make the away start earlier than this.
+    pub fn launched_at(mut self, ms: u64) -> Self {
+        self.launched_ms = ms;
+        self
     }
 
     pub fn set_threshold(&mut self, threshold_ms: u64) {
@@ -44,7 +52,7 @@ impl Presence {
         if idle_ms >= self.threshold_ms {
             // Still away (or just went away). The earliest start is kept if a return was not yet shown.
             if self.away_since.is_none() {
-                self.away_since = Some(now_ms.saturating_sub(idle_ms));
+                self.away_since = Some(now_ms.saturating_sub(idle_ms).max(self.launched_ms));
             }
             self.active_again = false;
             return None;

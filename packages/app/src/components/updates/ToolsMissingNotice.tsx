@@ -6,6 +6,7 @@ import { useT } from '../../i18n';
 import { plainUpdateError, tauriUpdateTransport, updateErrorCode, type ToolsStatus, type UpdateTransport } from '../../lib/app-update';
 import { Btn } from '../settings/settings-ui';
 import '../../styles/app-update.css';
+import { NoticeClose, useCornerNotice } from './UpdateNotice';
 
 export interface ToolsRepairState {
   /** Null until the app answered (or when this transport cannot say). */
@@ -79,13 +80,15 @@ function RepairButton({ state, label, inNotice = false }: { state: ToolsRepairSt
 export function ToolsMissingNotice({ transport = tauriUpdateTransport }: { transport?: UpdateTransport }) {
   const t = useT();
   const state = useToolsRepair(transport);
-  if (!state.status || state.status.ok) return null;
-  return (
+  const { shown, close, place } = useCornerNotice('tools-missing', !!state.status && !state.status.ok);
+  if (!shown) return null;
+  return place(
     <div className="app-update-notice" role="status" data-phase="tools-missing" data-testid="tools-missing">
       <span>{t('tools.missing')}</span>
       {state.phase === 'repairing' ? <span>{t('tools.repairing')}</span> : <RepairButton state={state} inNotice />}
       {(state.phase === 'confirm' || state.phase === 'error') && state.error && <span className="app-update-detail">{state.error}</span>}
-    </div>
+      {state.phase !== 'repairing' && <NoticeClose onClick={close} />}
+    </div>,
   );
 }
 

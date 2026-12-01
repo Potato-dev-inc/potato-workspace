@@ -323,12 +323,12 @@ describe('standby helpers in the sidebar', () => {
     await show(cockpit([pane('a1', 'idle', 'Right panel rebuild'), pane('h1', 'idle', 'Checker', 'a1')]), api);
     const menuItems = () => [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map((e) => e.textContent);
     await act(async () => host.querySelector('[data-pane-row="a1"]')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 })));
-    expect(menuItems()).toContain('Add a standby');
+    expect(menuItems()).toContain('Add a spare agent (standby)');
     expect(menuItems()).not.toContain('Keep as standby');
     await act(async () => void document.querySelector('[role="menu"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     await act(async () => host.querySelector('[data-pane-row="h1"]')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 })));
     expect(menuItems()).toContain('Keep as standby');
-    expect(menuItems()).not.toContain('Add a standby');
+    expect(menuItems()).not.toContain('Add a spare agent (standby)');
     await act(async () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((e) => e.textContent === 'Keep as standby')!.click());
     await flush();
     expect(api.add).toHaveBeenCalledWith({ name: 'Checker', agent: 'codex', model: null, project: 'C:/work/shop', after_task: 'wait', home: 'a1' });

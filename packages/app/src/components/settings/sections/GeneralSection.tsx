@@ -740,22 +740,6 @@ export const generalRows: RowDef[] = [
     ),
   },
   {
-    id: 'agent-browser-labs',
-    label: 'Agent browser',
-    hint: 'Agents open and click pages of your app on this PC. You can take over.',
-    keywords: 'agent browser web page click open localhost preview test app labs early point fix',
-    group: 'Labs',
-    labs: { name: 'Agent browser', about: 'Let agents open and click the pages of the app they build.' },
-    render: (env) => (
-      <SettingToggle
-        label={t('settings.row.agent-browser-labs.label')}
-        description={t('settings.row.agent-browser-labs.hint')}
-        checked={env.settings.agent_browser_enabled ?? false}
-        onChange={(value) => void env.patch({ agent_browser_enabled: value })}
-      />
-    ),
-  },
-  {
     id: 'companion-vault-labs',
     label: 'Companion memory and mood',
     hint: "Companions keep a journal and a diary, and show how they feel. Plain text files.",
@@ -804,22 +788,6 @@ export const generalRows: RowDef[] = [
     ),
   },
   {
-    id: 'project-guide-labs',
-    label: 'Project guide',
-    hint: 'Your agent writes a short guide to a project, only when you ask.',
-    keywords: 'project guide wiki overview map architecture diagram docs onboarding explain labs early',
-    group: 'Labs',
-    labs: { name: 'Project guide', about: 'Let your agent write a short guide to a project.' },
-    render: (env) => (
-      <SettingToggle
-        label={t('settings.row.project-guide-labs.label')}
-        description={t('settings.row.project-guide-labs.hint')}
-        checked={env.settings.project_guide_enabled ?? false}
-        onChange={(value) => void env.patch({ project_guide_enabled: value })}
-      />
-    ),
-  },
-  {
     id: 'markup-bar-labs',
     label: 'Mark up pages',
     hint: 'Draw and point on a page your agent made, then send it to the chat.',
@@ -832,22 +800,6 @@ export const generalRows: RowDef[] = [
         description={t('settings.row.markup-bar-labs.hint')}
         checked={env.settings.markup_bar_enabled ?? false}
         onChange={(value) => void env.patch({ markup_bar_enabled: value })}
-      />
-    ),
-  },
-  {
-    id: 'dock-browser-labs',
-    label: 'Browser in the side panel',
-    hint: 'Show the browser your agent uses next to the chat, not in its own window.',
-    keywords: 'browser side panel dock details column agent page window pop out labs early',
-    group: 'Labs',
-    labs: { name: 'Browser in the side panel', about: 'Show your agent browser next to the chat instead of in a separate window.' },
-    render: (env) => (
-      <SettingToggle
-        label={t('settings.row.dock-browser-labs.label')}
-        description={t('settings.row.dock-browser-labs.hint')}
-        checked={env.settings.dock_browser_enabled ?? false}
-        onChange={(value) => void env.patch({ dock_browser_enabled: value })}
       />
     ),
   },
@@ -880,38 +832,6 @@ export const generalRows: RowDef[] = [
         description={t('settings.row.opentunnel-labs.hint')}
         checked={env.settings.opentunnel_stable_link ?? false}
         onChange={(value) => void env.patch({ opentunnel_stable_link: value })}
-      />
-    ),
-  },
-  {
-    id: 'crews-labs',
-    label: 'Crews',
-    hint: 'Plan a crew of agents as boxes on a canvas.',
-    keywords: 'crews crew team roles agents orchestrator checker difficulty routing workers canvas labs early',
-    group: 'Labs',
-    labs: { name: 'Crews', about: 'Plan a crew of agents as boxes on a canvas.' },
-    render: (env) => (
-      <SettingToggle
-        label={t('settings.row.crews-labs.label')}
-        description={t('settings.row.crews-labs.hint')}
-        checked={env.settings.crews_enabled ?? false}
-        onChange={(value) => void env.patch({ crews_enabled: value })}
-      />
-    ),
-  },
-  {
-    id: 'workflows-labs',
-    label: 'Workflows',
-    hint: 'A crew with one main agent (the front) that starts the right helper for each request.',
-    keywords: 'workflows workflow front helpers router crew start helper hard easy labs early',
-    group: 'Labs',
-    labs: { name: 'Workflows', about: 'A main agent reads each request and starts the right helper itself.' },
-    render: (env) => (
-      <SettingToggle
-        label={t('settings.row.workflows-labs.label')}
-        description={t('settings.row.workflows-labs.hint')}
-        checked={env.settings.workflows_enabled ?? false}
-        onChange={(value) => void env.patch({ workflows_enabled: value })}
       />
     ),
   },

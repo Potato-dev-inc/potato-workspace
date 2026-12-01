@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Join a team in Potato Workspace</title>
+<style>
+  :root{color-scheme:light dark}
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:Canvas;color:CanvasText;font:16px/1.5 system-ui,sans-serif}
+  main{max-width:26rem;padding:1.5rem;text-align:center}
+  h1{font-size:1.15rem;margin:0 0 .75rem}
+  p{margin:.5rem 0}
+  a{color:LinkText}
+  a.go{display:block;padding:1rem 1.5rem;border-radius:.6rem;background:CanvasText;color:Canvas;text-decoration:none;font-weight:700;font-size:1.1rem}
+  textarea{box-sizing:border-box;width:100%;font:12px/1.4 ui-monospace,monospace;word-break:break-all}
+  [hidden],html:lang(en) [lang="zh-TW"],html:lang(zh-TW) [lang="en"]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <h1><span lang="en">Join a team in Potato Workspace</span><span lang="zh-TW">加入 Potato Workspace 團隊</span></h1>
+  <noscript><p>Copy this page's whole address and paste it in Team &gt; I have an invite.</p><p>請複製本頁的完整網址，貼到「團隊 &gt; 我有邀請」。</p></noscript>
+  <p id="bad" role="alert" hidden><span lang="en">This invite link is incomplete. Ask for a new one.</span><span lang="zh-TW">這個邀請連結不完整。請對方重新傳一個。</span></p>
+  <div id="ok" hidden>
+    <p><a class="go" id="go"><span lang="en">Open in Potato Workspace</span><span lang="zh-TW">在 Potato Workspace 開啟</span></a></p>
+    <p><span lang="en">Nothing happened? Copy this link and paste it in Team &gt; I have an invite.</span><span lang="zh-TW">沒有反應？請複製這個連結，貼到「團隊 &gt; 我有邀請」。</span></p>
+    <textarea id="link" rows="4" readonly aria-label="Invite link / 邀請連結"></textarea>
+    <p><span lang="en">Your teammate sends an 8-letter code separately. The team owner still has to say yes.</span><span lang="zh-TW">隊友會另外傳給你 8 個字母的代碼。加入仍需團隊擁有者同意。</span></p>
+    <p><span lang="en">Don't have the app? <a href="https://github.com/Potato-dev-inc/potato-workspace/releases/latest" rel="noreferrer">Get it</a>, then open this link again.</span><span lang="zh-TW">還沒有應用程式？<a href="https://github.com/Potato-dev-inc/potato-workspace/releases/latest" rel="noreferrer">下載</a>後，再開啟一次這個連結。</span></p>
+  </div>
+</main>
+<script>
+(function(){
+  if (/^zh/i.test(navigator.language)) document.documentElement.lang = "zh-TW";
+  function show(){
+    var hash = location.hash;
+    var ok = hash.length <= 4096 && /^#v=1&[A-Za-z0-9%&=._~+-]+$/.test(hash);
+    document.getElementById("ok").hidden = !ok;
+    document.getElementById("bad").hidden = ok;
+    if (!ok) return;
+    var go = document.getElementById("go");
+    go.href = "potato-workspace://join" + hash;
+    var box = document.getElementById("link");
+    box.value = location.href;
+    box.onfocus = function(){ box.select(); };
+    setTimeout(function(){ location.href = go.href; }, 300);
+  }
+  window.onhashchange = show;
+  show();
+})();
+</script>
+</body>
+</html>

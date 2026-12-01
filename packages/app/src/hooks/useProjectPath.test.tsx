@@ -55,6 +55,26 @@ describe('useProjectPath', () => {
     state.refresh = null;
   });
 
+  it('writes the saved folder on open only when the app is in another one', async () => {
+    const open = async () => {
+      const root = createRoot(document.createElement('div'));
+      await act(async () => {
+        root.render(<Probe seen={{ current: null }} />);
+      });
+      await flush();
+      await act(async () => root.unmount());
+    };
+    await open();
+    expect(tauri.setProjectPath).not.toHaveBeenCalled();
+    state.registryPath = 'D:/elsewhere';
+    await open();
+    expect(tauri.setProjectPath).toHaveBeenCalledWith('D:/one');
+    // Nothing saved yet: the app's own folder is still written once, so it gets tidied before it is saved.
+    state.savedPath = null;
+    await open();
+    expect(tauri.setProjectPath).toHaveBeenCalledWith('D:/elsewhere');
+  });
+
   it('follows a project_path written behind its back', async () => {
     const root = createRoot(document.createElement('div'));
     const seen: { current: Hook | null } = { current: null };

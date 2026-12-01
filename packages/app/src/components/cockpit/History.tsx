@@ -10,6 +10,7 @@ import {
   type FileChange,
 } from "../../lib/cockpit-api";
 import {
+  alreadyUndone,
   checkpointTitle,
   formatAgo,
   formatDelta,
@@ -17,9 +18,10 @@ import {
   oneEndPerTurn,
 } from "./history-model";
 import { RestoreSheet } from "./RestoreSheet";
-import { restoreWithUndo, type Notify } from "./restore-flow";
+import { filesAfter, restoreWithUndo, type Notify } from "./restore-flow";
 import { BranchSheet } from "./BranchSheet";
 import type { BranchFrom } from "../../lib/branch-from";
+import { turnReviewApiFor, usePaneFilesVersion } from "../../lib/turn-review";
 
 const errText = (e: unknown): string =>
   errorSentence(e);
@@ -36,6 +38,7 @@ export function History({
   api: given,
   sharedWith = [],
   agentName = "the agent",
+  chatTitle,
   onWhatBroke,
   onSeeDay,
 }: {
@@ -48,6 +51,8 @@ export function History({
   sharedWith?: string[];
   /** The agent's name, for "Before Claude's question". */
   agentName?: string;
+  /** The chat's name as the sidebar shows it, for the restore question. */
+  chatTitle?: string;
   /** Opens "What broke the tests?" for this pane. Absent: no button. */
   onWhatBroke?: (paneId: string) => void;
   /** Opens the Today page (Labs). Absent: no link. */
@@ -58,6 +63,7 @@ export function History({
   const api = useMemo(() => given ?? checkpointsApiFor(host), [given, host]);
   const [listing, setListing] = useState<CheckpointList | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
+  const [undoneAt, setUndoneAt] = useState<number | undefined>(undefined);
   const [open, setOpen] = useState<string | null>(null);
   const [diffs, setDiffs] = useState<Record<string, FileChange[] | string>>({});
   const [pending, setPending] = useState<Checkpoint | null>(null);
@@ -65,20 +71,28 @@ export function History({
   const [branchFrom, setBranchFrom] = useState<BranchFrom | null>(null);
   // The primary "Undo last turn" asks with its own title; a row's Restore names the row.
   const [undoing, setUndoing] = useState(false);
+  const [pendingFiles, setPendingFiles] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const alive = useRef(true);
   const running = status === "running";
+  // A restore from anywhere (the toast's Undo, the palette) moves the files and adds a save point.
+  const filesTouched = usePaneFilesVersion(paneId);
 
   const load = useCallback(async () => {
     try {
-      const next = await api.checkpointsList(paneId);
+      const [next, review] = await Promise.all([
+        api.checkpointsList(paneId),
+        // Not known: the button stays.
+        Promise.resolve().then(() => turnReviewApiFor(host).review(paneId)).catch(() => null),
+      ]);
       if (!alive.current) return;
+      setUndoneAt(review?.undoneAtMs);
       setListing(next);
       setError(null);
     } catch (e) {
       if (alive.current) setError(errText(e));
     }
-  }, [api, paneId]);
+  }, [api, host, paneId]);
 
   useEffect(() => {
     alive.current = true;
@@ -99,7 +113,7 @@ export function History({
   // A turn starting or ending is what creates checkpoints, so reload on every status change.
   useEffect(() => {
     void load();
-  }, [load, status]);
+  }, [load, status, filesTouched]);
 
   const toggle = (item: Checkpoint) => {
     if (open === item.id) {
@@ -120,11 +134,21 @@ export function History({
       );
   };
 
+  useEffect(() => {
+    setPendingFiles([]);
+    if (!pending || !listing || listing.state !== "ok") return;
+    let live = true;
+    void filesAfter(api, paneId, listing.items, pending).then((f) => live && setPendingFiles(f));
+    return () => {
+      live = false;
+    };
+  }, [pending, listing, api, paneId]);
+
   const confirmRestore = async () => {
     if (!pending) return;
     const target = pending;
     setBusy(true);
-    const report = await restoreWithUndo(api, paneId, target, notify);
+    const report = await restoreWithUndo(api, paneId, undoing ? { ...target, kind: 'before' } : target, notify);
     setPending(null);
     setUndoing(false);
     if (report) {
@@ -178,11 +202,11 @@ export function History({
     );
   }
 
-  const lastStart = lastTurnStart(listing.items);
+  const lastStart = alreadyUndone(listing.items, undoneAt) ? undefined : lastTurnStart(listing.items);
 
   return (
     <>
-      <div className="ck-scroll ck-fade-in">
+      <div className="ck-scroll ck-fade-in ck-hist-scroll">
         <div className="ck-hist-head">
           <p className="ck-hist-note">
             {t("r10.hist.note")}
@@ -249,6 +273,7 @@ export function History({
                       {at === rows.length - 1 && item.kind === "before" ? t("r14.hist.start") : formatDelta(item)}
                     </span>
                   </button>
+                  {(item.files > 0 || (at === rows.length - 1 && item.kind === "before")) && (
                   <button
                     type="button"
                     className="ck-btn ck-btn--sm ck-btn--secondary ck-hist-restore"
@@ -261,6 +286,7 @@ export function History({
                   >
                     {t("r10.hist.restore")}
                   </button>
+                  )}
                   <button
                     type="button"
                     className="ck-btn ck-btn--sm ck-btn--secondary ck-hist-branch"
@@ -302,8 +328,10 @@ export function History({
 
       {pending && (
         <RestoreSheet
-          title={undoing ? "Undo the last turn?" : `Restore "${checkpointTitle(pending, agentName)}"?`}
-          confirmLabel={undoing ? "Undo last turn" : undefined}
+          title={undoing ? t("inbox.undoLastTurnTitle") : t("r24.hist.restoreTitle", { title: checkpointTitle(pending, agentName) })}
+          confirmLabel={undoing ? t("inbox.undoLastTurn") : undefined}
+          chat={chatTitle ?? agentName}
+          files={pendingFiles}
           sharedWith={sharedWith}
           busy={busy}
           onCancel={() => {

@@ -33,10 +33,14 @@ export function endingText(text: string): string {
     'It stopped at its step limit': 'r9.end.steps',
     'It stopped at its length limit': 'r9.end.length',
     'The agent declined to continue': 'r9.end.declined',
+    'You said no, so the agent stopped': 'r9.end.saidNo',
     'The app closed while this was running.': 'r9.end.closed',
+    'The chat was closed while this was running.': 'r9.end.chatClosed',
   };
   if (whole[text]) return t(whole[text]);
   let hit: RegExpExecArray | null;
+  if ((hit = /^(.+)'s own service had a problem, so the answer did not finish\. Try again\.$/.exec(text))) return t('pending.endService', { agent: hit[1] });
+  if ((hit = /^Something went wrong: (.+)$/s.exec(text))) return t('pending.endWrong', { cause: hit[1] });
   if ((hit = /^No answer for (\d+) min$/.exec(text))) return t('r9.end.noAnswer', { n: hit[1] });
   if ((hit = /^(.+) hit its usage limit$/.exec(text))) return t('r9.end.usage', { agent: hit[1] });
   const parts = text.split(' · ');

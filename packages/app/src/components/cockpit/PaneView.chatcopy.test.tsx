@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// A chat that works on a copy ("Work on a copy"), seen in the pane: the strip with what changed and the two ways out
+// A chat that works on a copy ("Work on a safe copy"), seen in the pane: the strip with what changed and the two ways out
 // (Keep the changes, Throw away the copy), the same two in the More menu, and the question when the chat is closed
 // while its copy has changes. A chat that works in the project itself shows none of it.
 import { act } from 'react';

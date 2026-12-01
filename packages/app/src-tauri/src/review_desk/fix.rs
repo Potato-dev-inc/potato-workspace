@@ -7,6 +7,8 @@
 
 use super::model::{strip_controls, Item, NOTE_MAX};
 
+/// The most file names on the Files line (the sheet's FIX_NAMES_SHOWN).
+const FILES_SHOWN: usize = 3;
 /// The first line of every draft.
 const HEAD: &str = "Before I keep this, please fix:";
 /// The last line of every draft.
@@ -16,6 +18,13 @@ const TAIL: &str = "When you are done, say what you changed.";
 pub fn draft(item: &Item, note: &str) -> String {
     let mut lines = vec![HEAD.to_string()];
     lines.extend(item.risk.reasons.iter().map(|reason| format!("- {}", strip_controls(&reason.sentence))));
+    if let Some(rows) = item.facts.files.as_ref().filter(|rows| !rows.is_empty()) {
+        // The same line the Ask to fix sheet shows (FixSheet.tsx `fixPreviewLines`).
+        let names: Vec<String> = rows.iter().take(FILES_SHOWN).map(|row| strip_controls(&row.path)).collect();
+        let more = (item.facts.files_total as usize).saturating_sub(names.len());
+        let more = if more > 0 { format!(" and {more} more") } else { String::new() };
+        lines.push(format!("Files: {}{more}", names.join(", ")));
+    }
     let note = clean_note(note);
     if !note.is_empty() {
         lines.push(note);
@@ -64,6 +73,7 @@ mod tests {
             keep: Keep::No { why: "fixture".to_string() },
             throw: Throw::No { why: "fixture".to_string() },
             fix: Ok("pane-1".to_string()),
+            also_changed: Vec::new(),
         }
     }
 
@@ -85,6 +95,24 @@ mod tests {
              keep it short\n\
              When you are done, say what you changed."
         );
+    }
+
+    #[test]
+    fn a_files_line_matches_the_sheet() {
+        use super::super::model::FileRow;
+        let mut it = two_reasons();
+        let row = |p: &str| FileRow { path: p.into(), status: 'M', added: 1, deleted: 0, binary: false };
+        it.facts.files = Some(vec![row("a.txt"), row("b.txt")]);
+        it.facts.files_total = 2;
+        assert!(draft(&it, "").contains("(lint, unit)
+Files: a.txt, b.txt
+When you are done"));
+        it.facts.files = Some(vec![row("a"), row("b"), row("c"), row("d")]);
+        it.facts.files_total = 6;
+        assert!(draft(&it, "hi").contains("
+Files: a, b, c and 3 more
+hi
+When"));
     }
 
     #[test]

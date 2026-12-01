@@ -16,7 +16,7 @@ export const twoTypesZh: Partial<Record<string, string>> = {
   'stall.respawned': '已開了新的小代理。',
   'stall.setting.label': '小代理卡住時通知我',
   'stall.setting.hint': '小代理沒有進展達到這些分鐘後，會顯示「卡住了嗎？」。關閉代表不通知。',
-  'rail.bg.saveTeamTip': '把這個 AI 助理和它的小代理存成團隊，之後可在任何資料夾再啟動',
+  'rail.bg.saveTeamTip': '把這個 AI 助理和它的小代理存成小隊，之後可在任何資料夾再啟動',
   'sentFrom.app': '來自 Potato Workspace：小代理已完成',
   'settings.card.helpers': '小代理與分支對話',
   'settings.card.helpersBackground': '總是小代理',

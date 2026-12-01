@@ -17,6 +17,7 @@ import { paneNames } from '../components/cockpit/model';
 import { visibleSelection } from '../components/cockpit/selection';
 import { forgetTerminal, rememberableTerminal } from '../components/cockpit/session-memory';
 import { ACP_LANE } from '../lib/acpChat';
+import { paneHeading } from '../components/cockpit/titles';
 import { tauriClosedChatsApi } from '../lib/closedChats';
 import { showUndo } from '../lib/undo-bar';
 import { t } from '../i18n';
@@ -51,7 +52,7 @@ export interface Toast {
   id: number;
   text: string;
   /** A button on the toast (for example "Undo"). The toast stays longer so it can be reached. */
-  action?: { label: string; run: () => void };
+  action?: { label: string; run: () => void; /** A question: stays until answered, with this second button to decline. */ dismissLabel?: string };
 }
 
 export interface CockpitApi {
@@ -82,6 +83,7 @@ export interface CockpitApi {
   endChatStart: (startId?: string) => void;
   toasts: Toast[];
   notify: (text: string, action?: Toast['action']) => void;
+  dismissToast: (id: number) => void;
   /** Switch the UI mode. The first switch to Individual from here opens `modeExplainer` instead of switching. */
   setMode: (mode: UiMode) => Promise<void>;
   /** The first-switch sheet for Individual mode: `open` while it is up; Switch applies the mode, Cancel closes it. */
@@ -151,10 +153,12 @@ export function useCockpit(): CockpitApi {
     const id = ++toastId.current;
     const dismiss = () => setToasts((t) => t.filter((x) => x.id !== id));
     // Using the action closes its toast, so Undo cannot be pressed twice.
-    const wrapped = action && { label: action.label, run: () => (dismiss(), action.run()) };
+    const wrapped = action && { ...action, run: () => (dismiss(), action.run()) };
     setToasts((t) => [...t.slice(-2), { id, text, action: wrapped }]);
-    window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), action ? 12000 : 3200);
+    if (!action?.dismissLabel) window.setTimeout(() => dismiss(), action ? 12000 : 3200);
   }, []);
+
+  const dismissToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
 
   const names = useMemo(() => paneNames(paneList, (id) => agentLabel(listing, id)), [paneList, listing]);
 
@@ -567,7 +571,8 @@ export function useCockpit(): CockpitApi {
     async (paneId: string) => {
       // What the Undo bar needs to bring it back, read before the pane is gone.
       const before = registry.paneList.find((p) => p.info.id === paneId)?.info;
-      const label = names.get(paneId) ?? before?.agent_type ?? '';
+      // The name the sidebar row shows: the chat's title, else the agent's numbered name.
+      const label = paneHeading(before ?? {}, names.get(paneId) ?? before?.agent_type ?? '').primary;
       try {
         await registry.killPane(paneId);
         forgetTerminal(paneId);
@@ -641,6 +646,7 @@ export function useCockpit(): CockpitApi {
     beginChatStart: chatStarts.begin,
     endChatStart: chatStarts.end,
     toasts,
+    dismissToast,
     notify,
     setMode,
     modeExplainer,

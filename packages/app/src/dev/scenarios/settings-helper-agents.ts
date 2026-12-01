@@ -1,6 +1,6 @@
 import type { HarnessScenario } from '../types';
 
-// Settings > Agents > Helpers: "Helper agents" (Always show them) and "Keep helpers open when they finish" (on).
+// Settings > Agents > Helpers: "Keep started agents open when they finish" (on).
 const s: HarnessScenario = {
   name: 'settings-helper-agents',
   route: 'settings',

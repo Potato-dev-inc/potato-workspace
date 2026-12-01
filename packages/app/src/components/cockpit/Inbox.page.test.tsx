@@ -12,6 +12,7 @@ import { MAYA_PUSH, SAM_PR, teamState } from '../../dev/team-fixtures';
 import { DONE_CLEARED_KEY, dayKey, doneToday } from '../../lib/done-today';
 import { ACTIVITY_MAX, toneOf } from '../../lib/inbox-activity';
 import { registerSettingsOpener } from '../../lib/openSettingsAt';
+import { tauriClosedChatsApi } from '../../lib/closedChats';
 import { LastTurnContext } from './away-context';
 import { Inbox } from './Inbox';
 
@@ -154,7 +155,7 @@ describe('Inbox page: Done today', () => {
     expect(rows[0].querySelector('.ib-add')?.textContent).toBe('+1,204');
     expect(rows[0].querySelector('.ib-del')?.textContent).toBe('−998');
     expect(rows[0].querySelector('button')?.textContent).toBe('Review');
-    expect(rows[2].textContent).toContain('No file changes');
+    expect(rows[2].textContent).toContain('The last turn changed no files.');
     expect(rows[2].querySelector('button')?.textContent).toBe('Open');
   });
 
@@ -279,7 +280,23 @@ describe('Inbox page: rows open their chat', () => {
     expect(select).toHaveBeenCalledWith('p1');
   });
 
-  it('a Done today row opens on click and Enter, and a closed chat only says so', async () => {
+  it('names Done today rows by the chat title the sidebar shows', async () => {
+    const { c } = api();
+    c.registry.panes.get('p1')!.info.title = 'Round the cart total';
+    await mount(c, TURNS);
+    expect(host.querySelector('[data-done-row="p1"] .ib-row-tt')?.textContent).toBe('Round the cart total');
+  });
+
+  it('names the row of an already closed chat by its title, not the bare agent name', async () => {
+    const list = vi.spyOn(tauriClosedChatsApi, 'list').mockResolvedValue([{ id: 'shut', agent: 'claude', label: 'Claude', cwd: 'C:\work', updated_ms: 0, title: 'Reply with kiwi' }]);
+    const { c } = api();
+    mount(c, new Map([['shut', turn('shut', 'claude', at(9, 0), null)]]));
+    await flush();
+    expect(host.querySelector('[data-done-row="shut"] .ib-row-tt')?.textContent).toBe('Reply with kiwi');
+    list.mockRestore();
+  });
+
+  it('a Done today row opens on click and Enter, and a closed chat is reopened, or says so when it cannot be', async () => {
     const { c, select } = api();
     const notify = vi.fn();
     (c as unknown as { notify: unknown }).notify = notify;
@@ -291,8 +308,14 @@ describe('Inbox page: rows open their chat', () => {
     act(() => void row('p3').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })));
     expect(select).toHaveBeenLastCalledWith('p3');
     select.mockClear();
-    act(() => row('gone').click());
+    const reopen = vi.spyOn(tauriClosedChatsApi, 'reopen').mockResolvedValueOnce('gone').mockRejectedValueOnce(new Error('no'));
+    await act(async () => row('gone').click());
+    expect(reopen).toHaveBeenCalledWith('gone');
+    expect(select).toHaveBeenLastCalledWith('gone');
+    select.mockClear();
+    await act(async () => row('gone').click());
     expect(select).not.toHaveBeenCalled();
     expect(notify).toHaveBeenCalledWith('This chat is closed.');
+    reopen.mockRestore();
   });
 });

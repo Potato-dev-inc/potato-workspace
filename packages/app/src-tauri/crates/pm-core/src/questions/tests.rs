@@ -26,8 +26,8 @@ fn create_records_the_question_with_defaults() {
     assert_eq!(q.state, QuestionState::Pending);
     assert_eq!(q.created_at_ms, 1_000);
     assert_eq!(q.expires_at_ms, 1_000 + DEFAULT_TIMEOUT_S * 1000);
-    // With choices, free text is off unless asked for.
-    assert!(!q.allow_free_text);
+    // With choices, free text is on too (the person may have a better answer), unless the agent turns it off.
+    assert!(q.allow_free_text);
     assert_eq!(q.urgency, "normal");
     assert_eq!(store.list_pending(2_000), vec![q]);
 
@@ -59,7 +59,7 @@ fn create_rejects_bad_input() {
     assert_eq!(bad(NewQuestion { question: "q".into(), choices: many, ..Default::default() }), "INVALID_ARGUMENT");
     let dup = vec![Choice { id: "a".into(), label: "A".into() }, Choice { id: "a".into(), label: "B".into() }];
     assert_eq!(bad(NewQuestion { question: "q".into(), choices: dup, ..Default::default() }), "INVALID_ARGUMENT");
-    assert_eq!(bad(NewQuestion { question: "q".into(), timeout_s: Some(3601), ..Default::default() }), "INVALID_ARGUMENT");
+    assert_eq!(bad(NewQuestion { question: "q".into(), timeout_s: Some(24 * 3600 + 1), ..Default::default() }), "INVALID_ARGUMENT");
     assert_eq!(bad(NewQuestion { question: "q".into(), timeout_s: Some(0), ..Default::default() }), "INVALID_ARGUMENT");
     assert_eq!(bad(NewQuestion { question: "q".into(), urgency: Some("loud".into()), ..Default::default() }), "INVALID_ARGUMENT");
     // No choices and no free text leaves nothing to answer with.
@@ -87,7 +87,7 @@ fn answer_with_a_choice_then_second_answer_is_idempotent() {
 #[test]
 fn invalid_choice_is_rejected_and_the_question_stays_pending() {
     let store = QuestionStore::new();
-    let q = ask(&store, 0);
+    let q = store.create(NewQuestion { question: "Deploy now?".into(), choices: choices(), allow_free_text: Some(false), ..Default::default() }, 0).unwrap();
     let err = store.answer(&q.id, Some("maybe"), None, "desktop", 1).unwrap_err();
     assert_eq!(err.code, "INVALID_CHOICE");
     assert_eq!(err.status(), 400);
@@ -201,7 +201,7 @@ fn an_issue_card_may_wait_a_day_and_no_longer() {
         assert_eq!(refused.code, "INVALID_ARGUMENT", "{kind}: 25 hours is refused");
     }
     // A plain question still has the one-hour cap.
-    let plain = NewQuestion { question: "plain".into(), choices: choices(), timeout_s: Some(3601), ..Default::default() };
+    let plain = NewQuestion { question: "plain".into(), choices: choices(), timeout_s: Some(24 * 3600 + 1), ..Default::default() };
     assert!(store.create(plain, 0).is_err());
 }
 

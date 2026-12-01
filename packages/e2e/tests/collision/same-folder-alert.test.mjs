@@ -18,7 +18,7 @@ export async function run(t) {
   await t.expect.text(ALERT_TITLE, { timeout: 90000 });
   await t.expect.eventually(async () => /edit (alpha|beta) and edit (alpha|beta) are working in the same folder/.test(await t.page.text()), { message: 'the card names both agents' });
   await t.expect.text('In the same folder.');
-  await t.expect.text('They can overwrite each other. Changed while both worked: shared.txt.');
+  await t.expect.text('They can overwrite each other. Changed recently: shared.txt.');
 
   await t.step('The card says which one to let finish first, and that nothing was paused');
   await t.expect.eventually(async () => /Let edit (alpha|beta) finish first\. Then ask edit (alpha|beta) to read the file again before it changes more\./.test(await t.page.text()), { message: 'the advice sentence' });

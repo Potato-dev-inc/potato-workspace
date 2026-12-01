@@ -100,7 +100,7 @@ describe('SessionRail sections', () => {
     chat.current = { model: null, cliVersion: null, usage: null, plan: [], outputs: [], turns: [] };
     await mount();
     const text = host.textContent ?? '';
-    expect(host.querySelector('[data-testid="rail-pill"]')!.textContent).toBe('Ready');
+    expect(host.querySelector('[data-testid="rail-pill"]')!.textContent).toBe('Done');
     for (const line of ['Nothing made yet', 'No changes yet', 'Nothing running', 'No connectors', '0% used']) expect(text).toContain(line);
     expect(labels()).not.toContain('Plan');
   });

@@ -55,7 +55,7 @@ describe('Branch on the turn end line', () => {
   it('shows on each finished turn, and not on a running one', () => {
     render([...FINISHED_1, ...FINISHED_2, ...RUNNING], { canBranch: true, onBranch: () => {} });
     expect(branchButtons()).toHaveLength(2);
-    expect(branchButtons().every((b) => b.textContent === 'Branch')).toBe(true);
+    expect(branchButtons().every((b) => b.textContent === 'Try another way')).toBe(true);
     // The button sits in the end line of its turn.
     expect(branchButtons().every((b) => b.closest('.ck-chat-end'))).toBe(true);
   });

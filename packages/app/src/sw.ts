@@ -56,7 +56,8 @@ if (isDesktopAppOrigin(self.location)) {
   precacheAndRoute(self.__WB_MANIFEST);
   registerRoute(
     new NavigationRoute(createHandlerBoundToURL('index.html'), {
-      denylist: [/^\/bridge/, /^\/__puppet_master_dev__/],
+      // `/join` is the team invite page, served over the same address ("My domain").
+      denylist: [/^\/bridge/, /^\/__puppet_master_dev__/, /^\/join$/],
     }),
   );
   registerRoute(({ url }) => url.pathname.startsWith('/bridge/'), new NetworkOnly());

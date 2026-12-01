@@ -261,6 +261,8 @@ struct Core {
     /// shown, a read-only reject with no reject option). A turn that then ends "cancelled" is a Cancelled turn, not
     /// one the agent stopped on its own. Reset when a prompt is sent.
     app_cancelled: bool,
+    /// The person's latest answer to a question was a no: an agent that then ends "cancelled" stopped over it.
+    said_no: bool,
     /// What this turn showed, for the capability table (`agent_caps::record_seen`).
     seen: crate::agent_caps::live::TurnSeen,
     /// When the app last started a crashed agent again by itself (see `AUTO_RESTART_WINDOW`).
@@ -398,6 +400,7 @@ impl AcpSession {
                 idle_since: None,
                 stats: SessionStats::default(),
                 app_cancelled: false,
+                said_no: false,
                 seen: Default::default(),
                 auto_restart_at: None,
             }),
@@ -819,6 +822,15 @@ impl AcpSession {
         Ok(kind)
     }
 
+    /// Settings saved with the conversation, put back at the next start (what `set_config_option` does within one app run).
+    pub fn seed_desired_config(&self, saved: &BTreeMap<String, Value>) {
+        self.with_core(|core, _| {
+            for (k, v) in saved {
+                core.desired_config.entry(k.clone()).or_insert_with(|| v.clone());
+            }
+        });
+    }
+
     /// The tool servers for the session calls. For an agent with a shared server, our own entry carries this
     /// session's marker (`acp::leak`), so what that server leaves behind can be proven ours.
     fn marked_servers(&self) -> Vec<Value> {
@@ -997,6 +1009,7 @@ impl AcpSession {
             let session_id = core.state.session_id().map(str::to_string).ok_or_else(|| AcpError::Protocol("no session id".into()))?;
             let turn_id = core.state.on_prompt_sent();
             core.app_cancelled = false;
+            core.said_no = false;
             core.seen.reset();
             core.turn = Some(Turn { id: turn_id, clock: TurnClock::new(Instant::now()) });
             core.idle_since = None;
@@ -1060,16 +1073,19 @@ impl AcpSession {
                 Err(AcpError::Closed) => TurnOutcome::Failed { message: ADAPTER_GONE.into(), code: None },
                 Err(other) => TurnOutcome::Failed { message: other.to_string(), code: None },
             };
+            // The person said no and the agent ended its turn over it: their doing, in plain words.
+            let said_no = core.said_no && !core.state.cancel_was_requested() && matches!(outcome, TurnOutcome::Stop(StopReason::Cancelled));
             // `cancelled` is what an agent answers to our stop request. If we never sent one, the agent stopped on its own
             // (a crashed tool, a closed window of its own): the person must not read that as a finished answer.
             let outcome = match outcome {
-                TurnOutcome::Stop(StopReason::Cancelled) if !core.state.cancel_was_requested() && !core.app_cancelled => TurnOutcome::Failed {
+                TurnOutcome::Stop(StopReason::Cancelled) if !core.state.cancel_was_requested() && !core.app_cancelled && !said_no => TurnOutcome::Failed {
                     message: "The agent stopped before it finished, and nobody asked it to. Send your message again.".into(),
                     code: None,
                 },
                 other => other,
             };
-            let summary = core.state.on_turn_end(outcome);
+            let mut summary = core.state.on_turn_end(outcome);
+            summary.said_no = said_no;
             // Questions still open belong to a turn that is over: nobody is waiting for the answer.
             let leftover: Vec<u64> = core.parked.keys().copied().collect();
             core.parked.clear();
@@ -1094,6 +1110,7 @@ impl AcpSession {
                 turn.clock.stop_asked_at.get_or_insert(now);
                 turn.clock.paused = false;
             }
+            core.said_no = false;
             core.state.on_cancel_requested();
             let open: Vec<(u64, Value)> = core.parked.iter().map(|(id, p)| (*id, p.rpc_id.clone())).collect();
             core.parked.clear();
@@ -1172,6 +1189,11 @@ impl AcpSession {
             Ok((conn, parked.rpc_id))
         })?;
         conn.respond(&rpc_id, selected_outcome(option_id))
+    }
+
+    /// Whether the person's own latest answer was a no. Call it before the answer goes to the agent.
+    pub fn person_answered(&self, said_no: bool) {
+        self.core.lock().said_no = said_no;
     }
 
     /// Answers one open question "cancelled" without ending the turn: the agent is told no for this one thing. Used
@@ -1767,7 +1789,9 @@ impl AcpSession {
     /// reported as any other start's.
     fn start_after_crash(&self) {
         let go = self.with_core(|core, ev| {
-            if core.closed || core.held.is_some() || core.is_running() || core.starting {
+            // A connection still recorded means a person's message started an agent that is dead but whose exit is not handled yet; starting over now would
+            // bump the epoch and drop that exit, leaving its turn hanging.
+            if core.closed || core.held.is_some() || core.is_running() || core.starting || core.conn.is_some() {
                 return false;
             }
             ev.push(SessionEvent::AutoRestarted);
@@ -1978,6 +2002,22 @@ mod close_race_tests {
         assert!(!session.core.lock().app_cancelled, "a new prompt starts clean");
         session.close();
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// OpenCode answers a no by ending the turn "cancelled": the person's no is not a failure, and nothing else is excused.
+    #[test]
+    fn a_stop_after_the_persons_no_is_not_a_failure() {
+        use crate::acp::state::StopKind;
+        for (said_no, stop) in [(true, StopKind::Cancelled), (false, StopKind::Failed)] {
+            let (session, dir) = session_with_id("reject_stops=1", "t-said-no", "saidnofake");
+            let (log, ask_id, _) = ask_one_question(&session);
+            session.person_answered(said_no);
+            session.answer_permission(ask_id, "reject_once", AnswerSource::Person).unwrap();
+            let summary = turn_end(&log);
+            assert_eq!((summary.stop, summary.said_no), (stop, said_no), "{summary:?}");
+            session.close();
+            let _ = std::fs::remove_dir_all(dir);
+        }
     }
 
     /// A turn that asks, edits and ends leaves its facts in the capability store: the edit finished, and it asked.

@@ -107,8 +107,11 @@ function titleCase(agentId: string): string {
 export function signedInCard(overview: AccountsOverview, rows: CheckRow[]): CardView {
   const own = overview.accounts.filter((a) => !a.lend_only && !a.borrowed);
   // Also an agent the Setup rows say is fine though the accounts overview does not name it (Cursor has no account list); one that is not fine never turns the card amber here.
-  const ids = [...new Set([...overview.agents.map((a) => a.agent_id), ...rows.filter((r) => r.id.startsWith('agent-') && r.status === 'ok').map((r) => r.id.slice('agent-'.length))])];
+  // An agent that cannot be tested and has no sign-in read (its row offers "Open it") is in neither list: nothing is known.
+  const untold = new Set(rows.filter((r) => r.status === 'ok' && r.fix?.kind === 'open').map((r) => r.id.slice('agent-'.length)));
+  const ids = [...new Set([...overview.agents.map((a) => a.agent_id), ...rows.filter((r) => r.id.startsWith('agent-') && r.status === 'ok').map((r) => r.id.slice('agent-'.length))])].filter((id) => !untold.has(id));
   const signInAction: CardAction = { label: t('settings.signIn'), kind: 'row', row: 'accounts', primary: true };
+  if (ids.length === 0 && untold.size > 0) return cantCheckCard('signed-in');
   if (ids.length === 0) {
     return { id: 'signed-in', name: CARD_NAMES['signed-in'], glyph: '!', line: t('settings.card.noAgentToSignIn'), actions: [signInAction] };
   }

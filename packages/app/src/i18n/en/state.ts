@@ -9,6 +9,11 @@ export const state = {
   'state.done': 'Done',
   'state.stopped': 'Stopped',
   'state.exited': 'Exited',
+  // the live second line of a sidebar chat row
+  'state.live.working': 'Working · {what}',
+  'state.live.editing_one': 'editing {count} file',
+  'state.live.editing_other': 'editing {count} files',
+  'state.live.done': 'Done · {ago}',
   // spawn progress lines
   'state.spawn.claiming': 'Getting a ready agent',
   'state.spawn.startingNamed': 'Starting {name}',
@@ -170,5 +175,21 @@ export const state = {
   'state.model.use': 'Use “{q}”',
   // handoff, bring chats
   'state.handoff.writing': 'Writing handoff…',
+  'state.handoff.switch.writing': 'Writing a note for {agent}…',
+  'state.handoff.switch.opening': 'Opening a new {agent} chat…',
+  'state.handoff.switch.waiting': 'Waiting for {agent} to get ready…',
+  'state.handoff.switch.opened': 'Opened a new {agent} chat that continues from “{from}”',
+  'state.handoff.switch.openedDefaultModel': 'Opened a new {agent} chat that continues from “{from}”. {model} could not be set, so it uses its default model',
+  'state.handoff.switch.stillReading': '{opened}. It did not finish reading, so the note stays at {path}',
+  'state.handoff.switch.notMoved': '{opened}. The note could not be moved ({error}). It is at {path}',
+  'state.handoff.switch.noNote': 'The earlier agent did not write the note, so no {agent} chat was opened. It may have reached its usage limit.',
+  'state.handoff.switch.startFailed': 'The note is written, but {agent} did not start: {error}. The note is at {path}',
+  'state.handoff.switch.sendFailed': 'The {agent} chat opened, but its first message was not sent: {error}. The note is at {path}',
+  'state.handoff.switch.fromApp': 'Opened a new {agent} chat that continues from “{from}”. The earlier agent could not write a summary, so the app put one together',
+  'state.handoff.switch.fromAppDefaultModel': 'Opened a new {agent} chat that continues from “{from}”, with a summary the app put together. {model} could not be set, so it uses its default model',
+  'state.handoff.switch.appStartFailed': '{agent} did not start: {error}. Nothing changed in the earlier chat',
+  'state.handoff.switch.appSendFailed': 'The {agent} chat opened, but the summary was not sent: {error}',
+  'state.handoff.switch.running': 'Another handoff is still running. Try again when it is done.',
+  'state.handoff.switch.notHere': 'Other providers are not available for this chat.',
   'state.bringChats': 'Bring my chats',
 } as const;

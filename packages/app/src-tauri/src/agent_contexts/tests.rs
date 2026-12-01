@@ -207,7 +207,7 @@ const NINE_PROFILES_JSON: &str = r#"[
   },
   {
     "agent_type": "cursor_agent",
-    "label": "Cursor Agent CLI",
+    "label": "Cursor",
     "default_model": null,
     "model_detection": "cli-banner",
     "smartness": 8,

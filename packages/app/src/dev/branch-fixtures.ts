@@ -1,4 +1,4 @@
-// Branch from here for the harness: what the mocked `branch_*` commands answer. Example data only; the shapes are
+// Try another way from here for the harness: what the mocked `branch_*` commands answer. Example data only; the shapes are
 // `lib/branch-from.ts` (the Rust views) and the words are the backend's (src-tauri/src/branch_from).
 import type { BranchLineage, BranchView } from '../lib/branch-from';
 import { PANE_CLAUDE, PANE_CODEX } from './fixtures';

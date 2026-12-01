@@ -72,3 +72,10 @@ describe('mergeItems keeps the last usage of each turn', () => {
     expect(ids).toEqual(['b', 'd']);
   });
 });
+
+describe('a refused edit', () => {
+  it('counts no changed file', () => {
+    const items = turnOf(1, 1, 4000, true).map((i) => (i.kind === 'toolResult' ? { ...i, ok: false } : i));
+    expect(turnPrices(groupTurns(items).turns).get('u1')).toMatchObject({ steps: 1, files: [] });
+  });
+});

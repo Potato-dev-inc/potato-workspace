@@ -270,3 +270,76 @@ describe('handoff to new agent, when something goes wrong', () => {
     expect(deps.quick.archive).not.toHaveBeenCalled();
   });
 });
+
+describe('switching to another agent', () => {
+  const to = { agentId: 'other', model: 'small', name: 'Other' };
+  const go = (deps: HandoffDeps, target = to) => runHandoff('p1', deps, () => undefined, { mode: 'file', fixedNotes: '' }, target);
+
+  it('opens a chat of that agent even in "file" mode, without the old sign-in, on the picked model by category', async () => {
+    const { deps, sentTo } = world({ pane: { lane: 'acp' } });
+    const state = mocked(deps.chatState).getMockImplementation()!;
+    // The new agent names its model option differently.
+    mocked(deps.chatState).mockImplementation(async (id: string) => {
+      const s = await state(id);
+      return id === 'n1' ? { ...s, configOptions: [{ ...modelOption('big'), id: 'their-model' }] } : s;
+    });
+    const final = await go(deps);
+    expect(sentTo.p1).toEqual([quickWritePrompt(PATH)]);
+    expect(sentTo.p1[0]).toContain('every file you changed');
+    expect(deps.startChat).toHaveBeenCalledWith('other', 'C:/shop');
+    expect(deps.quick.account).not.toHaveBeenCalled();
+    expect(deps.setConfig).toHaveBeenCalledWith('n1', 'their-model', 'small');
+    expect(sentTo.n1).toEqual([quickStartPrompt(PATH, 'Agent X two')]);
+    expect(final.text).toBe('Opened a new Other chat that continues from “Agent X two”');
+  });
+
+  it('opens a chat from a terminal pane, and leaves the default model alone for ""', async () => {
+    const { deps } = world();
+    expect((await go(deps, { ...to, model: '' })).kind).toBe('done');
+    expect(deps.startChat).toHaveBeenCalledWith('other', 'C:/shop');
+    expect(deps.startTerminal).not.toHaveBeenCalled();
+    expect(deps.setConfig).not.toHaveBeenCalled();
+  });
+
+  it('says when the model could not be set', async () => {
+    const { deps } = world();
+    expect((await go(deps, { ...to, model: 'huge' })).text).toContain('huge could not be set');
+  });
+
+  it('refuses a busy agent, and fails plainly when the old one writes no note', async () => {
+    const busy = world();
+    mocked(busy.deps.pane).mockReturnValue({ id: 'p1', agentType: 'agentx', cwd: 'C:/shop', status: 'running' });
+    expect((await go(busy.deps)).text).toMatch(/still working/);
+    const { deps } = world({ stats: [missing, missing] });
+    expect((await go(deps)).text).toMatch(/usage limit/);
+    expect(deps.startChat).not.toHaveBeenCalled();
+  });
+
+  it('sends the app’s own summary when the old agent cannot write one (out of usage), and does not wait for the reply', async () => {
+    const { deps, sentTo } = world({ stats: [missing, missing], pane: { lane: 'acp' }, newBusyPolls: 0, newChatModel: 'big' });
+    deps.quick.switchBrief = vi.fn(async () => 'Continue: the app summary');
+    const final = await runHandoff('p1', deps, () => undefined, { mode: 'file', fixedNotes: 'Be brief' }, to);
+    expect(deps.quick.switchBrief).toHaveBeenCalledWith('p1', 'other');
+    expect(deps.startChat).toHaveBeenCalledWith('other', 'C:/shop');
+    expect(deps.setConfig).toHaveBeenCalledWith('n1', 'model', 'small');
+    expect(sentTo.n1).toHaveLength(1);
+    expect(sentTo.n1[0].startsWith('Continue: the app summary')).toBe(true);
+    expect(sentTo.n1[0]).toContain('## Always remember\nBe brief');
+    expect(sentTo.n1[0]).toContain('wait for me');
+    expect(deps.quick.archive).not.toHaveBeenCalled();
+    expect(final.kind).toBe('done');
+    expect(final.text).toContain('could not write a summary');
+  });
+
+  it('uses the app’s summary at once when the old agent cannot even be asked', async () => {
+    const { deps, sentTo } = world({ pane: { lane: 'acp' } });
+    deps.quick.switchBrief = vi.fn(async () => 'Continue: the app summary');
+    const real = mocked(deps.send).getMockImplementation()!;
+    mocked(deps.send).mockImplementation(async (id: string, text: string) => {
+      if (id === 'p1') throw new Error('Out of usage');
+      return real(id, text);
+    });
+    expect((await go(deps)).kind).toBe('done');
+    expect(sentTo.n1[0]).toContain('Continue: the app summary');
+  });
+});

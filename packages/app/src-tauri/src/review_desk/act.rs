@@ -160,7 +160,7 @@ fn merged_sentence(io: &dyn DeskIo, files: usize, merged_into: &str, planned: &s
 
 /// Throw away (SPEC 3.5 D). The window calls this only when the 10 s Undo window ends. For a folder item the three
 /// rules of Restore are read again as part of the fresh read, at this moment.
-pub fn throw_away(io: &dyn DeskIo, raw_key: &str, fingerprint: &str) -> Result<ActView, OperationError> {
+pub fn throw_away(io: &dyn DeskIo, raw_key: &str, fingerprint: &str, force: bool) -> Result<ActView, OperationError> {
     let key = parse_key(raw_key)?;
     let _busy = Busy::begin(io, &key)?;
     let item = fresh(io, &key, fingerprint)?;
@@ -178,7 +178,7 @@ pub fn throw_away(io: &dyn DeskIo, raw_key: &str, fingerprint: &str) -> Result<A
             "Threw the run away.".to_string()
         }
         Throw::Restore { pane_id, checkpoint_id, .. } => {
-            io.restore(pane_id, checkpoint_id)?;
+            io.restore(pane_id, checkpoint_id, force)?;
             let marked = set_mark(io, pane_id, item.finished_at_ms, How::ThrownAway);
             let mut text = "Put your files back to how they were before this work.".to_string();
             if marked.is_err() {

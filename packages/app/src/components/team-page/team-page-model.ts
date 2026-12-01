@@ -105,6 +105,8 @@ export interface LinkStatus {
   action: 'reconnect' | 'move' | null;
   /** For the move button: the relay address to move the team to. */
   moveTo?: string | null;
+  /** Offer the owner the two ways to connect: their own address, or a new relay. */
+  choices?: boolean;
   /** The label of that button. */
   actionLabel: string | null;
   /** Why the last try failed (the kind, not words), for the fix run and the note to the person's agent. */
@@ -156,7 +158,7 @@ export function linkStatus(state: Pick<TeamState, 'transport' | 'link' | 'enable
     const move = opts.admin === true ? opts.workingRelay ?? null : null;
     const who = opts.admin !== true ? t('teamHub.link.who.goneMember') : move ? t('teamHub.link.who.goneMove', { to: move.host }) : t('teamHub.link.who.goneNone');
     const why = t('teamHub.link.why.relayGone', { host, who });
-    return { ...base, host, icon: 'warn', title: t('teamHub.link.offline.host', { host }), reason: why, why, problem: problemKind, action: move ? 'move' : null, moveTo: move?.address ?? null, actionLabel: move ? t('teamHub.link.moveTo', { host: move.host }) : null };
+    return { ...base, host, icon: 'warn', title: t('teamHub.link.offline.host', { host }), reason: why, why, problem: problemKind, choices: opts.admin === true, action: move ? 'move' : null, moveTo: move?.address ?? null, actionLabel: move ? t('teamHub.link.moveTo', { host: move.host }) : null };
   }
   const problem = problemKind ? t(PROBLEM_REASON[problemKind], { host, who: opts.admin === true ? t('teamHub.link.who.owner') : t('teamHub.link.who.member') }) : null;
   // The button says what it will do: a relay that forgot the team is set up again by the team's owner, anything else is just tried again.

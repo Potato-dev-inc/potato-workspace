@@ -131,6 +131,12 @@ fn manifest_of(store: &Path, handle: &str) -> Option<Manifest> {
     serde_json::from_str(&fs::read_to_string(manifest_path(store, handle)).ok()?).ok()
 }
 
+/// The project the trial copy in `folder` was made from; `None` when `folder` is not a trial copy.
+pub fn origin_of(folder: &Path) -> Option<String> {
+    let parent = folder.parent().filter(|p| p.file_name().is_some_and(|n| n == "trial-copies"))?;
+    manifest_of(parent.parent()?, folder.file_name()?.to_str()?).map(|m| m.origin)
+}
+
 /// What the copy changed since it was made. `None` when the copy is gone.
 pub fn changes(store: &Path, handle: &str) -> Option<Changed> {
     let manifest = manifest_of(store, handle)?;

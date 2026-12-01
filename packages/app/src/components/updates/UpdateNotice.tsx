@@ -2,7 +2,7 @@
 // The file downloads first ("Downloading 42%"); if an agent is working then, the notice says which ones stop and asks:
 // Restart now, or When agents finish. A failed update says why in a plain sentence and the app keeps running. If the agents
 // were already stopped, it says so and offers to reopen the chats.
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
 import { useLanguage, useT } from '../../i18n';
 import { ErrorCard } from '../common/ErrorCard';
@@ -103,28 +103,45 @@ const CLOSABLE = ['available', 'failed', 'error', 'stopped', 'ready'];
 /** A failed check says so for a few seconds, then goes (the next check tries again anyway). */
 const FAILED_SHOWS_MS = 8000;
 
-/** `floating`: the notice sits over the corner of the app (not inside the Settings row). While it does, the page says so, (it lands in the in-flow slot at the bottom of the main column when there is one). */
-export function UpdateNoticeView({ state, floating = true }: { state: AppUpdateState; floating?: boolean }) {
-  const t = useT();
-  const { phase, offer } = state;
+/**
+ * A line about the app at the bottom of the main column: closed once per `key`, and drawn in the in-flow slot when there
+ * is one, so it takes its own height and covers nothing (else the toast column, else the corner).
+ */
+export function useCornerNotice(key: string, wanted: boolean, floating = true) {
   const [, again] = useState(0);
-  const key = `${phase}:${offer?.version ?? ''}`;
-  const closed = floating && dismissedNotices.has(key);
-  const shown = !(phase === 'idle' || phase === 'none' || phase === 'checking') && !closed;
+  const shown = wanted && !(floating && dismissedNotices.has(key));
   const close = () => {
     dismissedNotices.add(key);
     rememberDismissed();
     again((n) => n + 1);
   };
+  const [column, setColumn] = useState<Element | null>(null);
+  useLayoutEffect(() => setColumn(floating ? (document.querySelector('.ck-update-slot') ?? document.querySelector('.ck-toasts')) : null), [floating, shown]);
+  return { shown, close, place: (node: ReactElement) => (column ? createPortal(node, column) : node) };
+}
+
+/** The cross at the end of a floating notice. */
+export function NoticeClose({ onClick }: { onClick: () => void }) {
+  const t = useT();
+  return (
+    <button type="button" className="app-update-x" aria-label={t('overview.update.dismiss')} title={t('overview.update.dismiss')} onClick={onClick}>
+      ×
+    </button>
+  );
+}
+
+/** `floating`: the notice sits over the corner of the app (not inside the Settings row). While it does, the page says so, (it lands in the in-flow slot at the bottom of the main column when there is one). */
+export function UpdateNoticeView({ state, floating = true }: { state: AppUpdateState; floating?: boolean }) {
+  const t = useT();
+  const { phase, offer } = state;
+  const key = `${phase}:${offer?.version ?? ''}`;
+  const { shown, close, place } = useCornerNotice(key, !(phase === 'idle' || phase === 'none' || phase === 'checking'), floating);
   useEffect(() => {
     if (!floating || phase !== 'failed') return undefined;
     const id = window.setTimeout(close, FAILED_SHOWS_MS);
     return () => window.clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [floating, phase, key]);
-  // One column for every corner note: the notice goes into the toast column when there is one, so the two never overlap.
-  const [column, setColumn] = useState<Element | null>(null);
-  useLayoutEffect(() => setColumn(floating ? (document.querySelector('.ck-update-slot') ?? document.querySelector('.ck-toasts')) : null), [floating, shown]);
   useEffect(() => {
     if (!shown || !floating) return;
     const root = document.documentElement;
@@ -141,6 +158,11 @@ export function UpdateNoticeView({ state, floating = true }: { state: AppUpdateS
           <button type="button" className="app-update-btn" onClick={() => void state.update()}>
             {t('overview.update.update')}
           </button>
+          {floating && (
+            <button type="button" className="app-update-btn app-update-btn--quiet" onClick={close}>
+              {t('overview.update.later')}
+            </button>
+          )}
         </>
       )}
       {phase === 'downloading' && <DownloadingView state={state} />}
@@ -183,12 +205,8 @@ export function UpdateNoticeView({ state, floating = true }: { state: AppUpdateS
           action={offer ? { label: t('overview.update.tryAgain'), onClick: () => void state.update() } : undefined}
         />
       )}
-      {floating && CLOSABLE.includes(phase) && (
-        <button type="button" className="app-update-x" aria-label={t('overview.update.dismiss')} title={t('overview.update.dismiss')} onClick={close}>
-          ×
-        </button>
-      )}
+      {floating && CLOSABLE.includes(phase) && <NoticeClose onClick={close} />}
     </div>
   );
-  return column ? createPortal(node, column) : node;
+  return place(node);
 }

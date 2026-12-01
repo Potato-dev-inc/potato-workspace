@@ -1,5 +1,6 @@
 // Shared shapes for "Check my setup". A check turns one status read into rows; a row is one plain sentence and at most
 // one fix button. Checks never run a command themselves: they only call the `SetupCheckDeps` they are given.
+import type { MessageKey } from '../../i18n/en';
 import type { AddonList } from '../acpAddon';
 import type { AgentHealth } from '../agent-health';
 import type { OwnLogin } from '../../components/settings/agents/ownSignIn';
@@ -18,7 +19,20 @@ export interface FixAction {
   agentId?: string;
 }
 
+/** How to say a row again in another language. No `key`: the sentence came from the backend and stays as it is. */
+export interface RowWords {
+  key?: MessageKey;
+  vars?: Record<string, string>;
+  /** When it was tested (epoch ms), said as `{time}`. */
+  at?: number;
+  /** The check, said as `{name}`. */
+  group?: 'bridge' | 'agents' | 'addons';
+  /** The fix button's words. */
+  fix?: MessageKey;
+}
+
 export interface CheckRow {
+  say?: RowWords;
   /** Stable id, used as the React key and in tests. */
   id: string;
   status: CheckStatus;

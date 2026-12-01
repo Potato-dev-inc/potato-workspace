@@ -67,10 +67,11 @@ describe('Settings in a narrow window', () => {
     expect(narrow).toMatch(/\.cockpit\[data-settings-open\] > \.ck-side, \.cockpit\[data-settings-open\] > \.ck-resize--side \{ display: none/);
   });
   it('the settings page itself is one column with the nav as a select', () => {
-    expect(narrow).toMatch(/\.settings\.settings--inline \{ grid-template-columns: minmax\(0, 1fr\)/);
+    expect(flat(css)).toMatch(/\.settings\[data-narrow\] \{ grid-template-columns: minmax\(0, 1fr\)/);
   });
   it('the narrow rules come after the wide inline rule, so they win at equal specificity', () => {
     expect(css.lastIndexOf('@media (max-width: 599px)')).toBeGreaterThan(css.indexOf('.settings.settings--inline {'));
+    expect(css.indexOf('.settings[data-narrow] {')).toBeGreaterThan(css.indexOf('.settings.settings--inline {'));
   });
 });
 
@@ -78,12 +79,14 @@ describe('Diagnostics review is a real dialog', () => {
   const css = read('settings.css');
   it('is fixed to the window, opaque, capped at 85vh (divided by the UI scale) with a scrolling body', () => {
     expect(rule(css, '.settings .st-scrim.st-diag-scrim')).toMatch(/position:\s*fixed/);
+    // Height cap, body scroll and fixed buttons are shared with the What's new sheet (.st-diag-outer).
+    expect(css).toMatch(/\.st-sheet\.st-diag-sheet,\s*\.settings \.st-sheet\.st-diag-outer\s*\{/);
+    expect(rule(css, '.settings .st-sheet.st-diag-outer')).toMatch(/max-height:\s*calc\(calc\(85vh \/ var\(--ui-scale, 1\)\)\)/);
     const sheet = rule(css, '.settings .st-sheet.st-diag-sheet');
-    expect(sheet).toMatch(/max-height:\s*calc\(calc\(85vh \/ var\(--ui-scale, 1\)\)\)/);
     expect(sheet).toMatch(/background:\s*var\(--window\)/);
     expect(sheet).toMatch(/backdrop-filter:\s*none/);
-    expect(rule(css, '.settings .st-sheet.st-diag-sheet .st-diag-body')).toMatch(/overflow-y:\s*auto/);
-    expect(rule(css, '.settings .st-sheet.st-diag-sheet .st-diag-actions')).toMatch(/flex:\s*none/);
+    expect(rule(css, '.settings .st-sheet.st-diag-outer .st-diag-body')).toMatch(/overflow-y:\s*auto/);
+    expect(rule(css, '.settings .st-sheet.st-diag-outer .st-diag-actions')).toMatch(/flex:\s*none/);
   });
 });
 

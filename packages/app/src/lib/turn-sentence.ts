@@ -25,6 +25,7 @@ function part(t: T, p: string, reviewFiles?: number | null): string {
     'the run was cancelled': 'r10.turn.runCancelled',
     'ended with an error': 'r10.turn.endedError',
     'now idle': 'r10.turn.idle',
+    stopped: 'r10.turn.stopped',
     'now waiting for you': 'r10.turn.waitingYou',
   };
   return fixed[p] ? t(fixed[p]) : p;
@@ -46,5 +47,7 @@ const BRANCH_LINE = 'Branch: you are starting a new line of work from an earlier
 export function turnTitle(t: T, title: string): string {
   // A branch chat starts from a brief whose first line the backend writes in English; its title would say so in every language.
   if (title.startsWith(BRANCH_LINE)) return t('r23ui.branch.title') + title.slice(BRANCH_LINE.length);
-  return /, now (idle|waiting)|^\S.* (edited \d+ files?|made no file changes|worked for)\b/.test(title) ? turnSentence(t, title) : title;
+  // The title Rust gives a finished copy that has no task text.
+  if (title === 'Finished agent work') return t('r25.b.rd.finishedWork');
+  return /, (now (idle|waiting)|stopped\.$)|^\S.* (edited \d+ files?|made no file changes|worked for)\b/.test(title) ? turnSentence(t, title) : title;
 }

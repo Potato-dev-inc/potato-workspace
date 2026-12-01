@@ -2,7 +2,7 @@
 // row. It shows the current step, time running, files changed, usage, the last line, the plan progress and, when the
 // agent waits, its question (low-risk yes/no answers can be given right here). Buttons: Open to the side, Stop.
 // It never takes focus, closes when the pointer leaves, and has no motion when the person asked for less.
-import { useEffect, useState, type MouseEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { useT } from '../../i18n';
 import type { CockpitApi } from '../../hooks/useCockpit';
 import type { TurnSummary } from '../../lib/cockpit-api';
@@ -10,6 +10,7 @@ import { paneUsage, type PaneUsage } from '../../lib/pane-usage';
 import { usePlanProgress } from '../../lib/planProgress';
 import { gestureOf } from '../../lib/user-gesture';
 import { PlanLine } from '../common/PlanLine';
+import { pageZoom } from '../common/Floating';
 import { stateText } from './model';
 import { peekModel } from './peek-model';
 import '../../styles/cockpit-peek.css';
@@ -50,6 +51,16 @@ export function PeekCard({
     };
   }, [paneId]);
   const plan = usePlanProgress(paneId);
+  const card = useRef<HTMLDivElement>(null);
+  // The card's height is known only once drawn (and grows as usage arrives): move it up if it runs past the bottom.
+  useLayoutEffect(() => {
+    const el = card.current;
+    if (!el) return;
+    el.style.top = '';
+    const box = el.getBoundingClientRect();
+    const z = pageZoom();
+    if (box.bottom > window.innerHeight - 8 * z) el.style.top = `${Math.max(8, (window.innerHeight - box.height) / z - 8)}px`;
+  });
   if (!pane) return null;
 
   const model = peekModel({ status, activity: c.activities?.[paneId], since: c.statusSince.get(paneId), now: c.now, lastTurn, usage, prompt: c.prompts[paneId] });
@@ -61,6 +72,7 @@ export function PeekCard({
 
   return (
     <div
+      ref={card}
       className="ck-peek"
       role="group"
       aria-label={t('peek.label', { name: title })}

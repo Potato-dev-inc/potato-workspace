@@ -273,3 +273,22 @@ fn secret_prompt_table_matches_real_prompts_only() {
         assert_eq!(is_secret_prompt(line), expected, "is_secret_prompt({line:?})");
     }
 }
+
+#[test]
+fn a_chinese_request_with_a_number_and_no_spaces_is_a_title() {
+    assert_title("請幫我把第3頁的標題改成比較短的版本並且重新排版", Some("請幫我把第3頁的標題改成比較短的版本並且重新排版"));
+}
+
+#[test]
+fn a_brief_the_app_wrote_is_not_a_title() {
+    assert_title("Branch: you are starting a new line of work from an earlier point in a chat.", None);
+    assert_title("Continue: the task is in the fenced block below. It was handed over at a usage limit.", None);
+    assert_title("This chat continues from the earlier chat \"Fix login\".\nRead this file now: D:/p/note.md", None);
+    assert_title("Read this file now: D:/p/note.md\nTake it in fully.", None);
+}
+
+#[test]
+fn a_key_pasted_into_chinese_text_is_not_a_title() {
+    assert_title("金鑰是sk-abcdef1234567890abcd", None);
+    assert_title("修好第3版的登入問題然後把測試也一起補上謝謝你", Some("修好第3版的登入問題然後把測試也一起補上謝謝你"));
+}

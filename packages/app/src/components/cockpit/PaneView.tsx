@@ -9,6 +9,7 @@ import type { CockpitApi } from '../../hooks/useCockpit';
 import { confirmCloseEnabled, needsCloseConfirm } from '../../lib/close-policy';
 import { hasUnsentWork } from '../../lib/composerDraft';
 import { isFarKey } from '../../lib/host/placeKey';
+import { projectOfCwd } from '../../lib/ship-model';
 import { cockpitApi, type PaneRunInfo, type PaneTranscript, type TurnSummary } from '../../lib/cockpit-api';
 import { projectLabel, projectWithCopy, realFolderPath } from './shell-labels';
 import { useLoopGuard } from '../../lib/loop-guard';
@@ -41,7 +42,7 @@ import { useSettledStatus } from '../../hooks/useSettledStatus';
 import { HelperQuestions, helperQuestionIds } from './HelperQuestions';
 import { StallNotice } from './StallNotice';
 import { useStall } from '../../lib/stalls';
-import { formatElapsed, spinnerStatus, stateText } from './model';
+import { formatElapsed, spinnerStatus, stateText, turnStoppedNow } from './model';
 import { acpStatusWords } from './acp-pane';
 import { ChatCopyBar } from './ChatCopyBar';
 import { CheckCard } from './CheckCard';
@@ -115,6 +116,8 @@ import { composerBlock } from '../../lib/paneOutbox';
 import { onComposerInsert } from '../../lib/composer-insert';
 import { LiveChip } from './live/LiveChip';
 import { FileTab } from '../files/FileTab';
+import { closeFileOnEsc } from '../files/FileDock';
+import { closeDockPane, useTaskView } from '../../lib/task-view';
 import { ArtifactTab } from '../artifacts/ArtifactTab';
 import { ArtifactSide } from '../artifacts/ArtifactSide';
 import { setActiveArtifactPane } from '../../lib/artifact-side';
@@ -126,7 +129,7 @@ import { FileTabsBar } from '../files/FileTabsBar';
 import { ChatOutNote } from './ChatOutNote';
 import { openChatInWindow, useChatInWindow } from '../../lib/tab-windows';
 import { clearContentSearchRequest, usePendingContentSearch } from '../../lib/files-search-request';
-import { clearFileFocus, fileTabId, pathOfTab, usePaneFiles } from '../../lib/file-tabs';
+import { clearFileFocus, fileTabId, openFileTab, pathOfTab, usePaneFiles } from '../../lib/file-tabs';
 import { LiveStatusContext } from './live/useLiveRoom';
 
 type Tab = 'mission' | 'terminal' | 'chat' | 'changes' | 'transcript' | 'receipt' | 'history' | `file:${string}`;
@@ -422,6 +425,24 @@ export function PaneView({
     setTabRaw(fileTabId(ask.path));
     clearFileFocus(paneId, ask.nonce);
   }, [openFiles.focus, paneId]);
+  // A file in the dock (a click in the right panel) sits beside the chat: a file tab in front steps back for it. Where the
+  // window has no room for the right panel, and so for the dock, the file becomes a tab.
+  const dockState = useTaskView(paneId);
+  const dockFile = dockState?.panes.find((p) => p.kind === 'file');
+  const dockPath = dockFile?.kind === 'file' ? dockFile.path : null;
+  useEffect(() => {
+    if (dockPath === null) return;
+    if (!rail.fits) {
+      openFileTab(paneId, dockPath);
+      closeDockPane(paneId, 'file');
+    } else setTabRaw((cur) => (pathOfTab(cur) === null ? cur : home));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new click or a change of room, not a change of tab
+  }, [dockFile, rail.fits, paneId]);
+  // One file is never in two places: bringing its tab to the front takes it out of the dock.
+  useEffect(() => {
+    if (dockPath !== null && pathOfTab(tab) === dockPath) closeDockPane(paneId, 'file');
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a change of tab counts
+  }, [tab]);
   useEffect(() => {
     const path = pathOfTab(tab);
     if (path !== null && !openFiles.files.includes(path) && !openFiles.focus) {
@@ -516,6 +537,16 @@ export function PaneView({
   const since = c.statusSince.get(paneId);
   const prompt = c.prompts[paneId];
   const name = c.names.get(paneId) ?? info.agent_type;
+  // What the close question may promise: only a saved chat can be opened again; a copy's folder may go with the close.
+  const project = projectOfCwd(info.cwd)?.name;
+  const closeBody =
+    !isAcp || !acpState || acpState.conversation === null
+      ? t('pane.closeBody', { name })
+      : copyKind !== null
+        ? t('pane.closeBodyCopy', { name })
+        : isFarKey(paneId) || !project
+          ? t('pane.closeBodyReopenFar', { name })
+          : t('pane.closeBodyReopen', { name, project });
   // A far chat that ended "Probably signed out" while this PC lends that PC the agent: "Switch to the borrowed sign-in" starts it again on the lend.
   const lendAgent = (acpState?.agent || info.agent_type).toLowerCase();
   const farLendNode = /^dev:([^:]+):/.exec(paneId)?.[1];
@@ -545,12 +576,13 @@ export function PaneView({
   const elapsed = waiting && since ? formatElapsed(c.now - since) : null;
   // A far chat that ended while its PC was off is "Ended" in grey, never a red "Stopped".
   const farEnded = host.ended === true;
+  const turnStopped = turnStoppedNow(shownStatus, lastTurn) || (isAcp && shownStatus === 'idle' && acpState?.lastTurn === 'interrupted');
   const stateLine = farEnded
     ? t('r21fn.ended.word')
     : isAcp
     ? waiting && elapsed
       ? `${acpStatusWords(shownStatus)} · ${elapsed}`
-      : acpStatusWords(shownStatus)
+      : acpStatusWords(shownStatus, turnStopped, acpState?.lastTurn === 'failed')
     : waiting && elapsed
       ? t('pane.needsYouElapsed', { elapsed })
       : stateText(shownStatus);
@@ -641,6 +673,8 @@ export function PaneView({
   // Esc leaves alone what has its own Esc: a text box, the editor, a menu or a card.
   const moreView = tab === 'transcript' || tab === 'receipt' || tab === 'history';
   const backToAgent = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    // Esc closes the dock's file first.
+    if (dockPath !== null && rail.visible && !dockState?.collapsed && closeFileOnEsc(e, paneId)) return;
     if ((pathOfTab(tab) === null && !moreView) || e.defaultPrevented) return;
     if (e.key === '1' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
       e.preventDefault();
@@ -949,7 +983,7 @@ export function PaneView({
                 slashWaiting={isAcp && !!acpState && ['starting', 'resuming', 'dormant'].includes(acpState.phase)}
                 sessionReady={isAcp && acpState?.phase === 'idle'}
                 onWarm={isAcp ? () => void acp.warm?.(paneId)?.catch(() => undefined) : undefined}
-                composerTop={isAcp ? <AcpConfigChips paneId={paneId} state={acpState} api={acp} /> : undefined}
+                composerTop={isAcp ? <AcpConfigChips paneId={paneId} state={acpState} api={acp} onOtherProvider={handoff ? (agentId, model) => handoff.switchTo(paneId, { agentId, model }) : undefined} otherOff={handoff?.otherOff(paneId, host)} /> : undefined}
               />
             </div>
           )}
@@ -1020,6 +1054,7 @@ export function PaneView({
               now={c.now}
               notify={c.notify}
               agentName={name}
+              chatTitle={heading.primary}
               sharedWith={panesSharingFolder(c.registry.paneList, c.names, paneId)}
               onWhatBroke={onWhatBroke}
               onSeeDay={onSeeDay}
@@ -1061,6 +1096,8 @@ export function PaneView({
             copy={copyKind ? { kind: copyKind } : null}
             canCreatePr={!!worktree}
             worktree={worktree}
+            turnStopped={turnStopped}
+            turnFailed={isAcp && acpState?.lastTurn === 'failed'}
             ask={pane.status === 'waiting_input' ? (acpState?.permissions?.[0]?.title ?? (asking ? dockHeadline : t('pane.question'))) : null}
             onAnswer={() => {
               setTab('chat');
@@ -1202,7 +1239,7 @@ export function PaneView({
             <h2 className="ck-section" id="ck-close-t">
               {t('pane.closeAsk', { name })}
             </h2>
-            <p className="ck-sub">{confirm === 'draft' ? t('pane.closeDraftBody', { name }) : t('pane.closeBody', { name })}</p>
+            <p className="ck-sub">{confirm === 'draft' ? t('pane.closeDraftBody', { name }) : closeBody}</p>
             <div className="ck-sheet-actions">
               <button type="button" className="ck-btn ck-btn--secondary" autoFocus onClick={() => setConfirm(false)}>
                 {confirm === 'draft' ? t('pane.keepOpen') : t('pane.keepRunning')}

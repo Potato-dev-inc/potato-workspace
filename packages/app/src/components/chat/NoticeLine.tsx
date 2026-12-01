@@ -2,6 +2,7 @@
 // rules. Plain text only: a link's address is the tooltip, not a link.
 
 import { useT } from '../../i18n';
+import { backendText } from '../../lib/backendWords';
 
 export interface NoticeLineProps {
   text: string;
@@ -14,7 +15,7 @@ export function NoticeLine({ text, kind, url }: NoticeLineProps) {
   const t = useT();
   const isError = kind === 'error';
   // The app's own automatic restart is worded here, in the person's language; the text from the app is English.
-  const shown = kind === 'restarted' ? t('chatUx.restarted') : text;
+  const shown = kind === 'restarted' ? t('chatUx.restarted') : backendText(text);
   return (
     <div className="flex items-center gap-2 py-0.5 text-[11px] text-pm-muted ck-chat-notice" data-notice={kind}>
       <span aria-hidden="true" className="h-px flex-1 bg-pm-border ck-chat-rule" />

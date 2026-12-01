@@ -41,11 +41,29 @@ afterEach(async () => {
   await h.unmount();
 });
 
+/** The page waits for a press before it starts the link or makes a code. */
+const show = async () => {
+  await click(q('[data-testid="connect-show-code"]'));
+  await settle(10);
+};
 const made = () => vi.mocked(tauri.createMobilePairingSession).mock.calls.length;
 
 describe('My phone: the giant code', () => {
+  it('opening the page starts no link and makes no code until Show code is pressed', async () => {
+    const t = fakeTunnel(quick({ state: 'stopped', public_url: null }));
+    await h.mount(makeApi({ tunnel: t.api }));
+    await settle(10);
+    expect(made()).toBe(0);
+    expect(t.calls.restart).toBe(0);
+    expect(text('[data-testid="connect-show-code"]')).toBe('Show code');
+    await show();
+    expect(t.calls.restart).toBe(1);
+    expect(q('[data-testid="connect-show-code"]')).toBeNull();
+  });
+
   it('no phone: one line, one giant code in the middle, nothing to choose or type', async () => {
     await h.mount(makeApi({ tunnel: fakeTunnel(quick()).api }));
+    await show();
     expect(text('[data-testid="connect-simple-lead"]')).toBe('Scan this with your phone camera.');
     const hero = q('[data-testid="connect-phone-hero"]')!;
     expect(hero.querySelector('canvas[data-testid="connect-qr"]')).not.toBeNull();
@@ -65,6 +83,7 @@ describe('My phone: the giant code', () => {
   it('a phone is added: the hero gives way to the phone row, and a fresh code is only made inside the Add a phone sheet', async () => {
     const phones: PairedDeviceInfo[] = [];
     await h.mount(makeApi({ tunnel: fakeTunnel(quick()).api, phones }));
+    await show();
     expect(made()).toBe(1);
     phones.push(PHONE);
     await act(async () => window.dispatchEvent(new Event(DEVICES_CHANGED_EVENT)));
@@ -97,12 +116,14 @@ describe('My phone: the giant code', () => {
       qr_payload: { v: 1, u: bridgeUrl, pk: 'a2V5', c: 'K7Q2M9XD', e: 4_000_000_000 },
     }));
     await h.mount(makeApi({ tunnel: fakeTunnel(quick()).api }));
+    await show();
     await settle(30);
     expect(made()).toBe(1);
   });
 
   it('codes are made only while the window is looked at: blurred stops them and hides the code, coming back makes a fresh one', async () => {
     await h.mount(makeApi({ tunnel: fakeTunnel(quick()).api }));
+    await show();
     expect(made()).toBe(1);
     await act(async () => window.dispatchEvent(new Event('blur')));
     await settle(4);
@@ -117,9 +138,11 @@ describe('My phone: the giant code', () => {
 
   it('a link that fails falls back to the quick one and says so; a linked one is always used', async () => {
     await h.mount(makeApi({ tunnel: fakeTunnel(stable('failed')).api }));
+    await show();
     expect(text('[data-testid="connect-simple-temp"]')).toBe('Using a link that can change for now.');
     expect(vi.mocked(tauri.createMobilePairingSession).mock.calls[0]![0]).toContain('quick-one.trycloudflare.com');
     await h.remount(makeApi({ tunnel: fakeTunnel(stable('linked')).api }));
+    await show();
     expect(q('[data-testid="connect-simple-temp"]')).toBeNull();
     expect(vi.mocked(tauri.createMobilePairingSession).mock.calls.at(-1)![0]).toBe(`${WORKER}/bridge`);
   });
@@ -130,6 +153,7 @@ describe('My phone: when the code cannot be made', () => {
     const bad = () => quick({ state: 'error', error: 'cloudflared exited with code 1' });
     const t = fakeTunnel(bad(), (n) => (n >= 2 ? quick() : bad()));
     await h.mount(makeApi({ tunnel: t.api }));
+    await show();
     expect(text('[data-testid="connect-simple-status"]')).toBe("Your phone can't reach this PC.");
     expect(q('[data-testid="connect-qr"]')!.closest('.cn-qr')!.hasAttribute('hidden')).toBe(true);
     expect(q('[data-testid="connect-problem-details"]')).toBeNull();
@@ -147,6 +171,7 @@ describe('My phone: when the code cannot be made', () => {
     const refused = quick({ state: 'error', error: 'Too soon.', problem: 'too_soon', retry_in_secs: 300 });
     const t = fakeTunnel(refused, () => refused);
     await h.mount(makeApi({ tunnel: t.api }));
+    await show();
     await click(q('[data-testid="connect-fix"]'));
     await settle(6);
     expect(text('[data-testid="connect-backoff"]')).toBe('Try again in about 5 min.');

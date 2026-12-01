@@ -52,7 +52,7 @@ pub fn respond(rt: &Runtime, method: &str, segments: &[&str], param: &dyn Fn(&st
         })()),
         ("POST", ["timeline", "point", "restore"]) => Some((|| {
             let (project, key, id) = point()?;
-            super::go_back(rt, &project, &key, &id).map(|r| (200, serde_json::to_value(r).unwrap_or_default())).map_err(refuse)
+            super::go_back(rt, &project, &key, &id, false).map(|r| (200, serde_json::to_value(r).unwrap_or_default())).map_err(refuse)
         })()),
         // A literal word after `point` is never a date.
         ("GET", ["timeline", date]) if *date != "point" => Some(super::day_view(rt, date).map(|v| (200, serde_json::to_value(v).unwrap_or_default())).map_err(refuse)),

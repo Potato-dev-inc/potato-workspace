@@ -82,6 +82,12 @@ describe('Settings pages in Traditional Chinese have no visible English', () => 
 
   it('the Labs list on the Labs page names every early feature in Chinese', async () => {
     const main = await page('labs');
+    // The areas start closed; a search lists every match, the ones with their own settings too.
+    const search = main.querySelector<HTMLInputElement>('.st-labs-search input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, '。');
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    });
     const names = Array.from(main.querySelectorAll('.st-labs-name')).map((el) => el.textContent ?? '');
     expect(names.length).toBeGreaterThan(4);
     for (const name of names) expect(/[一-鿿]/.test(name) || name === 'Telegram', name).toBe(true);

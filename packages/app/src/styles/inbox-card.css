@@ -352,10 +352,11 @@
   margin: 0;
 }
 
-/* Narrow cards (under about 420px): the title is one line that ends in an ellipsis and never wraps one word per line.
+/* Narrow cards (under about 420px): a title takes up to two lines, then ends in an ellipsis; it never wraps one word per line.
    The risk word and the age move down to the meta line, next to the agent and project. The answers take two rows
    (the plain "Always allow..." answer gets its own), and Details / Open sit right-aligned on a row of their own. */
-.cockpit .ib-list > li {
+.cockpit .ib-list > li,
+.cockpit .ib-rows > li {
   container-type: inline-size;
 }
 @container (max-width: 420px) {
@@ -366,13 +367,23 @@
     grid-column: 2 / -1;
     grid-row: 1;
     min-width: 0;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: normal;
+  }
+  .cockpit .ib-rows .ib-row-tt {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   /* A question and a consent are sentences the person must read to the end (who, what): they keep their lines. */
   .ib-card[data-kind='question'] .ib-title,
   .ib-card[data-kind='consent'] .ib-title {
+    display: block;
     white-space: pre-wrap;
   }
   .ib-card .ib-meta {

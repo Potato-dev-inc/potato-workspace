@@ -740,11 +740,15 @@ fn a_kill_in_the_middle_of_a_turn_loses_nothing_and_offers_continue() {
     assert!(texts.contains(&crate::acp::chat::INTERRUPTED.to_string()), "{texts:?}");
     assert!(items.iter().any(|i| matches!(i, crate::session_chat::ChatItem::TurnEnd { id, outcome: crate::session_chat::TurnOutcome::Interrupted, .. } if id == "end:2")), "{ids:?}");
     assert_eq!(chat.state()["interruptedTurn"], true);
+    // "Continue" can name what was asked, and the resting chat does not read as done.
+    assert_eq!(chat.state()["interruptedRequest"], "slow");
+    assert_eq!(chat.state()["lastTurn"], "interrupted");
 
     // "Continue" is the person's click: a normal message. The new turn is numbered after the old ones.
     chat.send("Continue where you left off.").expect("a message goes in");
     assert!(wait_until(30, || chat.items().iter().any(|i| i.id() == "end:3")), "{:?}", chat.items().iter().map(|i| i.id().to_string()).collect::<Vec<_>>());
     assert_eq!(chat.state()["interruptedTurn"], false);
+    assert_eq!(chat.state()["lastTurn"], "completed");
     let after: Vec<String> = chat.items().iter().map(|i| i.id().to_string()).collect();
     for id in &ids {
         assert!(after.contains(id), "{id} was replaced by the new turn: {after:?}");

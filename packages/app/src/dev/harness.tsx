@@ -109,6 +109,8 @@ export async function bootHarness(name: string): Promise<() => JSX.Element> {
       else window.localStorage.setItem('pm.cockpit.everSpawned', '1');
       // The sidebar's saved choices (pins, projects, folds, grouping) must not leak from one scenario into the next.
       for (const key of ['pm.sidebar.pinned', 'pm.sidebar.projects', 'pm.sidebar.projectsFolded', 'pm.sidebar.groupBy']) window.localStorage.removeItem(key);
+      // The scenarios were drawn with the right panel open; the app's own default is closed.
+      window.localStorage.setItem('pm.sessionRail.open', '1');
       for (const [key, value] of Object.entries(scenario.storage ?? {})) window.localStorage.setItem(key, value);
     } catch {
       /* storage blocked: the first-run hint stays off */

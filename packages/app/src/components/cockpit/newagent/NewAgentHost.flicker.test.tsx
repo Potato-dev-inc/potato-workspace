@@ -76,6 +76,17 @@ async function render(where: WhereProps) {
   await act(async () => root.render(<NewAgentHost c={fakeApi()} where={where} project={null} />));
   await settle(6);
 }
+describe('Recent in <project> on the New agent page', () => {
+  it('names an open chat by its title, as the sidebar does', async () => {
+    const c = fakeApi();
+    const info = { id: 'p1', agent_type: 'codex', status: 'idle', cwd: 'D:/code/mine', created_at: 1, last_output_at: 2, title: 'Round the cart total' };
+    Object.assign(c, { registry: { paneList: [{ info, status: 'idle' }], panes: new Map([['p1', { info, status: 'idle' }]]), initialReady: true }, names: new Map([['p1', 'Codex 1']]) });
+    await act(async () => root.render(<NewAgentHost c={c} project={{ path: 'D:/code/mine', name: 'mine' }} />));
+    await settle(6);
+    expect(q('[data-testid="na-recent"] .ck-na-line-main')?.textContent).toBe('Round the cart total');
+  });
+});
+
 async function pickMac(fake: DevicesFake) {
   await click(q('[data-testid="na-folder"]'));
   await settle(4);

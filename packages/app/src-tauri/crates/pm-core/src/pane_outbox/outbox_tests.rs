@@ -905,6 +905,37 @@ mod scripted {
     }
 }
 
+// ---- run 23 -----------------------------------------------------------------------------------------------------
+
+#[test]
+fn a_message_behind_a_chat_that_is_waking_up_says_so() {
+    let host = Fake::new(busy());
+    *host.pulse.lock() = Some(Pulse { replies: 0, waking: true });
+    let outbox = outbox(&host);
+    let message = outbox.send("p", "hello").unwrap();
+    waiting_for(&outbox, &message.id, WAIT_WAKING);
+    *host.pulse.lock() = Some(Pulse { replies: 0, waking: false });
+    waiting_for(&outbox, &message.id, WAIT_BUSY);
+}
+
+#[test]
+fn sending_the_same_words_again_replaces_the_failed_copy() {
+    let host = Fake::new(ready());
+    *host.attempt.lock() = Attempt::Failed("Project budget reached.".into());
+    let outbox = outbox(&host);
+    let first = outbox.send("p", "blocked").unwrap();
+    until_state(&outbox, &first.id, State::Failed);
+    let other = outbox.send("p", "something else").unwrap();
+    until_state(&outbox, &other.id, State::Failed);
+    assert!(state(&outbox, &first.id).is_some(), "other words leave it listed");
+    *host.attempt.lock() = Attempt::Sent;
+    let again = outbox.send("p", "blocked").unwrap();
+    assert!(state(&outbox, &first.id).is_none(), "no second Send for words that were sent again");
+    assert!(state(&outbox, &other.id).is_some());
+    until_state(&outbox, &again.id, State::Sent);
+    assert_eq!(host.typed(), ["blocked"]);
+}
+
 // ---- editing a waiting message ----------------------------------------------------------------------------------
 
 #[test]
@@ -1049,4 +1080,58 @@ fn the_support_text_lists_the_last_decisions_without_repeats() {
     let text = outbox.support_text("p");
     assert_eq!(text.matches("wait: The agent is working").count(), 1, "{text}");
     assert!(text.contains("deliver"), "{text}");
+}
+
+// ---- unsent messages outlive the app ----
+
+#[test]
+fn a_waiting_message_comes_back_held_after_a_restart_and_nothing_sends_it() {
+    let dir = std::env::temp_dir().join(format!("pm-r25chat-queued-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let file = dir.join("pane-outbox.json");
+    let host = Fake::new(busy());
+    let first = Outbox::stored(host.clone(), fast(), Some(file.clone()));
+    let queued = first.send("p", "after the kill").unwrap();
+    // Forced kill: no orderly end, only what is on disk.
+    let ready_host = Fake::new(ready());
+    let next = Outbox::stored(ready_host.clone(), fast(), Some(file.clone()));
+    let held = state(&next, &queued.id).expect("still listed");
+    assert_eq!((held.state, held.error.as_deref()), (State::Failed, Some(HELD_NOT_SENT)));
+    // A new message to a ready agent goes in; the held one stays put.
+    let fresh = next.send("p", "typed now").unwrap();
+    until_state(&next, &fresh.id, State::Sent);
+    assert_eq!(ready_host.typed(), vec!["typed now".to_string()]);
+    // The first outbox is a dead process in this story: let its worker end before anyone else writes the file,
+    // or a last save of its stale list could bring the discarded message back.
+    first.inner.closed.store(true, std::sync::atomic::Ordering::SeqCst);
+    until("the first worker to end", || !first.inner.panes.lock().get("p").is_some_and(|q| q.worker));
+    drop(first);
+    // Still held after one more restart, and gone for good once discarded.
+    let third = Outbox::stored(Fake::new(ready()), fast(), Some(file.clone()));
+    assert_eq!(state(&third, &queued.id).map(|m| m.state), Some(State::Failed));
+    assert_eq!(third.cancel("p", &queued.id).unwrap().state, State::Cancelled);
+    let fourth = Outbox::stored(Fake::new(ready()), fast(), Some(file));
+    assert!(fourth.list("p").is_empty());
+}
+
+#[test]
+fn sending_a_held_message_again_replaces_it_and_a_quit_that_failed_it_still_holds_it() {
+    let dir = std::env::temp_dir().join(format!("pm-r25chat-requeued-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let file = dir.join("pane-outbox.json");
+    let host = Fake::new(busy());
+    let first = Outbox::stored(host.clone(), fast(), Some(file.clone()));
+    let queued = first.send("p", "quit with me").unwrap();
+    // The Quit path: the pane goes away first, the worker marks the message failed.
+    *host.look.lock() = None;
+    until_state(&first, &queued.id, State::Failed);
+    until("the failure is on disk", || std::fs::read_to_string(&file).is_ok_and(|s| s.contains(FAIL_CLOSED)));
+    drop(first);
+    let ready_host = Fake::new(ready());
+    let next = Outbox::stored(ready_host.clone(), fast(), Some(file.clone()));
+    assert_eq!(state(&next, &queued.id).unwrap().error.as_deref(), Some(HELD_NOT_SENT));
+    let again = next.send("p", "quit with me").unwrap();
+    until_state(&next, &again.id, State::Sent);
+    assert!(state(&next, &queued.id).is_none());
+    until("nothing is left on disk", || std::fs::read_to_string(&file).is_ok_and(|s| s == "{}"));
 }

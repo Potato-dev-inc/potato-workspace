@@ -11,6 +11,7 @@ import type { CockpitApi } from '../../hooks/useCockpit';
 import { PaneView, forgetRememberedTabs } from './PaneView';
 import { Palette } from './Palette';
 import { resetFileTabs } from '../../lib/file-tabs';
+import { resetTaskViews } from '../../lib/task-view';
 import { resetFileDrafts } from '../../lib/file-drafts';
 import { resetContentSearchRequest } from '../../lib/files-search-request';
 import { useEnglish } from '../../i18n/test-utils';
@@ -90,8 +91,10 @@ let root: Root;
 beforeEach(() => {
   useEnglish();
   window.localStorage.clear();
+  window.localStorage.setItem('pm.sessionRail.open', '1'); // the right panel is closed until asked for
   forgetRememberedTabs();
   resetFileTabs();
+  resetTaskViews();
   resetFileDrafts();
   resetContentSearchRequest();
   searchResult = HITS;
@@ -144,12 +147,12 @@ describe('search inside files, in the right panel', () => {
     await act(async () => list.querySelectorAll<HTMLButtonElement>('[data-testid="files-content-hit"]')[1].click());
     await flush();
     await flush();
-    expect(host.querySelector('.ck-ftab:not(.ck-ftab--agent) [role="tab"]')?.textContent).toBe('auth.ts');
+    expect(host.querySelector('[data-slot="file"] .ck-file-name')?.textContent).toBe('auth.ts');
     expect(invoke).toHaveBeenCalledWith('files_read', { paneId: 'p', path: 'src/auth.ts' });
     expect(host.querySelector('[data-testid="file-code"]')?.getAttribute('data-line')).toBe('40');
   });
 
-  it('a second hit of the same file moves the open tab to the new line, without a second tab', async () => {
+  it('a second hit of the same file moves the open file to the new line, without a second view', async () => {
     await openInsideMode();
     await typeInto(filter(), 'needle');
     await wait(450);
@@ -161,7 +164,7 @@ describe('search inside files, in the right panel', () => {
     await act(async () => hits()[1].click());
     await flush();
     expect(host.querySelector('[data-testid="file-code"]')?.getAttribute('data-line')).toBe('40');
-    expect(host.querySelectorAll('.ck-ftab:not(.ck-ftab--agent)')).toHaveLength(1);
+    expect(host.querySelectorAll('[data-testid="file-tab"]')).toHaveLength(1);
   });
 
   it('waits for two characters, says when nothing matches, and says when the list was cut', async () => {

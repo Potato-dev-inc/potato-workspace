@@ -5,6 +5,8 @@ import { previewLabel } from '../../lib/pane-preview';
 import { pointApi } from '../../lib/point-api';
 import { agentLabel, useAgentRegistry } from '../../lib/agentRegistry';
 import { requestChatJump } from '../../lib/chatJump';
+import { closedChatsAcross, folderName, tauriClosedChatsApi, useClosedChats, type ClosedChatsApi } from '../../lib/closedChats';
+import { errorSentence } from '../../lib/sayError';
 import { isFarKey } from '../../lib/host/placeKey';
 import type { FarChatRow } from '../../lib/host/farChats';
 import { requestContentSearch } from '../../lib/files-search-request';
@@ -17,8 +19,9 @@ import { useChatSearch } from '../../hooks/useChatSearch';
 import { useChatFacets } from '../../hooks/useChatFacets';
 import { dropShortcut, hasChatFilters, mergeChatFilters, parseChatQuery, type ChatFilters } from '../../lib/chatFilters';
 import '../../styles/cockpit-chat-search.css';
+import { ACP_LANE } from '../../lib/acpChat';
 import { ChatHitDetail, ChatHitRows, SEARCH_CHATS_TITLE } from './ChatHits';
-import { bindingLabel } from '../../lib/shortcuts';
+import { bindingLabel, formatKey, isMacPlatform } from '../../lib/shortcuts';
 import { nextNeedingPane, paneLastUsed, rankPanes, stepPane } from '../../lib/pane-order';
 import { NeedsYouContext } from '../../hooks/useNeedsYou';
 import { useKeybindingsVersion } from '../../hooks/useKeybindings';
@@ -31,7 +34,8 @@ import { isCompanionPaneId } from './companion/model';
 import { isListedAgentPane } from '../../lib/pane-helpers';
 import { useOpenedStandbyPanes } from '../../lib/standbyHelpers';
 import { requestPaneAction } from '../../lib/pane-actions';
-import { matchesQuery, stateText } from './model';
+import { liveLine, matchesQuery, rankByTitle, stateText, turnStoppedNow } from './model';
+import { LastTurnContext } from './away-context';
 import { settingsShortcuts } from './palette-shortcuts';
 import { useMissionsEnabled } from '../../lib/missions';
 import { chatAgentIds } from '../../lib/chatFirst';
@@ -45,13 +49,14 @@ import type { CompanionView } from '../../lib/companion';
 import { useT } from '../../i18n';
 import { stateWord } from '../../lib/companion';
 import { Avatar } from '../companion/Avatar';
-import { t as tr } from '../../i18n';
+import { t as tr, type MessageKey } from '../../i18n';
+import { en } from '../../i18n/en';
 import { isAway, openDeskSheet, useDeskAway } from '../../lib/desk-away';
 import { openTour, requestGuide } from '../../whatsnew/store';
 
 interface Item {
   id: string;
-  group: 'Panes' | 'New agent' | 'Terminals' | 'Actions';
+  group: 'Panes' | 'Closed chats' | 'New agent' | 'Terminals' | 'Actions';
   title: string;
   desc?: string;
   icon: ReactNode;
@@ -62,6 +67,16 @@ interface Item {
 }
 
 const NO_ITEMS: never[] = [];
+
+const GROUPS = { Panes: 'r24.pal.gPanes', 'Closed chats': 'r24.pal.gClosed', 'New agent': 'r24.pal.gNew', Terminals: 'r24.pal.gTerm', Actions: 'r24.pal.gActions' } as const;
+
+/** A row with a fixed id says its title and hint in the app's language (the English text stays what finds it by keywords). */
+function inLanguage(item: Item): Item {
+  const title = `r24.pal.${item.id}.t`;
+  if (!(title in en)) return item;
+  const desc = `r24.pal.${item.id}.d`;
+  return { ...item, title: tr(title as MessageKey), desc: desc in en && item.desc === (en as Record<string, string>)[desc] ? tr(desc as MessageKey) : item.desc };
+}
 
 export type PaletteMode = 'commands' | 'chats';
 
@@ -79,6 +94,7 @@ export function Palette({
   onOpenReview,
   onReviewRiskiest,
   onOpenStore,
+  onOpenToday,
   onUndoLastTurn,
   onWhatBroke,
   onOpenWelcome,
@@ -92,6 +108,8 @@ export function Palette({
   openFar,
   farSelected,
   farChats,
+  closedChatsApi = tauriClosedChatsApi,
+  onReopenedFar,
 }: {
   c: CockpitApi;
   /** `chats`: open straight in "Search all chats" (Ctrl+Shift+F by default). */
@@ -111,6 +129,8 @@ export function Palette({
   onOpenReview?: () => void;
   /** Opens the Review Desk on its first row (the riskiest item). Absent: no such action. */
   onReviewRiskiest?: () => void;
+  /** Opens the Today page (Labs). Absent: no Today action. */
+  onOpenToday?: () => void;
   /** Opens the Agent Store. Absent: no Agent Store action. */
   onOpenStore?: () => void;
   /** Opens the restore confirmation for the pane's last turn (never restores by itself). */
@@ -137,12 +157,25 @@ export function Palette({
   farSelected?: string | null;
   /** The chats of the other PCs that are online, as this PC lists them: each is a row that opens it (through `openFar`). */
   farChats?: readonly FarChatRow[];
+  /** The closed chats of this PC (list, reopen). Replaceable in tests. */
+  closedChatsApi?: ClosedChatsApi;
+  /** A closed chat of another PC was reopened: open it once that PC lists it. */
+  onReopenedFar?: (key: string) => void;
 }) {
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState(0);
   const [mode, setMode] = useState<PaletteMode>(initialMode);
   // A hit whose pane is gone, shown read-only.
   const [closedHit, setClosedHit] = useState<ChatHit | null>(null);
+  const closedApi = useMemo(() => closedChatsAcross(closedChatsApi, farHosts ?? []), [closedChatsApi, farHosts]);
+  // Read again when a hit is picked, and when the backend says chats changed (a close is recorded a moment after the pane goes).
+  const hitId = closedHit?.paneId ?? '';
+  // Typing in the commands list also looks at closed chats by title, so Search finds them like it finds open ones.
+  const wantClosed = mode === 'commands' && query.trim() !== '';
+  const hitApi = useMemo(() => (hitId || wantClosed ? closedApi : { ...closedApi, list: async () => [] }), [closedApi, hitId, wantClosed]);
+  const { chats: closedChats } = useClosedChats(hitApi, hitId);
+  const canReopen = !!closedHit && closedChats.some((chat) => chat.id === closedHit.paneId);
+  const reopening = useRef(false);
   const listing = useAgentRegistry();
   // The chips (picked here) and the typed shortcuts (`agent:`, `in:`, `from:`) make one set of filters.
   const [chips, setChips] = useState<ChatFilters>({});
@@ -169,6 +202,7 @@ export function Palette({
   const guideOn = useGuideEnabled();
   // The panes that need you list first, then the one you used last. The hints follow the keys you chose.
   const needsYou = useContext(NeedsYouContext) ?? NO_ITEMS;
+  const lastTurn = useContext(LastTurnContext);
   const keysVersion = useKeybindingsVersion();
   const t = useT();
   const openedStandbyPanes = useOpenedStandbyPanes();
@@ -199,11 +233,14 @@ export function Palette({
       if (isCompanionPaneId(id)) continue;
       const agentName = c.names.get(id) ?? p.info.agent_type;
       const heading = paneHeading(p.info, agentName);
+      // The same line as the sidebar row, so a finished chat never reads "Idle" here and "Done" there.
+      const done = lastTurn.get(id);
+      const state = liveLine({ status: p.status, asking: waiting.has(id), doneAgoMs: done?.end.kind === 'idle' ? c.now - done.endedAtMs : undefined, stopped: turnStoppedNow(p.status, done), chat: p.info.lane === ACP_LANE });
       out.push({
         id: `pane:${id}`,
         group: 'Panes',
         title: heading.primary,
-        desc: `${paneSubline(p.info, agentName, projectWithCopy(p.info.cwd), multiLogin)} · ${waiting.has(id) ? t('pane.needsYou') : stateText(p.status)}`,
+        desc: `${paneSubline(p.info, agentName, projectWithCopy(p.info.cwd), multiLogin)} · ${state}`,
         icon: <AgentLogo id={p.info.agent_type} name={agentName} size={14} decorative />,
         run: () => c.select(id),
       });
@@ -229,10 +266,10 @@ export function Palette({
       const row: Item = {
         id: `new:${e.type}`,
         group: e.shell ? 'Terminals' : 'New agent',
-        title: `New ${e.label}`,
-        desc: c.readyAgents.has(e.type) ? 'Opens instantly' : undefined,
+        title: t('r24.pal.newRow', { label: e.label }),
+        desc: c.readyAgents.has(e.type) ? t('r24.pal.opensNow') : undefined,
         icon: <IconPlus />,
-        hint: c.readyAgents.has(e.type) ? 'ready' : undefined,
+        hint: c.readyAgents.has(e.type) ? t('r24.pal.ready') : undefined,
         run: () => void c.newAgent(e.type),
       };
       if (e.shell) shellRows.push(row);
@@ -273,7 +310,7 @@ export function Palette({
         title: 'Stop this agent',
         desc: c.names.get(sel),
         icon: <IconStop />,
-        hint: '⌃C',
+        hint: formatKey('Ctrl+C', isMacPlatform()),
         run: () => void c.interrupt(sel),
       });
       // The pane menu's actions (the sidebar row's right-click menu has the same ones), for the selected pane.
@@ -304,6 +341,7 @@ export function Palette({
           id: 'act:undo',
           group: 'Actions',
           title: 'Undo last turn…',
+          keywords: 'undo restore revert last turn',
           desc: 'Restore files to before the last turn. The agent keeps its memory.',
           icon: <IconReflow />,
           run: () => onUndoLastTurn(sel),
@@ -325,21 +363,25 @@ export function Palette({
         id: 'act:undo',
         group: 'Actions',
         title: 'Undo last turn…',
+        keywords: 'undo restore revert last turn',
         desc: 'Restore files to before the last turn. The agent keeps its memory.',
         icon: <IconReflow />,
         run: () => onUndoLastTurn(farSelected),
       });
+    }
+    if (onUndoLastTurn && !out.some((row) => row.id === 'act:undo')) {
+      out.push({ id: 'act:undo-first', group: 'Actions', title: t('inbox.undoLastTurn'), keywords: 'undo', desc: t('gs.undo.needChat'), icon: <IconReflow />, run: () => c.notify(t('gs.undo.needChat')) });
     }
     for (const p of c.registry.paneList) {
       const id = p.info.id;
       if (isCompanionPaneId(id)) continue;
       for (const pv of c.previews?.[id] ?? []) {
         const agent = c.names.get(id) ?? p.info.agent_type;
-        const failed = (e: unknown) => c.notify(typeof e === 'string' ? e : 'Could not open the preview');
+        const failed = (e: unknown) => c.notify(typeof e === 'string' ? e : t('r24.pal.previewFail'));
         out.push({
           id: `preview:${id}:${pv.port}`,
           group: 'Actions',
-          title: `Open preview: ${agent} ${previewLabel(pv)}`,
+          title: t('r24.pal.preview', { agent, label: previewLabel(pv) }),
           desc: pv.url,
           icon: <IconGlobe />,
           run: () => void pointApi.openPreview(id, pv.port).catch(failed),
@@ -347,8 +389,8 @@ export function Palette({
         out.push({
           id: `point:${id}:${pv.port}`,
           group: 'Actions',
-          title: `Point and fix in the preview: ${agent} ${previewLabel(pv)}`,
-          desc: 'Click the part that is wrong, then say what should change',
+          title: t('r24.pal.point', { agent, label: previewLabel(pv) }),
+          desc: t('r24.pal.pointDesc'),
           keywords: 'point fix pick element change',
           icon: <IconGlobe />,
           run: () => void pointApi.openPreview(id, pv.port, true).catch(failed),
@@ -399,7 +441,7 @@ export function Palette({
         desc: 'Ends the room now. The link stops working.',
         keywords: 'live room share stream stop end',
         icon: <IconStop />,
-        run: () => void liveRoomApi.stop().catch((e: unknown) => c.notify(e instanceof Error ? e.message : 'Could not stop the Live Room')),
+        run: () => void liveRoomApi.stop().catch((e: unknown) => c.notify(e instanceof Error ? e.message : t('r24.pal.liveFail'))),
       });
     } else if (liveStatus !== undefined) {
       out.push({
@@ -538,6 +580,17 @@ export function Palette({
         run: onOpenScores,
       });
     }
+    if (onOpenToday) {
+      out.push({
+        id: 'act:today',
+        group: 'Actions',
+        title: t('sidebar.today'),
+        desc: t('timeline.sub'),
+        keywords: 'today timeline day history go back undo',
+        icon: <IconChart />,
+        run: onOpenToday,
+      });
+    }
     if (onOpenTeam) {
       out.push({
         id: 'act:team',
@@ -603,27 +656,45 @@ export function Palette({
       {
         id: 'act:mode',
         group: 'Actions',
-        title: c.mode === 'orchestration' ? 'Switch to Individual mode' : 'Switch to Orchestration mode',
-        desc: c.mode === 'orchestration' ? 'Every pane in its own window' : 'Every pane in this window',
+        title: t(c.mode === 'orchestration' ? 'r24.pal.act:mode-ind.t' : 'r24.pal.act:mode-orch.t'),
+        desc: t(c.mode === 'orchestration' ? 'r24.pal.act:mode-ind.d' : 'r24.pal.act:mode-orch.d'),
         icon: <IconLayers />,
         run: () => void c.setMode(c.mode === 'orchestration' ? 'individual' : 'orchestration'),
       },
       {
         id: 'act:theme',
         group: 'Actions',
-        title: isDarkTheme(c.theme) ? 'Switch to light theme' : 'Switch to dark theme',
+        title: t(isDarkTheme(c.theme) ? 'r24.pal.act:theme-light.t' : 'r24.pal.act:theme-dark.t'),
         icon: isDarkTheme(c.theme) ? <IconSun /> : <IconMoon />,
         run: () => void c.toggleTheme(),
       },
     );
     // One row per id: a repeated id makes React keep stale copies of the row while you type.
     const seen = new Set<string>();
-    return out.filter((i) => (seen.has(i.id) ? false : (seen.add(i.id), true)));
-  }, [c, terminals, laneView, onOpenDoctor, onStopAll, onOpenMemory, onOpenPlans, onOpenScores, onOpenTeam, onOpenReview, onReviewRiskiest, onOpenStore, onUndoLastTurn, farSelected, farChats, openFar, onWhatBroke, onOpenWelcome, onStartCrew, onOpenShortcuts, onOpenInbox, needsYou, openedStandbyPanes, keysVersion, missionsOn, nightOn, guideOn, onOpenMorning, companions, onOpenCompanion, onNewCompanion, liveStatus, liveOn, deskAway, deskStore, t]);
+    return out.filter((i) => (seen.has(i.id) ? false : (seen.add(i.id), true))).map(inLanguage);
+  }, [c, terminals, laneView, onOpenDoctor, onStopAll, onOpenMemory, onOpenPlans, onOpenScores, onOpenTeam, onOpenReview, onReviewRiskiest, onOpenStore, onOpenToday, onUndoLastTurn, farSelected, farChats, openFar, onWhatBroke, onOpenWelcome, onStartCrew, onOpenShortcuts, onOpenInbox, needsYou, openedStandbyPanes, keysVersion, missionsOn, nightOn, guideOn, onOpenMorning, companions, onOpenCompanion, onNewCompanion, liveStatus, liveOn, deskAway, deskStore, lastTurn, t]);
 
+  const closedItems = useMemo<Item[]>(() => {
+    if (!wantClosed) return [];
+    return closedChats
+      .filter((chat) => chat.title)
+      .map((chat) => ({
+        id: `closed:${chat.id}`,
+        group: 'Closed chats' as const,
+        title: chat.title!,
+        desc: `${chat.label} · ${folderName(chat.cwd)}${chat.where ? ` · ${chat.where}` : ''}`,
+        icon: <AgentLogo id={chat.agent} name={chat.label} size={14} decorative />,
+        run: () => void reopenClosed(chat.id),
+      }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantClosed, closedChats]);
   const filtered = useMemo(
-    () => items.filter((i) => matchesQuery(`${i.title} ${i.desc ?? ''} ${i.keywords ?? ''} ${i.group}`, query)),
-    [items, query],
+    () =>
+      rankByTitle(
+        [...items, ...closedItems].filter((i) => matchesQuery(`${i.title} ${i.desc ?? ''} ${i.keywords ?? ''} ${i.group}`, query)),
+        query,
+      ),
+    [items, closedItems, query],
   );
 
   const count = mode === 'chats' ? chats.hits.length : filtered.length;
@@ -669,6 +740,33 @@ export function Palette({
     c.select(hit.paneId);
   };
 
+  // A closed chat found by its title: bring it back and show it.
+  const reopenClosed = async (id: string) => {
+    try {
+      const paneId = await closedApi.reopen(id);
+      if (isFarKey(paneId)) onReopenedFar?.(paneId);
+      else c.select(paneId);
+    } catch (e) {
+      c.notify(errorSentence(e));
+    }
+  };
+
+  const reopenHit = async () => {
+    if (!closedHit || reopening.current) return;
+    reopening.current = true;
+    try {
+      const paneId = await closedApi.reopen(closedHit.paneId);
+      onClose();
+      requestChatJump(paneId, closedHit.itemId);
+      if (isFarKey(paneId)) onReopenedFar?.(paneId);
+      else c.select(paneId);
+    } catch (e) {
+      c.notify(errorSentence(e));
+    } finally {
+      reopening.current = false;
+    }
+  };
+
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
@@ -678,7 +776,9 @@ export function Palette({
       setIndex((i) => (count ? (i - 1 + count) % count : 0));
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (mode === 'chats') chooseHit(chats.hits[index]);
+      if (closedHit) {
+        if (canReopen) void reopenHit();
+      } else if (mode === 'chats') chooseHit(chats.hits[index]);
       else choose(filtered[index]);
     } else if (e.key === 'Escape') {
       e.preventDefault();
@@ -705,17 +805,20 @@ export function Palette({
           className="ck-palette-input"
           autoFocus
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setClosedHit(null);
+          }}
           onKeyDown={onKeyDown}
-          placeholder={mode === 'chats' ? 'Search what was said · agent:, in:, from:' : 'Switch pane, start an agent, run an action'}
-          aria-label={mode === 'chats' ? SEARCH_CHATS_TITLE : 'Search commands'}
+          placeholder={mode === 'chats' ? t('r24.pal.phChats') : t('r24.pal.phCmds')}
+          aria-label={mode === 'chats' ? t('r24.pal.act:search-chats.t') : t('r24.pal.ariaCmds')}
           role="combobox"
           aria-expanded="true"
           aria-controls="ck-palette-list"
         />
         {mode === 'chats' && (
           <div className="ck-palette-mode">
-            <span>{SEARCH_CHATS_TITLE}</span>
+            <span>{t('r24.pal.act:search-chats.t')}</span>
             <span className="ck-palette-mode-note">{t('r21.sw.chatsYouHaveOpened')}</span>
           </div>
         )}
@@ -723,7 +826,7 @@ export function Palette({
           <ChatFilterChips filters={filters} facets={facets} agentName={(id) => agentLabel(listing, id)} onPick={pickChip} />
         )}
         {closedHit && (
-          <ChatHitDetail hit={closedHit} agentName={agentLabel(listing, closedHit.agent)} now={Date.now()} onBack={() => setClosedHit(null)} />
+          <ChatHitDetail hit={closedHit} agentName={agentLabel(listing, closedHit.agent)} now={Date.now()} onBack={() => setClosedHit(null)} onOpen={canReopen ? () => void reopenHit() : undefined} />
         )}
         <div className="ck-palette-list" id="ck-palette-list" role="listbox" ref={listRef} hidden={!!closedHit}>
           {mode === 'chats' && (
@@ -731,14 +834,14 @@ export function Palette({
               {chats.hits.length === 0 && (
                 <p className="ck-sub ck-pad">
                   {!query.trim() && !hasChatFilters(filters)
-                    ? 'Type to search every chat you have opened.'
+                    ? t('r24.pal.typeChats')
                     : chats.state === 'searching'
-                      ? 'Searching…'
+                      ? t('r24.pal.searching')
                       : chats.state === 'failed'
-                        ? 'Search is not available right now.'
+                        ? t('r24.pal.searchFailed')
                         : chats.state === 'off'
-                          ? 'Search is off — turn it on in Settings'
-                          : 'No matches'}
+                          ? t('r24.pal.searchOff')
+                          : t('r21.sw.noMatches')}
                 </p>
               )}
               <ChatHitRows
@@ -757,7 +860,7 @@ export function Palette({
             lastGroup = item.group;
             return (
               <div key={item.id}>
-                {header && <div className="ck-caption">{header}</div>}
+                {header && <div className="ck-caption">{t(GROUPS[header])}</div>}
                 <div
                   role="option"
                   aria-selected={i === index}

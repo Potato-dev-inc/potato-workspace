@@ -6,6 +6,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Crew, CrewAgents, CrewStartOutcome, CrewSummary, CrewsApi } from '../../../lib/crews-api';
 import { StartCrewSheet } from './StartCrewSheet';
+import { setLanguagePref } from '../../../i18n';
+import { useEnglish } from '../../../i18n/test-utils';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -99,6 +101,31 @@ const radio = (name: string) => [...host.querySelectorAll<HTMLElement>('[role="r
 const select = (role: string) => host.querySelector<HTMLSelectElement>(`select[aria-label="Agent for ${role}"]`)!;
 
 describe('StartCrewSheet', () => {
+  it('has no English of its own in zh-TW, here or in the copy it opens', async () => {
+    setLanguagePref('zh-TW', false);
+    // Names and words that are data (crews, roles, agents, tasks, the backend's own problem line) stay as they are.
+    const data = /The agent "gone" for Lead is not set up here\.|Review team|Broken crew|Wizard Made|wizard_made|Alpha|Beta|gone|Checker|Lead|Fixer|Summarizer|Plan|Check|Fix|Sum|folder|AI|git|diff/g;
+    const own = () => {
+      const attrs = [...host.querySelectorAll('[aria-label], [title]')].flatMap((e) => [e.getAttribute('aria-label'), e.getAttribute('title')]);
+      const text = [...host.querySelectorAll('*')].flatMap((e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent));
+      return [...text, ...attrs].join(' ').replace(data, '').match(/[A-Za-z]{2,}/g);
+    };
+    try {
+      await render(api({ list: vi.fn(async () => []) }));
+      expect(own()).toBeNull();
+      act(() => root.unmount());
+      root = createRoot(host);
+      await render(api());
+      expect(own()).toBeNull();
+      await act(async () => host.querySelector<HTMLButtonElement>('[title*="修好測試"]')!.click());
+      await act(async () => {});
+      expect(host.querySelector('[data-testid="crew-role"]')).not.toBeNull();
+      expect(own()).toBeNull();
+    } finally {
+      useEnglish();
+    }
+  });
+
   it('lists my crews and the starters in their own sections, flags a broken one, and picks the first usable one', async () => {
     await render(api());
     const mineGroup = host.querySelector<HTMLElement>('[aria-label="My crews"]')!;
@@ -226,6 +253,13 @@ describe('StartCrewSheet', () => {
   it('removes a crew and reads the list again', async () => {
     const a = api();
     await render(a);
+    await act(async () => button('Remove').click());
+    // Asked first: nothing is deleted yet, and Cancel leaves the crew.
+    expect(a.remove).not.toHaveBeenCalled();
+    expect(host.textContent).toContain('Remove Broken crew?');
+    await act(async () => button('Cancel').click());
+    expect(a.remove).not.toHaveBeenCalled();
+    await act(async () => button('Remove').click());
     await act(async () => button('Remove').click());
     expect(a.remove).toHaveBeenCalledWith('broken');
     expect(a.list).toHaveBeenCalledTimes(2);

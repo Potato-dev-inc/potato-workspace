@@ -257,3 +257,23 @@ describe('ReviewDetail when the patch cannot be read (zh-TW)', () => {
     expect(host.textContent).not.toContain('Ask to fix');
   });
 });
+
+describe('ReviewDetail: a shared folder', () => {
+  it('says which other chat changed files that are in this list, in both languages', async () => {
+    const note = () => host.querySelector('.ck-rd-detail-extra')?.textContent ?? '';
+    await render(<ReviewDetail item={ITEM} api={fakeApi()} />);
+    expect(note()).toBe('');
+    const shared = { ...ITEM, alsoChanged: [{ paneId: 'pane-2', title: 'fix login' }] };
+    await render(<ReviewDetail item={shared} api={fakeApi()} />);
+    expect(note()).toBe('Another chat (fix login) also changed files here. They are included in this list.');
+    // The sidebar's name wins; a closed chat with no name is still told.
+    await render(<ReviewDetail item={shared} paneTitle={() => 'Sidebar name'} api={fakeApi()} />);
+    expect(note()).toContain('(Sidebar name)');
+    await render(<ReviewDetail item={{ ...ITEM, alsoChanged: [{ paneId: 'pane-2', title: '' }] }} api={fakeApi()} />);
+    expect(note()).toBe('Another chat also changed files here. They are included in this list.');
+    useChinese();
+    await render(<ReviewDetail item={{ ...shared }} api={fakeApi()} />);
+    expect(note()).toBe('其他對話（fix login）也改過這裡的檔案。這些檔案包含在這份清單中。');
+    useEnglish();
+  });
+});

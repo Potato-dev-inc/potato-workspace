@@ -8,6 +8,8 @@ export interface ChatMeta {
   sending: boolean;
   /** How long the last finished turn took (ms), or null. */
   doneMs: number | null;
+  /** The last turn was stopped. */
+  stopped?: boolean;
   /** Steps in the agent's plan, or null when it gave none. */
   total: number | null;
   /** A short label from the chat's first message, or null. */
@@ -33,7 +35,7 @@ let version = 0;
 let labelsSnapshot: ReadonlyMap<string, string> = new Map();
 
 function same(a: ChatMeta, b: ChatMeta): boolean {
-  return a.sending === b.sending && a.doneMs === b.doneMs && a.total === b.total && a.label === b.label;
+  return a.sending === b.sending && a.doneMs === b.doneMs && a.stopped === b.stopped && a.total === b.total && a.label === b.label;
 }
 
 /** Merges the given fields into one chat's meta. A label is kept once known (the first message does not change). */

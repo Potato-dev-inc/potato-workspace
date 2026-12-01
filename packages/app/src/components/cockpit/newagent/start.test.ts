@@ -46,7 +46,7 @@ describe('runStart', () => {
     expect(seen[0]).toContain('chat-1');
   });
 
-  it('a chat with "Work on a copy" on asks for a separate copy; without it the call is as before', async () => {
+  it('a chat with "Work on a safe copy" on asks for a separate copy; without it the call is as before', async () => {
     const d = deps();
     await runStart(req({ runAs: 'chat', isolated: true }), d);
     expect(d.startChat).toHaveBeenCalledWith('alpha', '/work/p', undefined, true);
@@ -69,8 +69,14 @@ describe('runStart', () => {
   it('a chat that cannot start tells the person and sends nothing', async () => {
     const d = deps({ startChat: vi.fn(async () => Promise.reject(new Error('ACP_LABS_OFF: Chat sessions are off.'))) });
     expect(await runStart(req({ runAs: 'chat' }), d)).toBeNull();
-    expect(d.notify).toHaveBeenCalledWith('ACP_LABS_OFF: Chat sessions are off.');
+    expect(d.notify).toHaveBeenCalledWith('Chat sessions are off.');
     expect(d.send).not.toHaveBeenCalled();
+  });
+
+  it('a folder that is gone is said in plain words, with no error code', async () => {
+    const d = deps({ startChat: vi.fn(async () => Promise.reject('INVALID_ARGUMENT: The folder must be an existing folder (a full path).')) });
+    expect(await runStart(req({ runAs: 'chat' }), d)).toBeNull();
+    expect(d.notify).toHaveBeenCalledWith('That folder is not there any more. Pick another folder, then try again.');
   });
 
   it('a pane that did not start sends nothing (the starting view says why)', async () => {
@@ -100,7 +106,7 @@ describe('runStart', () => {
   it('the same words from a terminal start are just an error', async () => {
     const d = deps({ newAgent: vi.fn(async () => Promise.reject(new Error('ACP_SIGN_IN_NEEDED: x'))) });
     expect(await runStart(req(), d)).toBeNull();
-    expect(d.notify).toHaveBeenCalledWith('ACP_SIGN_IN_NEEDED: x');
+    expect(d.notify).toHaveBeenCalledWith('x');
   });
 });
 

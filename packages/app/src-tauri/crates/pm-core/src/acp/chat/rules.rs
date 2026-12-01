@@ -25,6 +25,7 @@ use crate::agent_rules::{self, fence, force_yes};
 #[derive(Default)]
 pub struct ChatRules {
     force_yes: AtomicBool,
+    yolo: AtomicBool,
     told: AtomicBool,
     /// The project a chat in a copy belongs to, until the copy is saved with the conversation.
     project_hint: Mutex<Option<String>>,
@@ -60,6 +61,28 @@ impl AcpChat {
             crate::audit::Who::Desktop,
             if on { "You turned Force yes on in a chat session" } else { "You turned Force yes off in a chat session" },
             json!({ "event": if on { "force_yes_on" } else { "force_yes_off" }, "pane_id": self.pane_id, "agent": self.agent_id }),
+        );
+        // Force yes off ends Yolo with it.
+        self.set_yolo(false);
+        self.host.state_changed(&self.pane_id, &self.state());
+    }
+
+    /// Whether Yolo (Force yes that also answers risky questions) is on: only ever on together with Force yes.
+    pub fn yolo(&self) -> bool {
+        self.rules.yolo.load(Ordering::SeqCst)
+    }
+
+    /// The person's Yolo switch. Needs Force yes on; a fence, a secret and a missing "allow once" still go to the person.
+    pub fn set_yolo(&self, on: bool) {
+        let on = on && self.force_yes();
+        if self.rules.yolo.swap(on, Ordering::SeqCst) == on {
+            return;
+        }
+        crate::audit::record(
+            crate::audit::Kind::AgentRules,
+            crate::audit::Who::Desktop,
+            if on { "You turned Yolo on in a chat session" } else { "You turned Yolo off in a chat session" },
+            json!({ "event": if on { "yolo_on" } else { "yolo_off" }, "pane_id": self.pane_id, "agent": self.agent_id }),
         );
         self.host.state_changed(&self.pane_id, &self.state());
     }
@@ -177,15 +200,19 @@ impl AcpChat {
         }
         let ask = force_yes::Ask { kind, title, paths: &paths, command: command.as_deref(), roots: &roots };
         let offered: Vec<(&str, &str)> = wait.options.iter().map(|o| (o.id.as_str(), o.kind.as_str())).collect();
-        match force_yes::decide(&ask, &offered) {
+        let yolo = self.yolo();
+        match force_yes::decide_with(&ask, &offered, yolo) {
             force_yes::Verdict::Allow { option_id } => {
                 self.rules.answered.lock().insert(wait.ask_id, format!("Auto-allowed: {what}"));
                 let mut detail = json!({ "event": "auto_allowed", "pane_id": self.pane_id, "agent": self.agent_id, "kind": kind });
+                if yolo {
+                    detail["level"] = json!("yolo");
+                }
                 if let Some(command) = command.as_deref() {
                     // The program and a short hash, never the text (the audit log keeps no command text).
                     detail["command"] = crate::audit::command_fingerprint(command);
                 }
-                crate::audit::record(crate::audit::Kind::AgentRules, crate::audit::Who::Desktop, "Force yes allowed an agent's request in a chat session", detail);
+                crate::audit::record(crate::audit::Kind::AgentRules, crate::audit::Who::Desktop, if yolo { "Yolo allowed an agent's request in a chat session" } else { "Force yes allowed an agent's request in a chat session" }, detail);
                 Some(Ruled::Allow { ask_id: wait.ask_id, option_id })
             }
             force_yes::Verdict::Ask(why) => {

@@ -115,6 +115,13 @@ pub fn wake_note(minion: &str, handle: &str) -> String {
     )
 }
 
+/// The one app-written note that wakes the agent of a minion whose turn ended (instead of the agent polling wait_agents).
+pub fn finished_note(minion: &str, handle: &str, how: &str) -> String {
+    format!(
+        "[Potato Workspace] Your helper {minion} {how}; its result is ready. Read it once with wait_agents or inspect_agent (handle {handle}) and tell the person. Do not poll."
+    )
+}
+
 /// What the minion's agent is told when the switch is off and an ask is refused.
 pub const REFUSED_NOTE: &str = "the setting that lets agents answer their minions' questions is off, so the minion was told no";
 

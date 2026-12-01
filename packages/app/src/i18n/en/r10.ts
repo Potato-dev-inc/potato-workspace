@@ -1,4 +1,4 @@
-// Words the run-10 live test found still in English under zh-TW (chat setting names, time units, Branch from here, more).
+// Words the run-10 live test found still in English under zh-TW (chat setting names, time units, Try another way from here, more).
 export const r10 = {
   'r10.chip.default': 'Default',
   'r10.chip.manual': 'Manual',
@@ -27,7 +27,7 @@ export const r10 = {
   'r10.unit.lt1m': '<1m',
   'r10.close': 'Close',
   'r10.cancel': 'Cancel',
-  'r10.branch.title': 'Branch from here',
+  'r10.branch.title': 'Try another way from here',
   'r10.branch.generic': 'Something went wrong. Try again.',
   'r10.branch.notHere': "Branching isn't available for this pane.",
   'r10.branch.noSavePoint': 'There is no save point for this turn. Save points are made while Undo is on.',
@@ -161,7 +161,8 @@ export const r10 = {
   'r10.turn.runFailed': 'the run failed',
   'r10.turn.runCancelled': 'the run was cancelled',
   'r10.turn.endedError': 'ended with an error',
-  'r10.turn.idle': 'now idle',
+  'r10.turn.stopped': 'stopped',
+  'r10.turn.idle': 'done',
   'r10.turn.waitingYou': 'now waiting for you',
   'r10.turn.waitingOn': 'now waiting: {prompt}',
   'r10.turn.join': ', ',
@@ -173,6 +174,10 @@ export const r10 = {
   'r11.rd.listLabel': 'Finished work, riskiest first',
   'r11.rd.loading': 'Loading…',
   'r11.rd.empty': 'Nothing to review. Finished work from your agents shows up here.',
+  'r24.rd.askChanged': 'Edited after the agent finished: {files}. Throw away anyway? That replaces those newer changes, and a copy is saved first. Nothing changes until you choose.',
+  'r25.rd.alsoChanged_one': 'Another chat ({names}) also changed files here. They are included in this list.',
+  'r25.rd.alsoChanged_other': 'Other chats ({names}) also changed files here. They are included in this list.',
+  'r25.rd.alsoChangedAnon': 'Another chat also changed files here. They are included in this list.',
   'r11.rd.throwing': 'Throwing away "{title}" in {s} s · ',
   'r11.rd.undoZ': 'Undo (Z)',
   'r11.rd.looked': 'Marked as looked at · ',

@@ -474,6 +474,7 @@ pub fn restore_panes(deps: &StartDeps) -> Vec<String> {
         let (Some(session), Some(record)) = (conversations.session(&id), conversations.record(&id)) else { continue };
         let Ok(cfg) = conversations.config_for(&record.agent) else { continue };
         let chat = AcpChat::build(&id, &cfg.label, session, deps.host.clone(), Some(conversations.clone()));
+        chat.session().seed_desired_config(&record.desired_config);
         chat.set_image_folder(std::path::Path::new(&record.cwd));
         chat.attach();
         if !cfg!(any(test, feature = "test-util")) {
@@ -499,6 +500,12 @@ pub fn restore_panes(deps: &StartDeps) -> Vec<String> {
             on_close,
         );
         chat.set_handles(handles);
+        // After the pane is listed: titles of panes that are not listed are dropped.
+        // A chat saved before titles were kept takes its first message from the journal.
+        let derived = || crate::acp::closed::first_user_message(&conversations.journal_path(&id)).and_then(|m| crate::ambient::title::derive_title(&m));
+        if let Some(title) = record.title.clone().or_else(derived) {
+            crate::hooks::get().pane_title_offer(&id, title, record.title_user);
+        }
         chat.init_rules();
         chat.set_started_by(record.started_by.as_deref());
         chat.restore_started(record.started_as.as_deref(), record.as_reason.as_deref());

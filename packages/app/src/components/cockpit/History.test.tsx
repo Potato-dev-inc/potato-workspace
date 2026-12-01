@@ -240,6 +240,16 @@ describe('history-model', () => {
   });
 });
 
+describe('Restore names the chat as the sidebar does', () => {
+  it('shows the chat title, not the agent name', async () => {
+    await act(async () => {
+      root.render(<History paneId="p1" status="idle" now={NOW} notify={vi.fn()} api={mockApi()} agentName="OpenCode" chatTitle="Create a file" />);
+    });
+    await click(host.querySelectorAll('.ck-hist-restore')[0]);
+    expect(host.querySelector('[role="alertdialog"]')!.textContent).toContain('Chat: Create a file');
+  });
+});
+
 describe('Restore warns when another pane works in the same folder', () => {
   const open = async (sharedWith: string[]) => {
     const api = mockApi();
@@ -252,12 +262,12 @@ describe('Restore warns when another pane works in the same folder', () => {
 
   it('shows the line naming the other agent when a pane shares the folder', async () => {
     const sheet = await open(['Codex']);
-    expect(sheet!.textContent).toContain('Codex also works in this folder. Its changes since then will be undone too.');
+    expect(sheet!.textContent).toContain('Codex also works in this folder. If it changed files since then, those changes will be undone too.');
   });
 
   it('names up to two agents, then "and N more"', async () => {
     expect((await open(['Codex', 'Claude']))!.textContent).toContain(
-      'Codex and Claude also work in this folder. Their changes since then will be undone too.',
+      'Codex and Claude also work in this folder. If they changed files since then, those changes will be undone too.',
     );
     expect((await open(['Codex', 'Claude', 'Kilo', 'Gemini']))!.textContent).toContain(
       'Codex, Claude and 2 more also work in this folder.',
@@ -286,6 +296,9 @@ describe('panes sharing a folder', () => {
       pane('c', 'D:/work/other'),
     ];
     expect(panesSharingFolder(panes, names, 'a')).toEqual(['Claude']);
+    // Named as the sidebar names them: the chat's title when it has one.
+    const titled = panes.map((p) => ({ info: { ...p.info, title: p.info.id === 'b' ? 'Create a file' : null } }));
+    expect(panesSharingFolder(titled, names, 'a')).toEqual(['Create a file']);
     expect(folderKey('D:\\Work\\billing-service\\')).toBe(folderKey('d:/work/billing-service'));
   });
 
@@ -374,7 +387,7 @@ describe('History: What broke the tests?', () => {
   });
 });
 
-describe('Branch from here on each row', () => {
+describe('Try another way from here on each row', () => {
   const branchButtons = () => Array.from(host.querySelectorAll<HTMLButtonElement>('.ck-hist-branch'));
   const sheetShown = () => host.querySelector('[data-testid="branch-sheet"]') !== null;
 
@@ -382,15 +395,16 @@ describe('Branch from here on each row', () => {
     sheet.spy.mockClear();
   });
 
-  it('each row has a Branch from here button next to Restore', async () => {
+  it('each row has a Try another way from here button next to Restore', async () => {
     await mount(mockApi());
     const rows = Array.from(host.querySelectorAll('.ck-hist-row'));
     expect(rows).toHaveLength(3);
     for (const row of rows) {
       const branch = row.querySelectorAll('.ck-hist-branch');
       expect(branch).toHaveLength(1);
-      expect(branch[0].textContent).toBe('Branch from here');
-      expect(row.querySelectorAll('.ck-hist-restore')).toHaveLength(1);
+      expect(branch[0].textContent).toBe('Try another way from here');
+      // A row that changed no files has nothing to restore.
+      expect(row.querySelectorAll('.ck-hist-restore')).toHaveLength(/No file changes/.test(row.textContent ?? '') ? 0 : 1);
     }
   });
 

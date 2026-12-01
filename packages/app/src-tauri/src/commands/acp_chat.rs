@@ -180,13 +180,13 @@ pub(crate) fn chat_set_agent_answering(pane_id: &str, allowed: bool) -> Result<V
 /// The person's Force yes switch for this chat (default off, or what the agent and project start with). A fence still
 /// holds, and a question the risk rules do not call low risk still comes to the person. Only this window reaches it.
 #[tauri::command]
-pub async fn acp_chat_set_force_yes(pane_id: String, on: bool) -> Result<Value, String> {
-    chat_set_force_yes(&pane_id, on)
+pub async fn acp_chat_set_force_yes(pane_id: String, on: bool, yolo: Option<bool>) -> Result<Value, String> {
+    chat_set_force_yes(&pane_id, on, yolo.unwrap_or(false))
 }
 
 /// The body of `acp_chat_set_force_yes`, also run for a paired PC (`pclink::calls`).
-pub(crate) fn chat_set_force_yes(pane_id: &str, on: bool) -> Result<Value, String> {
-    engine::chat_set_force_yes(pane_id, on)
+pub(crate) fn chat_set_force_yes(pane_id: &str, on: bool, yolo: bool) -> Result<Value, String> {
+    engine::chat_set_force_yes(pane_id, on, yolo)
 }
 
 /// "Don't ask again in this chat" for one kind of tool call (`on`), or "Turn back on". In memory for this chat only.

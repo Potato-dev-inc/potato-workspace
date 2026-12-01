@@ -72,6 +72,17 @@
 .cockpit .tpg-link-text:has(.ss-block) > .tpg-link-why {
   display: none;
 }
+.cockpit .tpg-connect {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px 16px;
+}
+.cockpit .tpg-connect > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
 .cockpit .tpg-link .cx-ico,
 .cockpit .tpg-link .cx-dot {
   flex: none;

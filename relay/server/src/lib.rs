@@ -936,7 +936,34 @@ async fn get_joins(State(relay): State<Arc<Relay>>, Path(team): Path<String>, ur
 
 /// The relay's routes.
 pub fn router(relay: Arc<Relay>) -> Router {
+    team_routes().merge(rooms::routes()).with_state(relay)
+}
+
+/// Health and the Team routes only (no Live Room): what the desktop app runs for its own team.
+pub fn team_router(relay: Arc<Relay>) -> Router {
+    team_routes().with_state(relay)
+}
+
+/// The invite page. The invite stays after `#` in the link, so it never reaches this server. The policy
+/// allows exactly the page's own style and script (their SHA-256); the Worker serves the same file.
+const JOIN_HTML: &str = include_str!("join.html");
+const JOIN_CSP: &str = "default-src 'none'; style-src 'sha256-XqT5RCnkwDXP6N33J20Rll2SQNDjfWp7oYuTUsP951A='; \
+    script-src 'sha256-mfepWMvh1sznbRyHlERLs2JnkM8khCv6KZHcB+D9NQU='; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+async fn join_page() -> Response {
+    let headers = [
+        ("content-type", "text/html; charset=utf-8"),
+        ("content-security-policy", JOIN_CSP),
+        ("cache-control", "no-store"),
+        ("referrer-policy", "no-referrer"),
+        ("x-content-type-options", "nosniff"),
+    ];
+    (headers, JOIN_HTML).into_response()
+}
+
+fn team_routes() -> Router<Arc<Relay>> {
     Router::new()
+        .route("/join", get(join_page))
         .route("/v1/health", get(health))
         .route("/v1/teams", post(register).layer(DefaultBodyLimit::max(8 * 1024)))
         .route("/v1/teams/{team}/acl", put(set_acl).layer(DefaultBodyLimit::max(64 * 1024)))
@@ -944,12 +971,15 @@ pub fn router(relay: Arc<Relay>) -> Router {
         .route("/v1/teams/{team}/envelopes", post(post_envelope).get(get_envelopes).layer(DefaultBodyLimit::max(MAX_ENVELOPE_BYTES)))
         .route("/v1/teams/{team}/ws", get(ws))
         .route("/v1/teams/{team}/joins", post(post_join).get(get_joins).layer(DefaultBodyLimit::max(MAX_JOIN_BYTES)))
-        .merge(rooms::routes())
-        .with_state(relay)
 }
 
 /// Serve on `listener` until the process ends. Sweeps expired mail every 10 minutes.
 pub async fn serve(listener: tokio::net::TcpListener, relay: Arc<Relay>) -> std::io::Result<()> {
+    let routes = router(relay.clone());
+    serve_routes(listener, relay, routes).await
+}
+
+async fn serve_routes(listener: tokio::net::TcpListener, relay: Arc<Relay>, routes: Router) -> std::io::Result<()> {
     let sweeper = relay.clone();
     tokio::spawn(async move {
         let mut tick = tokio::time::interval(Duration::from_secs(600));
@@ -962,7 +992,37 @@ pub async fn serve(listener: tokio::net::TcpListener, relay: Arc<Relay>) -> std:
             }
         }
     });
-    axum::serve(listener, router(relay).into_make_service_with_connect_info::<SocketAddr>()).await
+    axum::serve(listener, routes.into_make_service_with_connect_info::<SocketAddr>()).await
+}
+
+/// The Team routes ([`team_router`]) on a free loopback port in a background thread. Sending on (or
+/// dropping) the returned sender stops it and closes every open connection.
+pub fn start_local(config: Config) -> std::io::Result<(SocketAddr, oneshot::Sender<()>)> {
+    let relay = Relay::open(&config).map_err(std::io::Error::other)?;
+    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+    listener.set_nonblocking(true)?;
+    let addr = listener.local_addr()?;
+    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?;
+    let (stop, stopped) = oneshot::channel::<()>();
+    std::thread::Builder::new().name("pm-relay-local".into()).spawn(move || {
+        // Returning drops the runtime, which ends open WebSockets and long polls too.
+        runtime.block_on(async move {
+            let listener = match tokio::net::TcpListener::from_std(listener) {
+                Ok(listener) => listener,
+                Err(e) => return tracing::warn!(error = %e, "relay: could not listen"),
+            };
+            let routes = team_router(relay.clone());
+            tokio::select! {
+                served = serve_routes(listener, relay, routes) => {
+                    if let Err(e) = served {
+                        tracing::warn!(error = %e, "relay: stopped");
+                    }
+                }
+                _ = stopped => {}
+            }
+        });
+    })?;
+    Ok((addr, stop))
 }
 
 /// A relay on a free loopback port in a background thread, for tests. Returns its address and the

@@ -107,10 +107,11 @@ pub async fn review_desk_throw_away(
     state: State<'_, AppState>,
     key: String,
     fingerprint: String,
+    force: Option<bool>,
 ) -> Result<ActView, OperationError> {
     let io = live_io(&app, &state);
     off_thread(move || {
-        let result = act::throw_away(&io, &key, &fingerprint);
+        let result = act::throw_away(&io, &key, &fingerprint, force == Some(true));
         after_action(&app);
         result
     })
@@ -192,7 +193,7 @@ mod tests {
         fn night_keep(&self, _task_id: &str) -> Result<NightKeepView, OperationError> { nope() }
         fn night_throw(&self, _task_id: &str) -> Result<(), OperationError> { nope() }
         fn issue_act(&self, _run_id: &str, _action: &str) -> Result<(), OperationError> { nope() }
-        fn restore(&self, _pane_id: &str, _checkpoint_id: &str) -> Result<(), OperationError> { nope() }
+        fn restore(&self, _pane_id: &str, _checkpoint_id: &str, _force: bool) -> Result<(), OperationError> { nope() }
         fn put_draft(&self, _pane_id: &str, _text: String) { nope() }
         fn audit(&self, _summary: &str, _detail: Value) { nope() }
     }
@@ -203,7 +204,7 @@ mod tests {
             let keep = act::keep(&Dead, bad, "fp").err().expect("refused");
             assert_eq!(keep.code, "REVIEW_BAD_KEY", "{bad}");
             assert_eq!(keep.message, "That is not a valid review item.");
-            assert_eq!(act::throw_away(&Dead, bad, "fp").err().expect("refused").code, "REVIEW_BAD_KEY");
+            assert_eq!(act::throw_away(&Dead, bad, "fp", false).err().expect("refused").code, "REVIEW_BAD_KEY");
             assert_eq!(act::fix(&Dead, bad, "fp", "").err().expect("refused").code, "REVIEW_BAD_KEY");
             assert_eq!(act::detail(&Dead, bad).err().expect("refused").code, "REVIEW_BAD_KEY");
         }

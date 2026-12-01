@@ -135,6 +135,15 @@ pub async fn keep_going_brief(id: String) -> Result<String, String> {
     brief_of(&id)
 }
 
+/// The app's own summary of a chat, for a switch to another agent when this one cannot write it. Already redacted.
+/// Desktop window only (S3, S6): it reads, and starts or stops nothing.
+#[tauri::command]
+pub async fn keep_going_switch_brief(pane_id: String, agent_id: String) -> Result<String, String> {
+    checked_pane(&pane_id)?;
+    target_of(&agent_id)?;
+    blocking(move || live::switch_brief(&pane_id, &agent_id).map_err(|e| fail(&e.code, &e.message))).await?
+}
+
 #[tauri::command]
 pub async fn keep_going_settings_get() -> Result<Settings, String> {
     Ok(live::settings())

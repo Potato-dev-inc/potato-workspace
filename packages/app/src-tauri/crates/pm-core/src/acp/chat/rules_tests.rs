@@ -223,6 +223,48 @@ fn force_yes_never_answers_deleting_moving_unknown_kinds_or_anything_that_looks_
 }
 
 #[test]
+fn yolo_answers_a_risky_ask_and_marks_the_audit_entry_but_not_a_secret_a_kind_or_a_fence() {
+    let rig = Rig::new("", |_| {});
+    rig.chat.set_yolo(true);
+    assert_eq!(rig.chat.state()["yolo"], false, "yolo needs Force yes on");
+    rig.chat.set_force_yes(true);
+    rig.chat.set_yolo(true);
+    assert_eq!(rig.chat.state()["yolo"], true);
+    rig.say("permwith execute cmd:rm -rf /");
+    assert!(rig.said("Auto-allowed"), "yolo answers a risky command: {:?}", rig.texts());
+    let id = rig.chat.pane_id();
+    let marked = crate::audit::global().recent(500).iter().filter(|e| e.detail["event"] == "auto_allowed" && e.detail["pane_id"] == id && e.detail["level"] == "yolo").count();
+    assert_eq!(marked, 1);
+    // Still the person's: a password, a kind that always asks.
+    for ask in ["permwith execute cmd:echo $PASSWORD", "permwith delete path:src/a.txt", "permwith other cmd:ls"] {
+        let rig = Rig::new("", |_| {});
+        rig.chat.set_force_yes(true);
+        rig.chat.set_yolo(true);
+        rig.chat.send(ask).unwrap();
+        assert!(rig.asked(), "{ask} must still come to the person");
+        assert!(!rig.said("Auto-allowed"), "{ask}: {:?}", rig.texts());
+    }
+    // Force yes off ends yolo with it.
+    rig.chat.set_force_yes(false);
+    assert_eq!(rig.chat.state()["yolo"], false);
+}
+
+#[test]
+fn yolo_does_not_cross_a_fence() {
+    let rig = Rig::new("writes=1", |project| {
+        agent_rules::store().add_fence(project, "secrets").unwrap();
+    });
+    rig.chat.set_force_yes(true);
+    rig.chat.set_yolo(true);
+    rig.say("hello");
+    rig.say("permwith edit path:secrets/key.txt");
+    assert!(rig.said("option:reject_once"), "{:?}", rig.texts());
+    assert!(!rig.said("Auto-allowed"));
+    rig.chat.send("permwith execute cmd:ls secrets").unwrap();
+    assert!(rig.asked(), "a command naming a fenced path is still the person's");
+}
+
+#[test]
 fn a_card_that_is_already_open_stays_the_persons_when_force_yes_is_turned_on() {
     let rig = Rig::new("", |_| {});
     rig.chat.send("permwith read path:src/main.rs").unwrap();

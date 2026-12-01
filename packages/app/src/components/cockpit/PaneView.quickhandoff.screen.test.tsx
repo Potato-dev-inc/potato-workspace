@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The Hand off button with the real starter (useHandoff) and the real PaneView, for each "Hand off does" choice: Quick
+// The Pass to another agent button with the real starter (useHandoff) and the real PaneView, for each "Pass to another agent does" choice: Quick
 // handoff saves HANDOFF.md and opens nothing; Handoff to new agent (the default) uses a temporary file, then "Ready".
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -117,12 +117,12 @@ async function press(deps: HandoffDeps) {
 // These tests are about the pane, not the side panel: a window under 960 px (240 sidebar + 240 panel + 480 chat) has none.
 Object.defineProperty(window, 'innerWidth', { value: 900, configurable: true });
 
-describe('pane header: Hand off follows the "Hand off does" setting', () => {
+describe('pane header: Pass to another agent follows the "Pass to another agent does" setting', () => {
   it('Handoff to new agent: label, temporary file, fixed notes, the same agent with its sign-in, Ready, file moved', async () => {
     settings.value = { handoff_mode: 'new_agent', handoff_fixed_notes: 'Reply short.' };
     const { deps, sent } = fakes();
     await press(deps);
-    expect(btn()!.textContent).toBe('Hand off');
+    expect(btn()!.textContent).toBe('Pass to another agent');
     expect(sent[0]).toEqual(['p1', quickWritePrompt(PATH)]);
     expect(sent[0][1]).toContain('.potato/handoffs/handoff-');
     expect(deps.quick.appendNotes).toHaveBeenCalledWith('p1', '20261111-0930', 'Reply short.');
@@ -148,7 +148,7 @@ describe('pane header: Hand off follows the "Hand off does" setting', () => {
     settings.value = {};
     const { deps, sent } = fakes();
     await press(deps);
-    expect(btn()!.textContent).toBe('Hand off');
+    expect(btn()!.textContent).toBe('Pass to another agent');
     expect(sent[0]).toEqual(['p1', quickWritePrompt(PATH)]);
     expect(deps.quick.appendNotes).not.toHaveBeenCalled();
   });

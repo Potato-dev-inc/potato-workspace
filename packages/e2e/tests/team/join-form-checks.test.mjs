@@ -28,7 +28,7 @@ export const run = guarded(async (t) => {
 
   await t.step('The button waits for the link and your name too');
   t.expect.equal(await off(t), true);
-  await t.page.fill(FIELD('pm://team/join?…'), 'https://example.com/not-an-invite');
+  await t.page.fill(FIELD('https://…/join…'), 'https://example.com/not-an-invite');
   t.expect.equal(await off(t), true, 'no name yet');
   await t.page.fill(FIELD('Leo'), 'Leo');
   t.expect.equal(await off(t), false);

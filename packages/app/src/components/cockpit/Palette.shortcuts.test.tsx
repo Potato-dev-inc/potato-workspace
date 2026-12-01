@@ -194,6 +194,7 @@ describe('palette commands for features that hide', () => {
     act(() => root.render(<Palette c={cockpit({ selectedId: 'p1' })} onClose={vi.fn()} onStopAll={vi.fn()} />));
     expect(rowFor('Stop this agent')).toBeTruthy();
     expect(host.textContent).not.toContain('Interrupt');
+    expect(rowFor('Stop this agent')!.textContent).toContain('Ctrl+C');
     const pane = rows().find((r) => r.textContent?.includes('separate copy'))!;
     expect(pane.textContent).toContain('separate copy of shop');
     expect(pane.textContent).not.toContain('7d4cb2b3');

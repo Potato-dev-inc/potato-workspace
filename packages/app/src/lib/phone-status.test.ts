@@ -22,6 +22,9 @@ describe('phoneStatus: one status line for the header and the drawer', () => {
     expect(phoneStatus(t, { state: 'idle', now: 0, doneMs: 48_000 }).text).toBe('Done · 48s');
     expect(phoneStatus(t, { state: 'broken', now: 0 })).toMatchObject({ kind: 'stopped', dot: 'danger' });
   });
+  it('says Stopped, not Done, for a turn the person stopped', () => {
+    expect(phoneStatus(t, { state: 'idle', now: 0, doneMs: 48_000, stopped: true })).toMatchObject({ kind: 'stopped', text: 'Stopped' });
+  });
   it('Sending and Offline win over the chat state', () => {
     expect(phoneStatus(t, { state: 'working', note, now: 0, sending: true }).text).toBe('Sending…');
     expect(phoneStatus(t, { state: 'working', note, now: 0, sending: true, offline: true }).text).toBe('Offline');

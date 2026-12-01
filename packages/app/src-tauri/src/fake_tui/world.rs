@@ -85,10 +85,6 @@ impl World {
                 }
             }
         }
-        // "Helper agents" now defaults to showing every helper, which ignores `headless: true`. The tests drive
-        // headless runs themselves, so the agent chooses (the earlier rule).
-        crate::agent_run_mode::set_helper_visibility(crate::agent_run_mode::HelperVisibility::AgentChooses)
-            .expect("save the helper visibility");
         // No test in this process may reach the real `wsl.exe` (Linux Inside; see `linux.rs`).
         super::linux::block_real_wsl();
         let exe = locate_fake_exe();

@@ -74,6 +74,9 @@ pub enum Reader {
         /// Pointer to the token's expiry (Unix ms); an expired token is never sent and never refreshed.
         #[serde(default)]
         expires_at: Option<String>,
+        /// Pointer to the refresh token. Only its presence is looked at: with one, an old `expires_at` is not a sign-in that ran out.
+        #[serde(default)]
+        refresh_token: Option<String>,
         url: String,
         /// Extra request headers, exactly as the agent's own client sends them.
         #[serde(default)]

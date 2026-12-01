@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLanguage, useT } from '../../../i18n';
-import { clearFixedProblems, openProblems, useProblems, type Problem, type ProblemWay } from '../../../lib/problems';
+import { clearFixedProblems, openProblems, problemWords, useProblems, type Problem, type ProblemWay } from '../../../lib/problems';
 import { useCopy } from '../../chat/useCopy';
 import '../../../styles/problems.css';
 import { useDismissable } from '../../../hooks/useDismissable';
@@ -41,7 +41,7 @@ function Row({ p, actions, onDone }: { p: Problem; actions: ProblemActions; onDo
   const walkable = (way === 'open_chat' && !!p.paneId) || ((way === 'sign_in' || way === 'try_again') && !!p.agentId);
   return (
     <li className={`pb-row${p.fixed ? ' is-fixed' : ''}`} data-problem={p.id}>
-      <div className="pb-what">{p.what}</div>
+      <div className="pb-what">{problemWords(p)}</div>
       <div className="pb-meta">{[p.agent, clock(p.at, lang), p.fixed ? t('flow.problems.fixed') : t('flow.problems.notFixed')].filter(Boolean).join(' · ')}</div>
       {!p.fixed && (
         <div className="pb-acts">
@@ -50,7 +50,7 @@ function Row({ p, actions, onDone }: { p: Problem; actions: ProblemActions; onDo
               {t(WAY_KEY[way])}
             </button>
           )}
-          <button type="button" className="pb-link" onClick={() => void copy(p.details ?? p.what)}>
+          <button type="button" className="pb-link" onClick={() => void copy(p.details ?? problemWords(p))}>
             {state === 'idle' ? t('flow.problems.copy') : t('flow.error.copied')}
           </button>
         </div>

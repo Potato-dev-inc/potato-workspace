@@ -1,11 +1,14 @@
 // Connects the New agent page to the cockpit: the agent list, the panes, what needs the person, and the start path.
-import { useMemo } from 'react';
+import { paneHeading } from '../titles';
+import { useContext, useMemo } from 'react';
+import { LastTurnContext } from '../away-context';
 import type { CockpitApi } from '../../../hooks/useCockpit';
 import { useNeedsYou } from '../../../hooks/useNeedsYou';
 import { agentLabel, useAgentRegistry } from '../../../lib/agentRegistry';
 import { blockingItems, needsYouPaneIds } from '../../../lib/attention';
 import { tauriClosedChatsApi } from '../../../lib/closedChats';
 import { isCompanionPaneId } from '../companion/model';
+import { isMinionPane } from '../../../lib/pane-helpers';
 import type { SplitMemory } from '../split-memory';
 import { previousRun } from '../yesterday-memory';
 import { NewAgentWhere, type WhereProps } from '../../devices/NewAgentWhere';
@@ -50,6 +53,8 @@ export function NewAgentHost({
   where?: WhereProps;
 }) {
   const listing = useAgentRegistry();
+  // A finished chat's age is its last turn's, as in the sidebar.
+  const lastTurns = useContext(LastTurnContext);
   const needsItems = useNeedsYou(c);
   const waiting = useMemo(() => needsYouPaneIds(blockingItems(needsItems)), [needsItems]);
 
@@ -57,8 +62,12 @@ export function NewAgentHost({
     () =>
       c.registry.paneList
         .filter((p) => !isCompanionPaneId(p.info.id))
-        .map((p) => ({ id: p.info.id, title: c.names.get(p.info.id) ?? agentLabel(listing, p.info.agent_type), status: p.status })),
-    [c.registry.paneList, c.names, listing],
+        .map((p) => {
+          // A helper another agent started, and a plain shell, are not among the person's recent chats.
+          const own = !p.info.parent_pane_id && !p.info.standby_seat && !isMinionPane(p.info) && listing.agents.find((a) => a.id === p.info.agent_type)?.kind !== 'shell';
+          return { id: p.info.id, title: paneHeading(p.info, c.names.get(p.info.id) ?? agentLabel(listing, p.info.agent_type)).primary, status: p.status, cwd: own ? p.info.cwd : null, activeMs: (p.status === 'idle' ? lastTurns.get(p.info.id)?.endedAtMs : undefined) ?? p.info.last_output_at ?? p.info.created_at };
+        }),
+    [c.registry.paneList, c.names, listing, lastTurns],
   );
   const selectedCwd = c.selectedId ? c.registry.panes.get(c.selectedId)?.info.cwd : null;
 
@@ -79,7 +88,8 @@ export function NewAgentHost({
       leading={pill}
       devices={extras.picker}
       startFolder={extras.startFolder}
-      place={extras.place ? { name: extras.place.distro, whyNot: extras.place.whyNot } : null}
+      // The app's own sandbox distro is named "Sandbox", as in the "Run in" pill.
+      place={extras.place ? { name: /^pm-sbx/i.test(extras.place.distro) ? t('devices.sandboxLabel') : extras.place.distro, whyNot: extras.place.whyNot } : null}
       remote={far ? { deviceName: far.deviceName, terminals: far.terminals, blocked: slot?.blocked ?? null, copy: !slot?.blocked && !slot?.agentsOff, onWarm: far.warm, plan: far.plan, agentsOff: slot?.agentsOff, mine: slot?.mine } : null}
       agents={far ? undefined : listing.agents}
       panes={far ? [] : briefs}

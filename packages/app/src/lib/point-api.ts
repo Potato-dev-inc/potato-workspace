@@ -80,6 +80,39 @@ async function call<T>(command: string, args?: Record<string, unknown>): Promise
   return invoke<T>(command, args);
 }
 
+// A draft only appears when the backend puts one, and every put emits `point://draft`. So while that is being heard, a chat
+// that was already asked has nothing new: it is not asked again on each switch back to it (R22-7).
+const asked = new Set<string>();
+let watch: Promise<unknown> | null = null;
+let watching = false;
+
+function watchDrafts(): void {
+  watch ??= (async () => listen<{ paneId: string }>('point://draft', (e) => asked.delete(e.payload.paneId)))().then(
+    () => (watching = true),
+    () => (watch = null),
+  );
+}
+
+async function takeDraft(paneId: string): Promise<string | null> {
+  if (asked.has(paneId)) return null;
+  if (isTauri()) watchDrafts();
+  // Remembered only once the listener is live: before that a put could pass unheard.
+  if (watching) asked.add(paneId);
+  try {
+    return await call<string | null>('point_take_draft', { paneId });
+  } catch (e) {
+    asked.delete(paneId);
+    throw e;
+  }
+}
+
+/** Tests only. */
+export function resetDraftAsks(): void {
+  asked.clear();
+  watch = null;
+  watching = false;
+}
+
 export const pointApi = {
   /** Opens the app preview for a pane's dev server. `armed` also starts the picker. */
   async openPreview(paneId: string, port: number, armed = false): Promise<PreviewInfo> {
@@ -95,7 +128,7 @@ export const pointApi = {
   send: (target: string, request: string) => call<OutboxMessage>('point_send', { targetPaneId: target, request }),
   /** Puts the message into the pane's Chat box as a draft and ends the session. */
   editInChat: (target: string, request: string) => call<void>('point_edit_in_chat', { targetPaneId: target, request }),
-  takeDraft: (paneId: string) => call<string | null>('point_take_draft', { paneId }),
+  takeDraft,
   /** Deletes the session's own screenshots, hides the box and disarms the picker. */
   discard: () => call<void>('point_discard'),
   hide: () => call<void>('point_box_hide'),
@@ -120,7 +153,10 @@ export const pointApi = {
     if (!isTauri()) return () => {};
     let off: UnlistenFn | undefined;
     let disposed = false;
-    listen<{ paneId: string }>('point://draft', (e) => cb(e.payload.paneId))
+    listen<{ paneId: string }>('point://draft', (e) => {
+      asked.delete(e.payload.paneId); // whichever listener runs first, the callback's take must go through
+      cb(e.payload.paneId);
+    })
       .then((u) => (disposed ? u() : (off = u)))
       .catch(() => {});
     return () => {

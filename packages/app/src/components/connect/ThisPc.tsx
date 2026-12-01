@@ -181,6 +181,10 @@ export function useThisPc({ tunnel, updateApi, pcsOn = false, healthApi = worker
   linked.current = relayLinked && !tempRelay;
   const domain = status?.own_domain ?? null;
   const verified = status?.own_domain_verified === true;
+  const verifiedRef = useRef(verified);
+  verifiedRef.current = verified;
+  // An address that already passed keeps saying so while it is asked again; only a miss changes the row.
+  const shownDomain: DomainStatus = verified && (domainStatus === 'idle' || domainStatus === 'checking') ? 'ok' : domainStatus;
   viaDomain.current = mode === 'domain' && domain !== null;
   // A saved route is shown only when this app builds it for the link on; otherwise the link's own default is shown.
   const savedRoute: LinkRoute = status?.link_route ?? defaultRoute(mode);
@@ -265,8 +269,15 @@ export function useThisPc({ tunnel, updateApi, pcsOn = false, healthApi = worker
     // A new name or route: what the last one said does not apply any more (a Direct pass must not carry into Book).
     setDomainResult(null);
     setDomainStatus('idle');
+    // A miss is asked again soon (a few times), not only at the next minute.
+    let retry: number | undefined;
+    let misses = 0;
+    const missed = () => {
+      if (live && misses++ < OUTSIDE_RETRIES) retry = window.setTimeout(ask, POLL_MS * BROKEN_EVERY);
+    };
     const ask = () => {
-      setDomainStatus((d) => (d === 'ok' ? d : 'checking'));
+      window.clearTimeout(retry);
+      setDomainStatus((d) => (d === 'ok' || (d === 'bad' && verifiedRef.current) ? d : 'checking'));
       setDomainSince(Date.now());
       setDomainAsking(true);
       void Promise.resolve()
@@ -276,6 +287,8 @@ export function useThisPc({ tunnel, updateApi, pcsOn = false, healthApi = worker
           // "Goes straight to this PC" is a finding about the name, never a pass for the Address book, whatever `ok` says.
           const passed = r.ok && r.reason !== 'is_direct';
           setDomainStatus(passed ? 'ok' : 'bad');
+          if (passed) misses = 0;
+          else missed();
           setDomainMessage(r.message);
           // Fields this app does not know yet are ignored; the ones it reads are read defensively.
           const more = r as { dns_type?: unknown; dns_target?: unknown };
@@ -288,7 +301,7 @@ export function useThisPc({ tunnel, updateApi, pcsOn = false, healthApi = worker
           // A pass is recorded by the app itself: read the setting again so the row sees it.
           if (r.ok) load();
         })
-        .catch(() => live && setDomainStatus('bad'))
+        .catch(() => live && (setDomainStatus('bad'), missed()))
         .finally(() => live && setDomainAsking(false));
     };
     askRef.current = ask;
@@ -298,6 +311,7 @@ export function useThisPc({ tunnel, updateApi, pcsOn = false, healthApi = worker
       live = false;
       askRef.current = () => undefined;
       window.clearInterval(id);
+      window.clearTimeout(retry);
     };
   }, [mode, domain, route, tunnel, load]);
 
@@ -426,17 +440,17 @@ export function useThisPc({ tunnel, updateApi, pcsOn = false, healthApi = worker
   let domainLine = '';
   if (viaDomain.current && domain) {
     domainLine =
-      domainStatus === 'checking' && !verified
+      shownDomain === 'checking' && !verified
         ? t('connect.thisPc.domainAsk', { domain: hostOf(domain), s: domainSecs })
-        : domainStatus === 'bad'
+        : shownDomain === 'bad'
           ? onBook
             ? domainNote || t('connect.domain.notYet')
             : !verified && domainResult && domainResult.reason !== 'unreachable'
               ? domainResultText(t, domainResult.reason, domainResult.http_status, hostOf(domain), local)
               : t('connect.domain.notYet')
-          : !verified && domainStatus !== 'ok'
+          : !verified && shownDomain !== 'ok'
             ? t('connect.domain.notCheckedShort')
-            : domainStatus === 'ok'
+            : shownDomain === 'ok'
               ? !verified && !onBook && domainResult
                 ? domainResultText(t, domainResult.reason, domainResult.http_status, hostOf(domain), local)
                 : onBook
@@ -460,7 +474,7 @@ export function useThisPc({ tunnel, updateApi, pcsOn = false, healthApi = worker
     state === 'none' || state === 'setting-up' || status === null
       ? []
       : viaDomain.current && domain
-        ? (route === 'book' ? bookStages : domainStages)(t, status, { domain: hostOf(domain), status: domainStatus, verified, result: domainResult, secs: domainSecs })
+        ? (route === 'book' ? bookStages : domainStages)(t, status, { domain: hostOf(domain), status: shownDomain, verified, result: domainResult, secs: domainSecs })
         : relayStages(t, status, { relayHost: relay?.host ?? null, temporary: tempRelay, reason: status?.stable?.reason ?? null, link: status?.stable?.link ?? 'waiting', stepSecs, outside });
   const stillWorking = state === 'starting' && step !== null && stepSecs >= STILL_WORKING_SECS && status?.state !== 'error' && !status?.problem;
   const relayNote =
@@ -534,7 +548,7 @@ export function useThisPc({ tunnel, updateApi, pcsOn = false, healthApi = worker
     mode,
     domain,
     canDomain: typeof tunnel.setLinkMode === 'function',
-    domainStatus,
+    domainStatus: shownDomain,
     domainMessage,
     domainVerified: verified,
     hasWorker: relay !== null,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ToolStep, TurnStep } from '../../lib/sessionChatModel';
-import { activitySpanMs, activitySummary, countActivity, runningLabel, segmentSteps } from './chatActivity';
+import { callWords, shortCommand, activitySpanMs, activitySummary, countActivity, runningLabel, segmentSteps } from './chatActivity';
 
 function tool(id: string, name: string, extra: Partial<ToolStep['call']> = {}, status: ToolStep['status'] = 'ok'): ToolStep {
   const call = { kind: 'toolCall' as const, id, at: null, callId: id, name, summary: `${name} target`, ...extra };
@@ -26,6 +26,13 @@ describe('segmentSteps', () => {
     const steps: TurnStep[] = [tool('1', 'Read'), text('t'), tool('2', 'Read'), tool('h', 'Task', { helper: true }), tool('3', 'Bash')];
     const kinds = segmentSteps(steps).map((seg) => (seg.kind === 'activity' ? `activity:${seg.steps.length}` : seg.step.kind));
     expect(kinds).toEqual(['activity:1', 'text', 'activity:1', 'tool', 'activity:1']);
+  });
+
+  it('does not split a run at a step the view hides (Summary)', () => {
+    const steps: TurnStep[] = [tool('1', 'Read'), text('t'), tool('2', 'Bash'), text('u'), tool('3', 'Read')];
+    const segments = segmentSteps(steps, (step) => step.kind === 'text');
+    expect(segments).toHaveLength(1);
+    expect(segments[0]!.kind === 'activity' && segments[0].steps.length).toBe(3);
   });
 });
 
@@ -69,5 +76,25 @@ describe('runningLabel and activitySpanMs', () => {
     const last = { ...tool('2', 'Edit', { at: '2026-10-28T01:00:20Z' }), result: { kind: 'toolResult' as const, id: 'r', at: '2026-10-28T01:00:48Z', callId: '2', ok: true, output: '' } };
     expect(activitySpanMs([first, last])).toBe(48_000);
     expect(activitySpanMs([tool('1', 'Read')])).toBeNull();
+  });
+});
+
+describe('shortCommand', () => {
+  it('keeps the first statement, drops option noise and shows the home folder as ~', () => {
+    const long = 'Get-ChildItem -Path "$env:USERPROFILE\.gemini" -Depth 3 -ErrorAction SilentlyContinue | Select-Object FullName; Write-Host "--- SEARCH ---"';
+    expect(shortCommand(long)).toBe('Get-ChildItem -Path "~/.gemini" …');
+  });
+  it('leaves a short command alone and cuts a long one', () => {
+    expect(shortCommand('npm test')).toBe('npm test');
+    expect(shortCommand('x'.repeat(100))).toHaveLength(70);
+  });
+});
+
+describe('callWords', () => {
+  it('never says a tool name twice: the file it works on, or the name once', () => {
+    const call = (extra: object) => tool('1', 'read', { summary: 'read', ...extra }).call;
+    expect(callWords(call({ paths: ['C:\\p\\notes.txt'] }))).toBe('Read notes.txt');
+    expect(callWords(call({}))).toBe('read');
+    expect(callWords(tool('2', 'Edit', { summary: 'src/a.ts' }).call)).toBe('Edit src/a.ts');
   });
 });

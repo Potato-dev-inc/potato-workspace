@@ -2,7 +2,7 @@
 export const settingsTelegram = {
   "telegram.warning": "Telegram is a third party. Everything this bot sends and receives is stored on Telegram's servers and is not end-to-end encrypted. Potato Workspace hides secrets, emails and folder names, but agent questions and replies are sent as text. Don't use this for work you must keep private.",
   "telegram.footer": "When your PC sleeps or Potato Workspace is closed, the bot is silent.",
-  "telegram.audit": "See Telegram actions in Security > Audit.",
+  "telegram.audit": "To see Telegram actions, open Agents > Rules for all agents > Recent approvals and control changes.",
   "telegram.noStore": "This computer has no safe place for the token, so Telegram can't be used.",
   "telegram.disconnectBody": "Forget the bot token and the chat? You can connect again later.",
   "telegram.disconnectTitle": "Disconnect Telegram?",

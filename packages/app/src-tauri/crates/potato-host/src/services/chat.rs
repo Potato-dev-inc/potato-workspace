@@ -59,7 +59,8 @@ pub fn call(env: &ProjectChatEnv, node: &str, cmd: &str, args: &Value) -> Option
         },
         _ => {
             let Some(on) = arg(args, "on").and_then(Value::as_bool) else { return Some(bad("INVALID_ARGUMENT", "on is required")) };
-            engine::set_force_yes(env, node, &pane, on, hold, held)
+            let yolo = arg(args, "yolo").and_then(Value::as_bool).unwrap_or(false);
+            engine::set_force_yes(env, node, &pane, on, yolo, hold, held)
         }
     })
 }

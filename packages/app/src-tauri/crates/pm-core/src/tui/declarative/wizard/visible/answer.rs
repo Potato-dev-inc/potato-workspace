@@ -194,6 +194,13 @@ struct Occ {
     denied: Option<String>,
 }
 
+impl Occ {
+    /// Keys went in, but only ones that move the highlight: nothing is answered yet.
+    fn only_moved(&self) -> bool {
+        !self.sent.is_empty() && self.sent.iter().all(super::ai_menu::is_navigation)
+    }
+}
+
 pub struct Answerer {
     cfg: AnswerCfg,
     place: &'static str,
@@ -310,7 +317,11 @@ impl Answerer {
 
     pub fn step(&mut self, input: &Input<'_>) -> Step {
         let Some(flavour) = input.flavour else {
-            // The question is gone. If keys went in for it, it was answered.
+            // The question is gone. If keys went in for it, it was answered. After arrow keys alone it is a frame
+            // caught mid-redraw: the question is kept and finished when it is drawn again.
+            if self.cur.as_ref().is_some_and(Occ::only_moved) {
+                return Step::Nothing;
+            }
             return match self.cur.take() {
                 Some(occ) if !occ.sent.is_empty() => Step::Answered(self.done(&occ)),
                 _ => Step::Nothing,
@@ -323,9 +334,13 @@ impl Answerer {
         }
         let fp = fingerprint(input.screen);
         if self.cur.as_ref().is_some_and(|c| c.fp != fp) {
-            // A different question replaced it: the first one was answered if keys went in.
+            // The same redraw, read as other text: wait until the new picture holds still.
+            if self.cur.as_ref().is_some_and(Occ::only_moved) && input.stable_ms < self.cfg.min_stable_ms {
+                return Step::Waiting("Waiting for the question to hold still.".into());
+            }
+            // A different question replaced it: the first one was answered if a key that answers went in.
             let old = self.cur.take().expect("checked");
-            if !old.sent.is_empty() {
+            if !old.sent.is_empty() && !old.only_moved() {
                 // report the answer now; the new question is looked at on the next call
                 return Step::Answered(self.done(&old));
             }

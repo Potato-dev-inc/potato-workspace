@@ -3,6 +3,7 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { useT } from '../../../i18n';
 import { Sheet } from '../Sheet';
+import { backendText } from '../../../lib/backendWords';
 import { reviewDeskApi, reviewDeskErrorText, type ReviewItem } from '../../../lib/review-desk';
 
 /** The most file names on one line of the draft. */
@@ -20,7 +21,7 @@ export function fixPreviewLines(item: ReviewItem, note: string): string[] {
     lines.push(`Files: ${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}`);
   }
   const trimmed = note.trim();
-  if (trimmed) lines.push(`Note: ${trimmed}`);
+  if (trimmed) lines.push(trimmed);
   return lines;
 }
 
@@ -56,7 +57,7 @@ export function FixSheet({ item, api = reviewDeskApi, onDone, onCancel }: FixShe
     } catch (err) {
       busyRef.current = false;
       setBusy(false);
-      setError(reviewDeskErrorText(err));
+      setError(backendText(reviewDeskErrorText(err)));
     }
   };
 

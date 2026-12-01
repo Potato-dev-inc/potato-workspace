@@ -1,11 +1,12 @@
 // The open part of a tool card: the files it touched as chips, then an edit's diff, a command, or the input as JSON,
 // then the output. Agent text and tool output are data: shown as plain text only.
-import { useRef, useState } from 'react';
+import { useRef, useState, type CSSProperties } from 'react';
 import type { ToolCallItem, ToolResultItem, ToolStep } from '../../lib/sessionChatModel';
 import '../../styles/chat-agent-cards.css';
 import { kindOfCall } from './chatActivity';
 import { diffHunks, diffStats, editPairs, lineDiff, patchLines, patchOf, patchText, type DiffLine, type DiffOp } from './chatDiff';
 import { baseName } from './chatFormat';
+import { useDiffColours } from './diffColours';
 import { t } from '../../i18n';
 import { useCopy } from './useCopy';
 import { FoldButton, useFold } from './chatFold';
@@ -20,7 +21,14 @@ export function diffLinesOf(call: ToolCallItem): DiffLine[] | null {
   const patch = patchOf(call.input);
   if (patch !== null) return patchLines(patch);
   const pairs = editPairs(call.input);
-  return pairs ? pairs.flatMap((pair) => lineDiff(pair.before, pair.after)) : null;
+  if (!pairs) return null;
+  // A write of a whole file starts at line 1.
+  const wholeWrite = kind === 'write' && pairs.length === 1 && pairs[0]!.after === (call.input as { content?: unknown }).content;
+  return pairs.flatMap((pair, i) => {
+    const start = wholeWrite ? 1 : pair.line;
+    // `line` counts the new file. The old one starts there too only before any earlier change moved the lines.
+    return lineDiff(pair.before, pair.after, start, i === 0 || start === 1 ? start : undefined);
+  });
 }
 
 /** The command of a run call: its `command` text, or the words of a command list. */
@@ -110,27 +118,43 @@ function CopyButton({ text, target, label = 'Copy' }: { text: string; target?: (
 export function DiffBlock({ lines, path }: { lines: readonly DiffLine[]; path?: string | null }) {
   const { added, removed } = diffStats(lines);
   const hunks = diffHunks(lines);
+  const colours = useDiffColours(lines, path);
+  // The number column shows only when a line has a number, as wide as the longest one.
+  const digits = lines.reduce((most, line) => Math.max(most, line.no === undefined ? 0 : String(line.no).length), 0);
   return (
     <div className="ck-agc-diff" data-testid="tool-diff">
       <div className="ck-agc-diff-head">
-        <span className="ck-agc-diff-path" title={path ?? undefined}>
-          {path ? baseName(path) : 'Changes'}
-        </span>
+        {path ? <PathChips paths={[path]} /> : <span className="ck-agc-diff-path">{t('r9.tool.changes')}</span>}
         <span className="ck-agc-diff-stat">+{added}</span>
         <span className="ck-agc-diff-stat">{'−'}{removed}</span>
         <span className="ck-agc-grow" />
         <CopyButton text={patchText(lines, path)} label={t('r9.tool.copyPatch')} />
       </div>
-      <div className="ck-agc-diff-scroll">
+      <div
+        className="ck-agc-diff-scroll"
+        data-numbered={digits > 0 || undefined}
+        style={digits > 0 ? ({ '--agc-digits': digits } as CSSProperties) : undefined}
+      >
         {hunks.map((hunk, h) => (
           <div key={h} className="ck-agc-hunk">
             {hunk.head !== null && <div className="ck-agc-hunk-head ck-chat-diff-line--head">{hunk.head}</div>}
             {hunk.lines.map((line, index) => (
               <div key={index} className={`ck-agc-line ck-chat-diff-line--${line.op}`}>
+                {digits > 0 && (
+                  <span aria-hidden="true" className="ck-agc-lineno">
+                    {line.no}
+                  </span>
+                )}
                 <span aria-hidden="true" className="ck-agc-gutter ck-chat-diff-gutter">
                   {GUTTER[line.op]}
                 </span>
-                <span className="ck-agc-line-text">{line.text || ' '}</span>
+                <span className="ck-agc-line-text">
+                  {colours?.get(line)?.map((piece, p) => (
+                    <span key={p} className={piece.className}>
+                      {piece.text}
+                    </span>
+                  )) ?? (line.text || ' ')}
+                </span>
               </div>
             ))}
           </div>
@@ -150,6 +174,13 @@ export function CodeBlock({ label, text }: { label: string; text: string }) {
   );
 }
 
+/** What a failed call says for itself, or that it said nothing. The app's own English line for a cut-off call is translated. */
+export function failureText(output: string): string {
+  const said = output.trim();
+  if (said === '') return t('r9.tool.noReason');
+  return said === 'Stopped before it finished.' ? t('r9.tool.cutOff') : said;
+}
+
 /** The tool's output (or that it has none yet) in a terminal look, scrollable with a cap, with a Copy button. */
 export function OutputBlock({ result, failed = false }: { result: ToolResultItem | null; failed?: boolean }) {
   const ref = useRef<HTMLPreElement>(null);
@@ -164,7 +195,7 @@ export function OutputBlock({ result, failed = false }: { result: ToolResultItem
           {result && result.output !== '' && <CopyButton text={result.output} target={() => (fold.folded ? null : ref.current)} />}
         </div>
         <pre ref={ref} data-testid="tool-output" tabIndex={0} className="ck-agc-term-body max-h-48 overflow-auto whitespace-pre-wrap break-all">
-          {result ? fold.shown : t('r9.tool.noOutput')}
+          {!result ? t('r9.tool.noOutput') : failed && fold.shown === result.output ? failureText(result.output) : fold.shown}
         </pre>
         <FoldButton fold={fold} className="ck-agc-fold" />
       </div>
@@ -177,6 +208,15 @@ export function ToolDetail({ step, failed = false }: { step: ToolStep; failed?: 
   const paths = [...new Set((call.paths ?? []).filter((path) => typeof path === 'string' && path !== ''))];
   const diff = diffLinesOf(call);
   const command = kindOfCall(call) === 'run' ? commandOf(call.input) : null;
+  // A change that went through is the whole story: the diff alone, without the agent's "updated successfully" text.
+  if (diff && !failed) {
+    return (
+      <div className="space-y-1 ck-chat-detail ck-agc-detail">
+        {paths.length > 1 && <PathChips paths={paths.slice(1)} />}
+        <DiffBlock lines={diff} path={paths[0] ?? null} />
+      </div>
+    );
+  }
   return (
     <div className="space-y-1 ck-chat-detail ck-agc-detail">
       {paths.length > 0 && <PathChips paths={paths} />}

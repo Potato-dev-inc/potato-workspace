@@ -19,6 +19,7 @@
 //! - War Room (multiplayer step 2): `pr_opened`, `pushed` and `ci_failed` for the default branch, from
 //!   my own pushes at once (`service`) and from `gh` polls (`sources::github`), deduped by
 //!   `event::war_room_id`; a red default branch is the Inbox banner, claimed with `ci_claimed`;
+//! - [`own_relay`]: the relay run on this PC for a team that goes through the person's own domain;
 //! - [`relay_deploy`]: "Create team relay", the bundled relay Worker uploaded to the person's own Cloudflare account.
 //!
 //! Boundaries: team traffic never uses the bridge or device pairing (plan §0); a teammate's event
@@ -41,6 +42,7 @@ pub mod leakcheck;
 pub mod mcp;
 pub mod membership;
 pub mod merge_green;
+pub mod own_relay;
 pub mod phone;
 pub mod presence;
 pub mod project_key;

@@ -6,7 +6,7 @@ import { useEffect } from 'react';
 export type PhoneTheme = 'auto' | 'light' | 'dim' | 'dark';
 export const PHONE_THEME_KEY = 'potato.phone.theme.v1';
 export const PHONE_THEME_EVENT = 'potato:phone-theme';
-const BAR_COLOR = { dark: '#1e1c1a', light: '#fdfcfa', dim: '#ece8e1' } as const;
+const BAR_COLOR = { dark: '#0a0a0a', light: '#fdfcfa', dim: '#ece8e1' } as const;
 
 export function parsePhoneTheme(raw: unknown): PhoneTheme {
   return raw === 'light' || raw === 'dark' || raw === 'dim' ? raw : 'auto';

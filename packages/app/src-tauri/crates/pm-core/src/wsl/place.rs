@@ -217,6 +217,9 @@ fn settings_store() -> Store {
 /// Tests never read the person's settings file: a path that does not exist means every agent on Windows.
 #[cfg(any(test, feature = "test-util"))]
 fn settings_store() -> Store {
+    if crate::app_paths::e2e_rooted() {
+        return Store::at(&crate::app_paths::app_data_dir());
+    }
     Store::at(&std::env::temp_dir().join("pm-wsl-place-no-settings"))
 }
 

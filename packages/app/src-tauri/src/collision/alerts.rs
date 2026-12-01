@@ -72,6 +72,11 @@ impl Alerts {
             if f.panes.iter().any(|p| gone.contains(&p.pane_id)) {
                 continue;
             }
+            // One folder, nobody working any more: nothing can overwrite anything, so the card goes (it is "no finding" below).
+            // Separate copies keep theirs: the merge is still to be done.
+            if f.relation == Relation::SameFolder && f.sides.iter().all(|s| !s.working) {
+                continue;
+            }
             let Some(n) = normalise(f) else { continue };
             let id = AlertId::of(&[n.panes[0].pane_id.as_str(), n.panes[1].pane_id.as_str()]);
             if seen.insert(id.clone()) {
@@ -322,6 +327,25 @@ mod tests {
 
     fn id_of(a: &str, b: &str) -> String {
         AlertId::of(&[a, b])
+    }
+
+    #[test]
+    fn a_same_folder_alert_clears_when_both_chats_have_finished() {
+        let mut al = Alerts::default();
+        let mut f = finding(("fake_a", "fake_b"), Level::SameFile, vec![lines("a.txt")]);
+        f.relation = Relation::SameFolder;
+        assert_eq!(al.apply(&[f.clone()], &none(), 10).len(), 1);
+        f.sides = [side("fake_a", false, 4, 1), side("fake_b", false, 10, 2)];
+        let mut last = Vec::new();
+        for t in 20..23 {
+            last.extend(al.apply(&[f.clone()], &none(), t));
+        }
+        assert_eq!(last, vec![Change::Resolved(id_of("fake_a", "fake_b"))]);
+        // Separate copies keep the card: the merge is still to do.
+        let mut al = Alerts::default();
+        let mut c = finding(("fake_a", "fake_b"), Level::Clash, vec![lines("a.txt")]);
+        c.sides = [side("fake_a", false, 4, 1), side("fake_b", false, 10, 2)];
+        assert_eq!(al.apply(&[c], &none(), 10).len(), 1);
     }
 
     #[test]

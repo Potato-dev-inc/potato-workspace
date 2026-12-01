@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { formatCode, parsePastedInvite } from './team-invite';
+import { formatCode, isOldInvite, parsePastedInvite } from './team-invite';
 
-const LINK = 'pm://team/join?v=1&t=team-7f3a&n=Acme&k=8Vh2mQ0pXn4c';
+const LINK = 'https://relay.acme.dev/join#v=1&t=team-7f3a&n=Acme&k=8Vh2mQ0pXn4c';
 
 describe('parsePastedInvite', () => {
   it('finds a bare link', () => {
@@ -35,5 +35,12 @@ describe('formatCode', () => {
     expect(formatCode('abcd')).toBe('ABCD');
     expect(formatCode('abcde')).toBe('ABCD-E');
     expect(formatCode('abcd efgh jk')).toBe('ABCD-EFGH');
+  });
+});
+
+describe('isOldInvite', () => {
+  it('knows a 1.2.1 link inside a message, and nothing else', () => {
+    expect(isOldInvite('Join us: pm://team/join?v=1&t=team-7f3a code KQ7M-4XPD')).toBe(true);
+    expect(isOldInvite(LINK)).toBe(false);
   });
 });

@@ -64,8 +64,8 @@ describe('a signed-out agent on another PC', () => {
     expect(card.textContent).toContain('Not signed in');
     expect(card.querySelector('[data-testid="card-signin-claude"]')!.textContent).toBe('Sign in');
     expect(calls).toContain('agent_login_states');
-    // This PC's extra accounts are never listed on it, so Sign out cannot touch one.
-    expect((card.querySelector('[data-testid="card-signout-claude"]') as HTMLButtonElement).disabled).toBe(true);
+    // Not signed in: one button (Sign in), no Sign out.
+    expect(card.querySelector('[data-testid="card-signout-claude"]')).toBeNull();
   });
 
   it('Sign in starts the sign-in on the far PC and nothing on this one', async () => {

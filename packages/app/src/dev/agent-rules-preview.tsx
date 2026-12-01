@@ -22,7 +22,7 @@ const api: AgentRulesApi = {
 const chatState = (forceYes: boolean) => ({ forceYes, closed: false }) as unknown as AcpChatState;
 const noChat = { setForceYes: async () => chatState(true) };
 
-// The three places Force yes, Fences and Pins show up: the chip in a pane header (off with its warning open, and on), the
+// The three places Always allow, Fences and Pins show up: the chip in a pane header (off with its warning open, and on), the
 // line on the New agent page, and Settings > Agents > Rules for agents.
 export function Preview() {
   return (

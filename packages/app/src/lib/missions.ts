@@ -3,6 +3,7 @@
 // (mirroring `missions::view::MissionView`), the Tauri commands, the start sheet's rules and the
 // polling hook. Words follow UX-PHASE1 0.3: Mission, Preview, Separate copy, Checks, Budget,
 // Backup agents, Hand off. Never "worktree", "round", "tamper" or an id.
+import { t } from '../i18n';
 import { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from './events';
@@ -145,14 +146,14 @@ export interface SheetState {
 
 /** Why "Start mission" is disabled, first match wins (DESIGN-MISSIONS 6.2), or null. */
 export function startBlockedReason(s: SheetState): string | null {
-  if (!s.objective.trim()) return "Say what should be true when it's done.";
+  if (!s.objective.trim()) return t('r25.b.ms.goalNeeded');
   const on = s.checks.filter((c) => c.on);
-  if (on.length === 0) return 'Pick at least one check. A mission ends only when its checks pass.';
-  if (!on.some((c) => c.command.length > 0)) return 'Add a check that runs something, like Tests.';
-  if (s.turns <= 0 && s.hours <= 0) return 'Set a budget in turns or time.';
-  if (!s.git) return 'Missions need a git project, because they work in a separate copy.';
-  if (s.agents.length === 0) return 'Pick an agent to work on it.';
-  if (s.activeMissions >= 2) return 'Two missions are already running. Stop or finish one first.';
+  if (on.length === 0) return t('r25.b.ms.checkNeeded');
+  if (!on.some((c) => c.command.length > 0)) return t('r25.b.ms.runsNeeded');
+  if (s.turns <= 0 && s.hours <= 0) return t('r25.b.ms.budgetNeeded');
+  if (!s.git) return t('r25.b.ms.gitNeeded');
+  if (s.agents.length === 0) return t('r25.b.ms.agentNeeded');
+  if (s.activeMissions >= 2) return t('r25.b.ms.two');
   return null;
 }
 

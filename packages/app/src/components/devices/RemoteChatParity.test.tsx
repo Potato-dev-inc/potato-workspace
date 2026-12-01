@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // A chat on another PC is the NORMAL pane screen (PaneView) in the host of that PC: the same top bar, view menu, model / effort /
-// permission menus and Force yes as a chat on this PC. The far PC's own call table answers the settings (the fake serves the real row
+// permission menus and Always allow as a chat on this PC. The far PC's own call table answers the settings (the fake serves the real row
 // shapes), the transcript and the message box go over the PC link, and the controls it cannot answer yet are the same controls, disabled.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -89,11 +89,13 @@ const q = <T extends Element = HTMLElement>(sel: string) => host.querySelector<T
 const pill = (chip: string) => q<HTMLButtonElement>(`[data-chip-id="${chip}"] button`);
 
 describe('a chat on another PC is the normal pane screen', () => {
-  it('has the local chrome: the top bar with the one badge, the view menu, the three settings menus and Force yes', async () => {
+  it('has the local chrome: the top bar with the one badge, the view menu, the settings menus and Always allow', async () => {
     await mount('full');
     expect(q('[data-testid="pane-place"]')!.textContent).toBe('Mac mini');
     expect(q('.ck-chat-mode-pill')).not.toBeNull();
-    for (const id of ['mode', 'model', 'effort']) expect(q(`[data-chip-id="${id}"]`), id).not.toBeNull();
+    for (const id of ['mode', 'model']) expect(q(`[data-chip-id="${id}"]`), id).not.toBeNull();
+    // The effort setting lives in the model picker.
+    expect(q('[data-chip-id="model"]')!.dataset.effort).toBeTruthy();
     expect(q('[data-testid="force-yes-chip"]')).not.toBeNull();
     expect(q('[data-testid="chat-composer"]')).not.toBeNull();
     // The chat text comes from the far PC's transcript.
@@ -103,7 +105,7 @@ describe('a chat on another PC is the normal pane screen', () => {
     expect(q('[data-testid="remote-chips"]')).toBeNull();
   });
 
-  it('Full: a model pick, the effort and Force yes go to the far PC as call rows, and its answer is what shows', async () => {
+  it('Full: a model pick, the effort and Always allow go to the far PC as call rows, and its answer is what shows', async () => {
     const { fake } = await mount('full');
     expect(fake.farCalls.some((x) => x.cmd === 'acp_chat_state' && x.args.paneId === 'p1')).toBe(true);
     await click(pill('model'));
@@ -111,7 +113,8 @@ describe('a chat on another PC is the normal pane screen', () => {
     await settle(4);
     expect(fake.farCalls.find((x) => x.cmd === 'acp_chat_set_config' && x.args.optionId === 'model')?.args).toMatchObject({ paneId: 'p1', value: 'opus' });
     expect(q('[data-chip-id="model"]')!.textContent).toContain('Opus 5');
-    await click([...host.querySelectorAll<HTMLElement>('[data-chip-id="effort"] button')].find((b) => b.textContent?.includes('High')));
+    await click(pill('model'));
+    await click(document.querySelector<HTMLElement>('.amp-effort input[value="high"]'));
     await settle(4);
     expect(fake.farCalls.find((x) => x.cmd === 'acp_chat_set_config' && x.args.optionId === 'effort')?.args).toMatchObject({ paneId: 'p1', value: 'high' });
     await click(q('[data-testid="force-yes-chip"]'));

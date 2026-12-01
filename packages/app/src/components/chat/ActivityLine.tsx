@@ -81,7 +81,9 @@ export function ActivityLine({ steps, live, fromScreen, verbose }: ActivityLineP
   const t = useT();
   const [toggled, setToggled] = useState<boolean | null>(null);
   const foundHere = useStepsFindOpen(steps);
-  const open = toggled ?? (verbose || foundHere);
+  // Live: the head folds the short step list away (and back); the full rows open once the run is over.
+  const [stepsHidden, setStepsHidden] = useState(false);
+  const open = !live && (toggled ?? (verbose || foundHere));
   const running = live ? runningLabel(steps) : null;
   const summary = activitySummary(steps);
   const span = live ? null : activitySpanMs(steps);
@@ -93,9 +95,9 @@ export function ActivityLine({ steps, live, fromScreen, verbose }: ActivityLineP
       <div className="ck-agc-grouphead">
         <button
           type="button"
-          aria-expanded={open}
+          aria-expanded={live ? !stepsHidden : open}
           title={summary}
-          onClick={() => setToggled(!open)}
+          onClick={() => (live ? setStepsHidden(!stepsHidden) : setToggled(!open))}
           className="ck-chat-activity ck-agc-grouptoggle"
           data-live={running !== null || undefined}
         >
@@ -111,7 +113,7 @@ export function ActivityLine({ steps, live, fromScreen, verbose }: ActivityLineP
           </span>
         )}
       </div>
-      {live && !open && (
+      {live && !stepsHidden && (
         <ol className="ck-agc-steps" aria-label="Steps" data-testid="activity-steps">
           {shown.map((step) => {
             const ms = stepElapsedMs(step);
@@ -120,7 +122,7 @@ export function ActivityLine({ steps, live, fromScreen, verbose }: ActivityLineP
                 <span className="ck-agc-step-mark">
                   <StepMark step={step} live={live} />
                 </span>
-                <span className={`ck-agc-step-text${step.status === 'running' ? ' ck-agc-shim' : ''}`} title={stepLabel(step)}>
+                <span className={`ck-agc-step-text${step.status === 'running' ? ' ck-agc-shim' : ''}`} title={`${step.call.name} ${step.call.summary}`.trim()}>
                   {stepLabel(step)}
                 </span>
                 {ms !== null && <span className="ck-agc-step-time">{formatDuration(ms)}</span>}
@@ -136,7 +138,7 @@ export function ActivityLine({ steps, live, fromScreen, verbose }: ActivityLineP
           ))}
           {!live && steps.length > 0 && (
             <p className="ck-agc-done" data-testid="activity-done">
-              <CheckIcon />
+              {steps.some((step) => step.status === 'error') ? <CrossIcon /> : <CheckIcon />}
               {doneSummary(steps)}
             </p>
           )}

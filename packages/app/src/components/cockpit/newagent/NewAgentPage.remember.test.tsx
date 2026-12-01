@@ -114,6 +114,11 @@ const click = async (el: Element | null | undefined) => {
 };
 const menuItem = (text: string, role = 'menuitemradio') => [...document.querySelectorAll<HTMLElement>(`[role=${role}]`)].find((b) => b.textContent?.includes(text));
 const option = (text: string) => [...document.querySelectorAll<HTMLElement>('[role=option]')].find((o) => o.textContent?.includes(text));
+/** Run in, Chat | Terminal, the copy switch, Workflow and the shortcut button sit behind "...": open it (once). */
+async function openMore() {
+  await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="na-more"][aria-expanded="false"]')?.click());
+  expect(document.querySelector('[data-testid="na-more"]')?.getAttribute('aria-expanded')).toBe('true');
+}
 async function send(text = 'fix it') {
   const area = document.querySelector<HTMLTextAreaElement>('textarea')!;
   await act(async () => {
@@ -126,12 +131,15 @@ async function send(text = 'fix it') {
 describe('New agent page: starts on Chat', () => {
   it('Chat is the default, even when the agent is saved to run in a terminal', async () => {
     await mount();
+    await openMore();
     expect(runAs('Chat')?.getAttribute('aria-checked')).toBe('true');
+    await openMore();
     expect(runAs('Terminal')?.getAttribute('aria-checked')).toBe('false');
   });
 
   it('an agent with no chat to start starts a terminal, with no switch shown', async () => {
     const onStart = await mount({ lanes: { labsEnabled: true, agents: [] } });
+    await openMore();
     expect(runAs('Chat')).toBeUndefined();
     await send();
     expect(onStart.mock.calls[0][0]).toMatchObject({ agentId: 'alpha', runAs: 'terminal' });
@@ -145,6 +153,7 @@ describe('New agent page: remembers the last five choices', () => {
     // Pick Beta under the Work sign-in, Terminal, a model and a project.
     await click(chip('agent'));
     await click(menuItem('Beta · Work'));
+    await openMore();
     await click(runAs('Terminal'));
     await click(chip('folder'));
     await click(menuItem("beta-site", "menuitem"));
@@ -153,6 +162,7 @@ describe('New agent page: remembers the last five choices', () => {
 
     await remount(setup);
     expect(chip('agent')?.textContent).toContain('Beta · Work');
+    await openMore();
     expect(runAs('Terminal')?.getAttribute('aria-checked')).toBe('true');
     expect(chip('folder')?.textContent).toContain('beta-site');
     expect(chip('model')?.textContent).toContain('M2');
@@ -160,11 +170,15 @@ describe('New agent page: remembers the last five choices', () => {
 
   it('a Chat choice is remembered too, and a later Terminal choice replaces it', async () => {
     await mount();
+    await openMore();
     await click(runAs('Terminal'));
     await remount();
+    await openMore();
     expect(runAs('Terminal')?.getAttribute('aria-checked')).toBe('true');
+    await openMore();
     await click(runAs('Chat'));
     await remount();
+    await openMore();
     expect(runAs('Chat')?.getAttribute('aria-checked')).toBe('true');
     expect(localStorage.getItem('pm.newagent.runAs')).toBe('chat');
   });
@@ -186,6 +200,7 @@ describe('New agent page: remembers the last five choices', () => {
     localStorage.setItem('pm.newagent.runAs', 'chat');
     await mount({ lanes: { labsEnabled: true, agents: [{ id: 'beta', lane: 'terminal', disabled: false }] } });
     expect(chip('agent')?.textContent).toContain('Alpha');
+    await openMore();
     expect(runAs('Chat')).toBeUndefined();
   });
 

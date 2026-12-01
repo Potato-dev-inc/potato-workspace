@@ -478,20 +478,20 @@ fn own_sign_ins_tell_signed_in_signed_out_and_cannot_tell() {
     let none = |_: &str| None;
     // Codex: its login file is there. Cursor: its status command says it is signed in.
     let yes = probe(Some(r#"{"isAuthenticated":true,"hasRefreshToken":true}"#));
-    let rows = own_sign_ins(&[codex.clone(), cursor.clone()], &none, Some(&user), &yes);
+    let rows = own_sign_ins(&[codex.clone(), cursor.clone()], &none, Some(&user), &yes, &Default::default());
     assert_eq!((rows[0].agent_id.as_str(), rows[0].state), ("codex", "signed_in"));
     assert_eq!((rows[1].agent_id.as_str(), rows[1].state), ("cursor", "signed_in"));
     // Login file gone and the folder empty: signed out. Cursor says no: signed out.
     std::fs::remove_dir_all(user.join(".codex")).unwrap();
     let no = probe(Some(r#"{"isAuthenticated":false,"hasRefreshToken":false}"#));
-    let rows = own_sign_ins(&[codex.clone(), cursor.clone()], &none, Some(&user), &no);
+    let rows = own_sign_ins(&[codex.clone(), cursor.clone()], &none, Some(&user), &no, &Default::default());
     assert_eq!(rows[0].state, "signed_out");
     assert_eq!(rows[1].state, "signed_out");
     // A folder with other files but no login file: signed out (macOS keeps its login in the keychain, so there it cannot tell). A status command that never answers: cannot tell, and says why.
     std::fs::create_dir_all(user.join(".codex")).unwrap();
     std::fs::write(user.join(".codex").join("config.toml"), "").unwrap();
     let silent = probe(None);
-    let rows = own_sign_ins(&[codex, cursor], &none, Some(&user), &silent);
+    let rows = own_sign_ins(&[codex, cursor], &none, Some(&user), &silent, &Default::default());
     if cfg!(target_os = "macos") {
         assert_eq!(rows[0].state, "unknown");
         assert!(rows[0].why.as_deref().unwrap().contains("Codex"));

@@ -19,7 +19,7 @@ export function SpawnView({ spawn, onDismiss }: { spawn: SpawnState; onDismiss: 
         <DotSpinner status={spawn.failed ? 'error' : 'running'} size={5} />
       </div>
       <h1 className="ck-title">
-        {spawn.failed ? 'Could not start' : 'Starting'} {label}
+        {t(spawn.failed ? 'r24.start.failed' : 'state.spawn.startingNamed', { name: label })}
       </h1>
       <ol className="ck-spawn-log" ref={logRef} aria-live="polite">
         {spawn.log.map((l, i) => (
@@ -42,7 +42,7 @@ export function SpawnView({ spawn, onDismiss }: { spawn: SpawnState; onDismiss: 
         <>
           <p className="ck-sub">{spawn.failed}</p>
           <button type="button" className="ck-btn ck-btn--secondary" onClick={onDismiss}>
-            Dismiss
+            {t('common.dismiss')}
           </button>
         </>
       )}

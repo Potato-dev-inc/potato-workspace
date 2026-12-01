@@ -200,6 +200,45 @@
   }
 }
 
+/* A narrow pane (a 375 px window, a split): the note takes its own line, a row's words come first and its buttons under them. */
+.cockpit .ck-hist-scroll {
+  container-type: inline-size;
+}
+@container (max-width: 520px) {
+  .cockpit .ck-hist-head {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .cockpit .ck-hist-head .ck-hist-note {
+    flex: 1 1 100%;
+  }
+  .cockpit .ck-hist-row {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .cockpit .ck-hist-row .ck-hist-main {
+    flex: 1 1 100%;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 12px;
+    height: auto;
+    padding: 4px 0;
+  }
+  .cockpit .ck-hist-row .ck-hist-label {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  .cockpit .ck-hist-row .ck-hist-delta {
+    white-space: normal;
+    text-align: right;
+  }
+  .cockpit .ck-hist-row .ck-hist-restore {
+    opacity: 1;
+  }
+  .cockpit .ck-hist-files {
+    padding-left: 8px;
+  }
+}
+
 /* ---------- Changes ---------- */
 .cockpit .ck-changes-details {
   margin: 4px 0 12px;
@@ -346,9 +385,9 @@
 .cockpit .ck-head-chat .ck-chat-mode-wrap {
   margin-left: 0;
 }
-/* Tight header: the state words go, the dot stays. */
+/* Tight header: the state word stays, in less room. The chips and buttons are what move away. */
 .cockpit .ck-pane .ck-pane-state[data-compact='true'] .ck-pane-doing {
-  display: none;
+  max-width: 14ch;
 }
 .cockpit .ck-head-chat .ck-chat-modes {
   display: flex;
@@ -395,8 +434,8 @@
 .cockpit .ck-pane .ck-pane-head[data-fold='3'] .ck-head-gap {
   flex-basis: 0;
 }
-/* The state words are never cut: when the header is too narrow they go first (data-compact), then the buttons move into More. */
-.cockpit .ck-pane .ck-pane-head > .ck-pane-state:not([data-compact='true']) {
+/* The state is never squeezed away: when the header is too narrow the buttons move into More, then the row wraps. */
+.cockpit .ck-pane .ck-pane-head > .ck-pane-state {
   flex-shrink: 0;
   min-width: auto;
 }

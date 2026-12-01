@@ -4,6 +4,7 @@
 // the `canary://changed` event.
 import { useCallback, useEffect, useState } from 'react';
 import { t } from '../i18n';
+import { canaryText } from './canaryWords';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from './events';
 
@@ -158,6 +159,6 @@ export function lastCheckLine(agent: CanaryAgent, now: number): string | null {
 export function changeLine(agent: CanaryAgent, now: number): string | null {
   const change = agent.change;
   if (!change) return null;
-  if (!change.at_ms) return change.text;
-  return `${change.text} ${t('versions.updatedAgo', { ago: checkedAgo(change.at_ms, now) })}`;
+  if (!change.at_ms) return canaryText(change.text);
+  return `${canaryText(change.text)} ${t('versions.updatedAgo', { ago: checkedAgo(change.at_ms, now) })}`;
 }

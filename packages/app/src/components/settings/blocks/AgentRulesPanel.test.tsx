@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Settings > Agents > Rules for agents, through the real Agents rows: it is found by its words, Force yes asks before it
+// Settings > Agents > Rules for agents, through the real Agents rows: it is found by its words, Always allow asks before it
 // turns on, a fence is added and removed, and the starting settings of new agents are saved for every project or one.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentRegistryListing } from '../../../lib/agentRegistry';
@@ -86,7 +86,7 @@ describe('Rules for agents in Settings', () => {
     expect(m.host.textContent).toContain('No fences in this project.');
   });
 
-  it('lists the installed agents (no shell, no missing one) with Force yes off', async () => {
+  it('lists the installed agents (no shell, no missing one) with Always allow off', async () => {
     m = await mountRows(rows);
     await settle(10);
     expect(q('[data-testid="rules-force-yes-agy"]')).not.toBeNull();
@@ -96,7 +96,7 @@ describe('Rules for agents in Settings', () => {
     expect(q('[data-testid="rules-force-yes-agy"] [role="switch"]')?.getAttribute('aria-checked')).toBe('false');
   });
 
-  it('shows the warning first and turns Force yes on only after "Turn on"', async () => {
+  it('shows the warning first and turns Always allow on only after "Turn on"', async () => {
     m = await mountRows(rows);
     await settle(10);
     await click(q('[data-testid="rules-force-yes-agy"] [role="switch"]'));

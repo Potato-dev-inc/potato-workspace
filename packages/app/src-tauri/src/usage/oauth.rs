@@ -53,6 +53,12 @@ pub fn read_token(home: &Path, file: &str, token: &str, expires_at: Option<&str>
     Token::Valid(Secret(secret.to_string()))
 }
 
+/// Whether the file holds a refresh token (the agent can renew its own access token). The value is not kept.
+pub fn can_renew(home: &Path, file: &str, refresh_token: &str) -> bool {
+    let Ok(text) = std::fs::read_to_string(home.join(file)) else { return false };
+    serde_json::from_str::<Value>(&text).is_ok_and(|v| v.pointer(refresh_token).and_then(Value::as_str).is_some_and(|t| !t.trim().is_empty()))
+}
+
 /// How one request ended.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Fetch {

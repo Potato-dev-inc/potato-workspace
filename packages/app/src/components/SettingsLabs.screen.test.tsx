@@ -73,10 +73,11 @@ describe('Labs is a real page in the Settings nav', () => {
     expect(ids).not.toContain('acp-chat-labs');
   });
 
-  it('the other early features keep their own switch or Open button on the Labs page', async () => {
+  it('each early feature is on the Labs page once: a switch in the list, or its own row', async () => {
     await mount({ initialTab: 'labs' });
     await openAllCards();
     expect(main().querySelectorAll('.st-labs-feature').length).toBeGreaterThan(5);
-    expect(main().querySelector('[aria-label*="Ask bar"]')).not.toBeNull();
+    expect(main().textContent?.split('Live updates')).toHaveLength(2);
+    expect(main().querySelectorAll('[data-row="ask-bar"]').length).toBeGreaterThan(0);
   });
 });

@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { resetEventHub } from './events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { pointApi, type PointState } from './point-api';
+import { pointApi, resetDraftAsks, type PointState } from './point-api';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }));
@@ -37,6 +37,7 @@ describe('pointApi outside the desktop shell', () => {
 describe('pointApi in the desktop shell', () => {
   beforeEach(() => {
     resetEventHub();
+    resetDraftAsks();
     tauriWindow().__TAURI_INTERNALS__ = {};
     vi.mocked(invoke).mockReset();
     vi.mocked(listen).mockReset();
@@ -103,6 +104,26 @@ describe('pointApi in the desktop shell', () => {
       ['point_box_hide', undefined],
       ['point_open_blocked_link', undefined],
     ]);
+  });
+
+  it('takeDraft does not ask again until point://draft names the pane, and asks again after a failure', async () => {
+    let handler: ((e: { payload: { paneId: string } }) => void) | undefined;
+    vi.mocked(listen).mockImplementation((_name, cb) => {
+      handler = cb as (e: { payload: { paneId: string } }) => void;
+      return Promise.resolve(vi.fn());
+    });
+    vi.mocked(invoke).mockResolvedValue(null);
+    // The first ask starts the listener; a put before it is live could pass unheard, so that ask is not remembered.
+    await pointApi.takeDraft('pane-a');
+    await pointApi.takeDraft('pane-a');
+    await pointApi.takeDraft('pane-a');
+    expect(invoke).toHaveBeenCalledTimes(2);
+    handler?.({ payload: { paneId: 'pane-a' } });
+    vi.mocked(invoke).mockRejectedValueOnce(new Error('down'));
+    await expect(pointApi.takeDraft('pane-a')).rejects.toThrow('down');
+    vi.mocked(invoke).mockResolvedValueOnce('Fix it.');
+    await expect(pointApi.takeDraft('pane-a')).resolves.toBe('Fix it.');
+    expect(invoke).toHaveBeenCalledTimes(4);
   });
 
   it('takeDraft returns the draft or null', async () => {

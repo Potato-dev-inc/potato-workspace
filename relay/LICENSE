@@ -5,5 +5,8 @@ The founder is choosing between copyleft (AGPL-3.0: open, but a hosted clone mus
 changes) and proprietary (all rights reserved, closed source, still freely self-hostable as a
 binary). Until that decision is recorded here, all rights are reserved and no licence is granted.
 
+The Puppet Master desktop app links `relay/server` (to run a team's relay on the owner's PC, reached
+through their own domain), so the app that ships contains this code. The decision above has to cover that.
+
 The protocol crate (`relay/protocol`) is not covered by this notice: it is MIT-licensed (see
 `relay/protocol/LICENSE`), like the Puppet Master app, so any client can speak to any relay.

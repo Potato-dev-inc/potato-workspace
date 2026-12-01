@@ -7,10 +7,11 @@
 // Orchestration only: every call (send, wait, stat, start) comes in through `HandoffDeps`, so tests run it with
 // fakes. Nothing here names an agent.
 import { invoke } from '@tauri-apps/api/core';
-import { chipValueName, configChips, isTerminalChatLane, startTerminalChat, tauriAcpChatApi, type AcpChatState } from './acpChat';
+import { chipValueName, configChips, isTerminalChatLane, startTerminalChat, tauriAcpChatApi, type AcpChatApi, type AcpChatState } from './acpChat';
 import { sendPaneMessage } from './paneOutbox';
-import { startChatSession } from '../components/cockpit/newagent/start';
+import { setChatModelOn, startChatSession } from '../components/cockpit/newagent/start';
 import { t } from '../i18n';
+import { plainMessage } from './acpAddon';
 import { HANDOFF_PROMPT_START } from './handoffPrompt';
 
 export const HANDOFF_FILE = 'HANDOFF.md';
@@ -19,7 +20,7 @@ export const HANDOFF_FILE = 'HANDOFF.md';
 const WRITE_PARTS = `Write two parts.
 
 ## Part 1: The task
-The goal; what is done; what is left; the key files; decisions made and why; how to verify the work; gotchas. Keep it short and concrete.
+The goal; what is done; what is left; the key files; a list of every file you changed; decisions made and why; how to verify the work; gotchas. Keep it short and concrete.
 
 ## Part 2: How this person works
 What you saw in THIS conversation about the person's working style. For example: whether they delegate to subagents or helper agents (which kinds and which models); whether they want a plan or approval before changes; their commit and push habits; their testing and verification habits; how they like updates (short or detailed, language and tone); the tools and workflows they rely on; and things they said never to do. Write only what you actually saw. Do not guess. If you saw nothing about a point, leave it out.
@@ -34,9 +35,9 @@ Create the folder if it is missing. Use no other file name, and do not touch ${H
 export const fileWritePrompt = (): string =>
   `${HANDOFF_PROMPT_START} in a file named ${HANDOFF_FILE} in the root of this project folder. If ${HANDOFF_FILE} already exists, update it instead of starting over. ${WRITE_PARTS}`;
 
-/** Quick step 3: the first message of the new agent. It reads the file, takes it in, and says only "Ready". */
-export const quickStartPrompt = (path: string): string =>
-  `Read this file now: ${path}
+/** Quick step 3: the first message of the new agent. It reads the file, takes it in, and says only "Ready". `from`: the earlier chat it continues. */
+export const quickStartPrompt = (path: string, from?: string): string =>
+  `${from ? `This chat continues from the earlier chat "${from}".\n` : ''}Read this file now: ${path}
 Take it in fully: the task and how this person works. Then reply with only the word "Ready". Do no other work and make no plan.`;
 
 /** Shown when the new agent cannot be given the old one's model (terminal panes). */
@@ -78,6 +79,8 @@ export interface QuickDeps {
   appendNotes: (paneId: string, stamp: string | undefined, notes: string) => Promise<unknown>;
   /** Moves the file to the app's data folder. Resolves to where it is now. */
   archive: (paneId: string, stamp: string) => Promise<string>;
+  /** The app's own summary of the chat, for a switch when the agent cannot write one. Absent: this PC cannot. */
+  switchBrief?: (paneId: string, agentId: string) => Promise<string>;
   /** The sign-in (account id) the pane runs under, when the app knows it. */
   account: (paneId: string) => Promise<string | null | undefined>;
 }
@@ -119,6 +122,14 @@ export interface HandoffDeps {
   quick: QuickDeps;
 }
 
+/** Another agent's model, picked in a running chat: the handoff opens a linked chat of it. `model` '' is the agent's default. */
+export interface HandoffTarget {
+  agentId: string;
+  model: string;
+  /** The agent's shown name, for the status lines. */
+  name: string;
+}
+
 export type HandoffStatus =
   | { kind: 'writing'; text: string }
   | { kind: 'opening'; text: string }
@@ -152,7 +163,7 @@ export type TurnEnd = 'done' | 'gone' | 'never_started' | 'timeout';
  * Waits for the turn that was just sent to start and then end. A turn that never shows as busy within
  * `HANDOFF_START_TIMEOUT_MS` is `never_started`; one still busy after `HANDOFF_TURN_TIMEOUT_MS` is `timeout`.
  */
-export async function waitForTurnEnd(paneId: string, deps: Pick<HandoffDeps, 'pane' | 'chatState' | 'sleep' | 'now'>, onWaiting?: (waiting: boolean) => void): Promise<TurnEnd> {
+export async function waitForTurnEnd(paneId: string, deps: Pick<HandoffDeps, 'pane' | 'chatState' | 'sleep' | 'now'>, onWaiting?: (waiting: boolean) => void, turnBefore?: number): Promise<TurnEnd> {
   const begun = deps.now();
   let sawBusy = false;
   let asked = false;
@@ -169,6 +180,8 @@ export async function waitForTurnEnd(paneId: string, deps: Pick<HandoffDeps, 'pa
       asked = false;
       sawBusy = true;
     } else if (sawBusy) return 'done';
+    // A turn can fail (a usage limit) between two looks: the chat's turn count shows it ran.
+    else if (turnBefore !== undefined && ((await deps.chatState(paneId).catch(() => null))?.turn ?? turnBefore) > turnBefore) return 'done';
     const waited = deps.now() - begun;
     if (!sawBusy && waited > HANDOFF_START_TIMEOUT_MS) return 'never_started';
     if (waited > HANDOFF_TURN_TIMEOUT_MS) return 'timeout';
@@ -208,7 +221,7 @@ async function passModel(newPaneId: string, model: { optionId: string; value: st
  * Runs the whole handoff. Never throws: every outcome is a status. `report` is called with each step.
  * The old pane is never touched except for the one message and reading its state.
  */
-export async function runHandoff(paneId: string, deps: HandoffDeps, report: (s: HandoffStatus) => void, options: HandoffOptions = DEFAULT_OPTIONS): Promise<HandoffStatus> {
+export async function runHandoff(paneId: string, deps: HandoffDeps, report: (s: HandoffStatus) => void, options: HandoffOptions = DEFAULT_OPTIONS, target?: HandoffTarget): Promise<HandoffStatus> {
   const fail: Fail = (text) => {
     const s: HandoffStatus = { kind: 'failed', text };
     report(s);
@@ -221,8 +234,9 @@ export async function runHandoff(paneId: string, deps: HandoffDeps, report: (s: 
   if (busyNow === 'busy') return fail('The agent is still working. Wait for it to finish, then try again.');
   if (busyNow === 'waiting') return fail('The agent is waiting for you. Answer it first, then try again.');
   if (busyNow === null) return fail('This pane is not running any more.');
-  if (options.mode === 'file') return runFile(paneId, pane, deps, report, fail, options.fixedNotes);
-  return runNewAgent(paneId, pane, deps, report, fail, options.fixedNotes);
+  // A switch to another agent always opens a new chat, whatever the setting says.
+  if (options.mode === 'file' && !target) return runFile(paneId, pane, deps, report, fail, options.fixedNotes);
+  return runNewAgent(paneId, pane, deps, report, fail, options.fixedNotes, target);
 }
 
 type Fail = (text: string) => HandoffStatus;
@@ -274,9 +288,13 @@ export function openHandoffFile(paneId: string): Promise<unknown> {
   return invoke('handoff_open_file', { paneId });
 }
 
-/** Handoff to new agent: a temporary note, the same agent, "Ready", then tidy up. */
-async function runNewAgent(paneId: string, pane: HandoffPane, deps: HandoffDeps, report: (s: HandoffStatus) => void, fail: Fail, fixedNotes: string): Promise<HandoffStatus> {
-  report({ kind: 'writing', text: 'Writing handoff…' });
+/** Handoff to new agent: a temporary note, the same agent (or `target`, always as a chat), "Ready", then tidy up. */
+async function runNewAgent(paneId: string, pane: HandoffPane, deps: HandoffDeps, report: (s: HandoffStatus) => void, fail: Fail, fixedNotes: string, target?: HandoffTarget): Promise<HandoffStatus> {
+  const agent = target?.name ?? '';
+  const writing = target ? t('state.handoff.switch.writing', { agent }) : t('state.handoff.writing');
+  // A common reason to switch is an agent out of usage, which then cannot write the note either.
+  const noNote = () => fail(t('state.handoff.switch.noNote', { agent }));
+  report({ kind: 'writing', text: writing });
   let prepared: { stamp: string; path: string };
   try {
     prepared = await deps.quick.prepare(paneId, deps.quick.stamp());
@@ -290,17 +308,26 @@ async function runNewAgent(paneId: string, pane: HandoffPane, deps: HandoffDeps,
   } catch (error) {
     return fail(`Could not look for the handoff file: ${errText(error)}`);
   }
-  const model = pane.lane === 'acp' ? modelOf(await deps.chatState(paneId).catch(() => null)) : null;
-  const account = (await deps.quick.account(paneId).catch(() => null)) || undefined;
+  const model = !target && pane.lane === 'acp' ? modelOf(await deps.chatState(paneId).catch(() => null)) : null;
+  // A sign-in belongs to one agent: it never goes to another.
+  const otherAgent = !!target && target.agentId !== pane.agentType;
+  const account = otherAgent ? undefined : (await deps.quick.account(paneId).catch(() => null)) || undefined;
+  const turnBefore = target && pane.lane === 'acp' ? (await deps.chatState(paneId).catch(() => null))?.turn : undefined;
+  // The agent could not write the note: the app writes the summary itself, where it can.
+  const withoutNote = async (): Promise<HandoffStatus> => {
+    const brief = target && deps.quick.switchBrief ? await deps.quick.switchBrief(paneId, target.agentId).catch(() => '') : '';
+    return brief ? openWithBrief(paneId, pane, deps, report, fail, fixedNotes, target!, brief) : noNote();
+  };
   try {
     await deps.send(paneId, quickWritePrompt(path));
   } catch (error) {
+    if (target) return withoutNote();
     return fail(`Could not ask the agent to write the handoff: ${errText(error)}`);
   }
 
-  const end = await waitForTurnEnd(paneId, deps, (asking) => report({ kind: 'writing', text: asking ? t('r14.handoff.answerFirst') : t('state.handoff.writing') }));
+  const end = await waitForTurnEnd(paneId, deps, (asking) => report({ kind: 'writing', text: asking ? t('r14.handoff.answerFirst') : writing }), turnBefore);
   if (end === 'gone') return fail('The pane was closed before the handoff was written.');
-  if (end === 'never_started') return fail("The agent didn't start on the handoff. Try again when it is ready.");
+  if (end === 'never_started') return target ? withoutNote() : fail("The agent didn't start on the handoff. Try again when it is ready.");
   if (end === 'timeout') return fail('The agent took too long to write the handoff.');
 
   let after: HandoffFileStat;
@@ -309,6 +336,7 @@ async function runNewAgent(paneId: string, pane: HandoffPane, deps: HandoffDeps,
   } catch (error) {
     return fail(`Could not look for the handoff file: ${errText(error)}`);
   }
+  if (target && (!after.exists || after.bytes === 0)) return withoutNote();
   if (!after.exists || after.bytes === 0) return fail(`The agent finished but the handoff file wasn't written. It should be at ${path}`);
   if (before.exists && after.modifiedMs === before.modifiedMs && after.bytes === before.bytes) {
     return fail(`The agent finished but the handoff file wasn't updated: ${path}`);
@@ -323,43 +351,90 @@ async function runNewAgent(paneId: string, pane: HandoffPane, deps: HandoffDeps,
     }
   }
 
-  report({ kind: 'opening', text: 'Opening a new agent…' });
+  report({ kind: 'opening', text: target ? t('state.handoff.switch.opening', { agent }) : 'Opening a new agent…' });
+  const asChat = !!target || pane.lane === 'acp';
+  const agentType = target?.agentId ?? pane.agentType;
   const withAccount: [string] | [] = account ? [account] : [];
   let newId: string | null;
   try {
-    if (pane.lane === 'acp') newId = await deps.startChat(pane.agentType, pane.cwd, ...withAccount);
+    if (asChat) newId = await deps.startChat(agentType, pane.cwd, ...withAccount);
     else if (isTerminalChatLane(pane.lane)) newId = await deps.startTerminalChat(pane.agentType, pane.cwd, ...withAccount);
     else newId = await deps.startTerminal(pane.agentType, pane.cwd, ...withAccount);
   } catch (error) {
+    if (target) return fail(t('state.handoff.switch.startFailed', { agent, error: plainMessage(errText(error)).replace(/[.。]$/, ''), path }));
     return fail(`The handoff is written, but the new agent didn't start: ${errText(error)}. The file is at ${path}`);
   }
   if (!newId) return fail(`The handoff is written, but the new agent didn't start. The file is at ${path}`);
-  if (pane.lane === 'acp' || isTerminalChatLane(pane.lane)) deps.select(newId);
+  if (asChat || isTerminalChatLane(pane.lane)) deps.select(newId);
 
-  const note = model ? await passModel(newId, model, deps) : `. ${MODEL_UNKNOWN_NOTE}`;
+  const from = target ? (deps.titleOf(paneId) ?? pane.agentType) : undefined;
+  let note = '';
+  let modelKept = false;
+  // The picked model goes in by category (option ids differ between agents), before the first message.
+  if (target) modelKept = !!target.model && (await setChatModelOn(newId, target.model, { state: deps.chatState, setConfig: deps.setConfig as AcpChatApi['setConfig'] }, deps.sleep)) !== null;
+  else note = model ? await passModel(newId, model, deps) : `. ${MODEL_UNKNOWN_NOTE}`;
   try {
-    await deps.send(newId, quickStartPrompt(path));
+    await deps.send(newId, quickStartPrompt(path, from));
   } catch (error) {
+    if (target) return fail(t('state.handoff.switch.sendFailed', { agent, error: errText(error), path }));
     return fail(`The new agent opened, but its first message was not sent: ${errText(error)}. The file is at ${path}`);
   }
 
   // Wait for its one-word reply, then take the file out of the project.
-  report({ kind: 'opening', text: 'Waiting for the new agent to get ready…' });
-  const opened = `Opened ${deps.titleOf(newId) ?? 'a new agent'}${note}`;
-  const replied = await waitForTurnEnd(newId, deps, (asking) => report({ kind: 'opening', text: asking ? t('r14.handoff.answerFirst') : 'Waiting for the new agent to get ready…' }));
+  const waiting = target ? t('state.handoff.switch.waiting', { agent }) : 'Waiting for the new agent to get ready…';
+  report({ kind: 'opening', text: waiting });
+  const opened = target
+    ? t(modelKept ? 'state.handoff.switch.openedDefaultModel' : 'state.handoff.switch.opened', { agent, from: from!, model: target.model })
+    : `Opened ${deps.titleOf(newId) ?? 'a new agent'}${note}`;
+  const replied = await waitForTurnEnd(newId, deps, (asking) => report({ kind: 'opening', text: asking ? t('r14.handoff.answerFirst') : waiting }));
   const finish = (text: string, where: string = path): HandoffStatus => {
     const done: HandoffStatus = { kind: 'done', newPaneId: newId, text, path: where };
     report(done);
     return done;
   };
-  if (replied !== 'done') return finish(`${opened}. It did not finish reading, so the handoff file stays at ${path}`);
+  if (replied !== 'done') return finish(target ? t('state.handoff.switch.stillReading', { opened, path }) : `${opened}. It did not finish reading, so the handoff file stays at ${path}`);
   let archived = path;
   try {
     archived = (await deps.quick.archive(paneId, stamp)) || path;
   } catch (error) {
+    if (target) return finish(t('state.handoff.switch.notMoved', { opened, error: errText(error), path }));
     return finish(`${opened}. The handoff file could not be moved (${errText(error)}). It is at ${path}`);
   }
   return finish(opened, archived);
+}
+
+/**
+ * A switch with the app's own summary: the new chat gets it as its first message and waits. Nothing is written to the
+ * project, and the new agent's reply is not waited for.
+ */
+async function openWithBrief(paneId: string, pane: HandoffPane, deps: HandoffDeps, report: (s: HandoffStatus) => void, fail: Fail, fixedNotes: string, target: HandoffTarget, brief: string): Promise<HandoffStatus> {
+  const agent = target.name;
+  const from = deps.titleOf(paneId) ?? pane.agentType;
+  report({ kind: 'opening', text: t('state.handoff.switch.opening', { agent }) });
+  let newId: string;
+  try {
+    newId = await deps.startChat(target.agentId, pane.cwd);
+  } catch (error) {
+    return fail(t('state.handoff.switch.appStartFailed', { agent, error: plainMessage(errText(error)).replace(/[.。]$/, '') }));
+  }
+  deps.select(newId);
+  const modelKept = !!target.model && (await setChatModelOn(newId, target.model, { state: deps.chatState, setConfig: deps.setConfig as AcpChatApi['setConfig'] }, deps.sleep)) !== null;
+  const notes = fixedNotes.trim() ? `
+
+## Always remember
+${fixedNotes.trim()}` : '';
+  // The brief says "carry on"; a switch waits for the person, as a switch with a note does.
+  const wait = 'Do not start yet, whatever the lines above say: reply with only the word "Ready" and wait for me.';
+  try {
+    await deps.send(newId, `${brief}${notes}
+
+${wait}`);
+  } catch (error) {
+    return fail(t('state.handoff.switch.appSendFailed', { agent, error: errText(error) }));
+  }
+  const done: HandoffStatus = { kind: 'done', newPaneId: newId, text: t(modelKept ? 'state.handoff.switch.fromAppDefaultModel' : 'state.handoff.switch.fromApp', { agent, from, model: target.model }) };
+  report(done);
+  return done;
 }
 
 /** The real calls. `cockpit` supplies what only the window knows. */
@@ -389,6 +464,7 @@ export function realHandoffDeps(cockpit: {
       appendNotes: (id, stamp, notes) => invoke('handoff_quick_append', { paneId: id, stamp: stamp ?? null, notes }),
       archive: (id, stamp) => invoke<string>('handoff_quick_archive', { paneId: id, stamp }),
       account: (id) => invoke<string | null>('handoff_pane_account', { paneId: id }),
+      switchBrief: (id, agentId) => invoke<string>('keep_going_switch_brief', { paneId: id, agentId }),
     },
   };
 }

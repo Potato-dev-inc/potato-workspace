@@ -113,12 +113,12 @@ describe('the remote view: states and notices', () => {
   });
 });
 
-describe('Hand off of a terminal agent on another PC', () => {
-  it('the terminal has a Hand off button, and the walk it starts calls the far PC and never this one', async () => {
+describe('Pass to another agent of a terminal agent on another PC', () => {
+  it('the terminal has a Pass to another agent button, and the walk it starts calls the far PC and never this one', async () => {
     const fake = new DevicesFake({ enabled: true, devices: [MAC_MINI], panes: { [NODE_MAC]: MAC_PANES } });
     fake.farLevels[NODE_MAC] = 'full';
     const start = vi.fn();
-    const handoff = { status: null, busy: false, mode: 'new_agent' as const, allowed: () => true, start, dismiss: () => {} };
+    const handoff = { status: null, busy: false, mode: 'new_agent' as const, allowed: () => true, start, switchTo: () => {}, otherOff: () => null, dismiss: () => {} };
     const row = rowOf(NODE_MAC, { id: 'p2', agent: 'claude', title: 'Terminal', status: 'idle', project: 'pabc', folder: 'site', chat: false });
     await act(async () => root.render(<RemoteTerminal device={fake.view.devices[0]!} row={row} rows={[row]} openRow={() => {}} handoff={handoff} api={fake} />));
     await settle(8);

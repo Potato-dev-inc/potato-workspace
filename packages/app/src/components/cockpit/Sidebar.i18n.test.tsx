@@ -103,7 +103,7 @@ describe('sidebar in Traditional Chinese', () => {
     // The section captions: Needs you, Working, Idle, in Chinese (the count is a separate span).
     expect([...host.querySelectorAll('.ck-caption')].map((c) => c.firstChild?.textContent)).toEqual([t('sidebar.needsYou'), t('sidebar.working'), t('sidebar.idle')]);
     // The row that needs the person says so in Chinese, in its chip and its spoken label.
-    expect(q('.ck-row-pill')!.textContent).toBe(t('sidebar.needsYou'));
+    expect(q('.ck-row-live--needs')!.textContent).toBe(t('sidebar.needsYou'));
     expect(q('[data-pane-row="a"]')!.getAttribute('aria-label')).toBe(t('sidebar.rowNeedsYou', { name: 'Alpha' }));
   });
 

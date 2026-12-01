@@ -66,7 +66,7 @@ describe('remote New agent sources', () => {
     expect(onStarted).toHaveBeenCalledWith('n1', true);
   });
 
-  it('Work on a copy starts the far chat through the acp_chat_start row with separateCopy, and never in the project itself; an older far PC (404) starts nothing', async () => {
+  it('Work on a safe copy starts the far chat through the acp_chat_start row with separateCopy, and never in the project itself; an older far PC (404) starts nothing', async () => {
     const call = vi.fn(async () => ({ pane_id: 'c1' }));
     const client = fakeClient({ call: call as never });
     const onStarted = vi.fn();

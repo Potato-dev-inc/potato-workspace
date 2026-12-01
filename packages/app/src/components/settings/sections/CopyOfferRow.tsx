@@ -1,4 +1,4 @@
-// Settings > Agents > Where agents start: whether the New agent page offers "Work on a copy". One switch for every project,
+// Settings > Agents > Where agents start: whether the New agent page offers "Work on a safe copy". One switch for every project,
 // and (for the current project) a choice that wins over it. Kept on this device. Hiding the option never touches a copy
 // that already exists.
 import { t, useT } from '../../../i18n';
@@ -39,8 +39,8 @@ function CopyOfferRows({ project }: { project: string | null }) {
 
 export const copyOfferRow: RowDef = {
   id: 'copy-offer',
-  label: 'Offer "Work on a copy"',
-  hint: 'Shows the "Work on a copy" switch when you start an agent. Off hides it.',
+  label: 'Offer "Work on a safe copy"',
+  hint: 'Shows the "Work on a safe copy" switch when you start an agent. Off hides it.',
   keywords: 'work on a copy trial run separate copy worktree isolate offer show hide new agent keep throw away project',
   group: 'Where agents start',
   render: (env) => <CopyOfferRows project={env.projectPath} />,

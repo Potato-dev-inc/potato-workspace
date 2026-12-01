@@ -80,10 +80,10 @@ const open = async (testId: string) => {
 };
 
 describe('New agent page in Traditional Chinese', () => {
-  it('shows the empty page with starters in Chinese', async () => {
+  it('shows the empty page with recent chats in Chinese', async () => {
     await mount([]);
     expect(document.querySelector('[data-testid="na-ask"]')?.textContent).toBe(t('newAgent.ask'));
-    expect(host.textContent).toContain(t('newAgent.tryOne'));
+    expect(host.textContent).toContain(t('newAgent.noRecent'));
     expect(visibleEnglish(host, EXTRA)).toEqual([]);
   });
 
@@ -94,6 +94,11 @@ describe('New agent page in Traditional Chinese', () => {
     expect(visibleEnglish(host, EXTRA)).toEqual([]);
     await open('na-plus');
     expect(document.body.textContent).toContain(t('newAgent.addFiles'));
+    expect(visibleEnglish(host, EXTRA)).toEqual([]);
+    expect(document.body.textContent).toContain(t('newAgent.bringChats'));
+    await open('na-more');
+    expect(document.body.textContent).toContain(t('newAgent.pinText'));
+    expect(document.body.textContent).toContain(t('newAgent.copy'));
     expect(visibleEnglish(host, EXTRA)).toEqual([]);
     await open('na-folder');
     expect(document.body.textContent).toContain(t('newAgent.addProject'));

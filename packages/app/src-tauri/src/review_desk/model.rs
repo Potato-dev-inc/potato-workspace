@@ -277,6 +277,8 @@ pub struct Item {
     pub throw: Throw,
     /// `Ok(pane id)` or `Err(why not)`.
     pub fix: Result<String, String>,
+    /// Folder items: other chats whose changes are in this file list, as (pane id, title; empty when unknown).
+    pub also_changed: Vec<(String, String)>,
 }
 
 /// `<app data>/review-desk/marks.json`: which turns the person already looked at (folder items).

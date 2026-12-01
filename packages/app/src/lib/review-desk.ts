@@ -98,6 +98,8 @@ export interface ReviewItem {
   fixPaneId?: string | null;
   /** Why Ask to fix is off, when it is. */
   fixWhyNot?: string | null;
+  /** Other chats whose changes are in the file list too; `title` is empty when unknown. */
+  alsoChanged?: { paneId: string; title: string }[];
 }
 
 export interface ReviewCounts {
@@ -138,6 +140,7 @@ export const REVIEW_REFRESH_EVENTS = [
   'issue-intake://changed',
   'turn://summary',
   'pty://panes-changed',
+  'checkpoints://restored',
 ] as const;
 
 /** The refresh waits this long after the last event before it reloads. */
@@ -171,9 +174,9 @@ export const reviewDeskDetail = (key: string): Promise<ReviewDetail> =>
 export const reviewDeskKeep = (key: string, fingerprint: string): Promise<ReviewAct> =>
   call<ReviewAct>('review_desk_keep', { key, fingerprint });
 
-/** `review_desk_throw_away`: called only when the 10 s Undo window ends. */
-export const reviewDeskThrowAway = (key: string, fingerprint: string): Promise<ReviewAct> =>
-  call<ReviewAct>('review_desk_throw_away', { key, fingerprint });
+/** `review_desk_throw_away`: called only when the 10 s Undo window ends. Refused with `CHANGED_SINCE` when newer edits would be lost, unless `force`. */
+export const reviewDeskThrowAway = (key: string, fingerprint: string, force?: boolean): Promise<ReviewAct> =>
+  call<ReviewAct>('review_desk_throw_away', { key, fingerprint, ...(force && { force }) });
 
 /** `review_desk_unmark`: undoes a "Looks good" on one pane. */
 export const reviewDeskUnmark = (paneId: string): Promise<void> => call<void>('review_desk_unmark', { paneId });
@@ -222,7 +225,7 @@ export function reviewDeskError(err: unknown): ReviewDeskError {
 export const reviewDeskErrorText = (err: unknown): string => reviewDeskError(err).message;
 
 /**
- * Subscribes to the six refresh events of section 3.5 H. Calls `cb` once, 500 ms after the last event.
+ * Subscribes to the refresh events of section 3.5 H. Calls `cb` once, 500 ms after the last event.
  * Returns a synchronous unsubscribe. Outside the desktop shell nothing is listened to.
  */
 export function onReviewDeskRefresh(cb: () => void): () => void {

@@ -81,6 +81,8 @@ interface Props {
   /** Called after any control saved. */
   onSaved?: () => void;
   projectPath?: string | null;
+  /** The open chat's project (the cockpit passes it); the project budget follows it. */
+  activeChatProject?: { path: string; name: string } | null;
   onProjectPathChange?: (path: string) => Promise<void>;
   /** "Browse more agents" in Settings > Agents. Without it the button is not drawn. */
   onOpenStore?: () => void;
@@ -185,6 +187,23 @@ function useNarrow(px: number): boolean {
   return narrow;
 }
 
+/** The page list goes on top when Settings itself has less than this many layout pixels (large text, a wide sidebar). */
+export const SETTINGS_NARROW_BOX = 560;
+
+/** Whether the element is that narrow. `clientWidth` follows the text size, unlike a media query; 0 means not laid out. */
+function useNarrowBox(el: HTMLElement | null): boolean {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const on = () => setNarrow(el.clientWidth > 0 && el.clientWidth < SETTINGS_NARROW_BOX);
+    on();
+    const watch = new ResizeObserver(on);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [el]);
+  return narrow;
+}
+
 export function SettingsPanel({
   open,
   onClose,
@@ -196,12 +215,16 @@ export function SettingsPanel({
   initialConnectTab = 'devices',
   onSaved,
   projectPath = null,
+  activeChatProject = null,
   onProjectPathChange,
   onOpenStore,
   api = DEFAULT_API,
   overviewSources,
 }: Props) {
-  const narrow = useNarrow(600);
+  const narrowWindow = useNarrow(600);
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
+  const narrowBox = useNarrowBox(box);
+  const narrow = narrowWindow || narrowBox;
   const t = useT();
   const [page, setPage] = useState<SettingsPageId>(initialTab);
   const [query, setQuery] = useState('');
@@ -515,6 +538,7 @@ export function SettingsPanel({
     setError: (message) => setRowError(row.id, message),
     confirm,
     projectPath,
+    activeChatProject,
     onProjectPathChange,
     bridgeUrl,
   });
@@ -604,7 +628,7 @@ export function SettingsPanel({
         : section?.blurb;
 
   return (
-    <div className={inline ? 'settings settings--inline' : 'settings'} role="region" aria-label={t('settings.region')}>
+    <div ref={setBox} className={inline ? 'settings settings--inline' : 'settings'} data-narrow={narrow ? '' : undefined} role="region" aria-label={t('settings.region')}>
       <aside className="st-side">
         <div className="st-side-top">
           {onClose && (
@@ -873,7 +897,7 @@ export function SettingsPanel({
 }
 
 /** The words that mean "the phone, other PCs, the team or lending": all of it is on the Connect page. */
-const CONNECT_WORDS = /\b(phone|phones|pair|pairing|mobile|qr|team|teammate|lend|lending|borrow|devices?|pcs?|tunnel|telegram|connect)\b/i;
+const CONNECT_WORDS = /\b(phone|phones|pair|pairing|mobile|qr|team|teammate|lend|lending|borrow|devices?|pcs?|tunnel|telegram|connect)\b|手機|配對|團隊|出借|借用|裝置|連結|通道/i;
 
 const BORROW_WORDS = /borrow|lend|lending|借/i;
 

@@ -150,3 +150,10 @@ describe('mergePatch', () => {
     expect(mergePatch({ a: 1, b: { c: 1, d: 2 }, l: [1, 2], x: 'y' }, { b: { c: 9 }, l: [3], x: null })).toEqual({ a: 1, b: { c: 9, d: 2 }, l: [3] });
   });
 });
+
+describe('the former Labs switches', () => {
+  it('are on whatever the saved file says', async () => {
+    h.state.server = { agent_browser_enabled: false, project_guide_enabled: false, dock_browser_enabled: false, crews_enabled: false, workflows_enabled: false };
+    expect(await loadSettings()).toMatchObject({ agent_browser_enabled: true, project_guide_enabled: true, dock_browser_enabled: true, crews_enabled: true, workflows_enabled: true });
+  });
+});

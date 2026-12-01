@@ -20,6 +20,7 @@ let host: HTMLDivElement;
 let root: Root;
 let items: ChatItem[];
 let status: ProjectBudgetStatus | null;
+let raised: ProjectBudgetStatus | null;
 let suggestion: RightSizeSuggestion | null;
 const calls: string[] = [];
 
@@ -49,6 +50,7 @@ beforeEach(() => {
   calls.length = 0;
   items = finishedTurn();
   status = null;
+  raised = null;
   suggestion = null;
   invoke.mockImplementation(async (cmd: string) => {
     calls.push(cmd);
@@ -57,8 +59,9 @@ beforeEach(() => {
     if (cmd === 'keep_going_lineage') return { from: null, to: null };
     if (cmd === 'project_budget_status') return status;
     if (cmd === 'project_budget_raise') {
+      const next = raised;
       status = null;
-      return null;
+      return next;
     }
     if (cmd === 'right_size_pending') return suggestion;
     if (cmd === 'right_size_switch') {
@@ -112,6 +115,17 @@ describe('project budget card in the chat', () => {
     await flush();
     expect(calls).toContain('project_budget_raise');
     expect(host.querySelector('[data-testid="project-budget-card"]')).toBeNull();
+  });
+
+  it('Raise says what the new limit is', async () => {
+    status = reached(1);
+    raised = { ...reached(1), limits: { turnsPerDay: 6, minutesPerDay: null, planPercent: null }, reached: null };
+    await mount();
+    await act(async () => button('Raise')!.click());
+    await flush();
+    const card = host.querySelector('[data-testid="project-budget-card"]');
+    expect(card?.textContent).toContain('limit is now 6 turns a day');
+    expect(button('Raise')).toBeUndefined();
   });
 
   it('Wait until tomorrow keeps the limit and says when new turns start again', async () => {

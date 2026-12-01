@@ -99,7 +99,7 @@ describe('agent icons in the sidebar', () => {
     const needs = rowOf('Beta').querySelector('.ck-mark')!;
     expect(needs.getAttribute('aria-label')).toBe('Needs you');
     expect(needs.querySelector('.ck-mark-shape')).not.toBeNull();
-    expect(rowOf('Beta').querySelector('.ck-row-pill')?.textContent).toBe('Needs you');
+    expect(rowOf('Beta').querySelector('.ck-row-live--needs')?.textContent).toBe('Needs you');
     expect(rowOf('Beta').getAttribute('aria-label')).toBe('Beta, needs you');
     // Idle: the icon alone, no badge, still spoken.
     const idle = rowOf('Gamma').querySelector('.ck-mark')!;
@@ -123,10 +123,10 @@ describe('sidebar rows: bright only when it matters (icon says who, corner dot s
 
   it('the right side shows one thing: time while working, a chip when it needs you or is broken, nothing when idle', async () => {
     await render();
-    const right = (n: string) => [...rowOf(n).querySelectorAll('.ck-row-time, .ck-row-pill')].map((e) => e.className + ':' + e.textContent);
+    const right = (n: string) => [...rowOf(n).querySelectorAll('.ck-row-time, .ck-row-live--needs, .ck-row-live--error')].map((e) => e.className + ':' + e.textContent);
     expect(right('Alpha')).toEqual(['ck-row-time:59s']);
-    expect(right('Beta')).toEqual(['ck-row-pill:Needs you']);
-    expect(right('Delta')).toEqual(['ck-row-pill ck-row-pill--error:Error']);
+    expect(right('Beta')).toEqual(['ck-row-live ck-row-live--needs:Needs you']);
+    expect(right('Delta')).toEqual(['ck-row-live ck-row-live--error:Error']);
     expect(right('Gamma')).toEqual([]);
   });
 });

@@ -97,10 +97,10 @@ describe('opening and closing', () => {
     expect(q('side-question')).toBeNull();
   });
 
-  it('opens and closes with the Ask aside button', async () => {
+  it('opens and closes with the Side question button', async () => {
     const { api } = fakeApi();
     await mount(api);
-    act(() => button('Ask aside').click());
+    act(() => button('Side question').click());
     await flush();
     expect(q('side-question')).not.toBeNull();
     act(() => button('Esc').click());

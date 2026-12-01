@@ -1,7 +1,7 @@
 // "Stop all agents" has no going back for the turn it interrupted, but the person can ask the agents to carry on:
 // Undo on the bar sends each stopped agent the same plain "Continue where you left off." the Continue button sends.
 import { t } from '../i18n';
-import { CONTINUE_TEXT } from './acpChat';
+import { continueText } from './acpChat';
 import type { StopReport } from './loop-guard';
 import { sendPaneMessage } from './paneOutbox';
 import { showUndo } from './undo-bar';
@@ -14,7 +14,7 @@ export function offerCarryOn(report: StopReport, send: (paneId: string, text: st
     text: t('undo.stopped', { count }),
     failText: t('undo.failed'),
     undo: async () => {
-      await Promise.all(report.stopped.map((s) => send(s.pane_id, CONTINUE_TEXT)));
+      await Promise.all(report.stopped.map((s) => send(s.pane_id, continueText())));
     },
   });
 }

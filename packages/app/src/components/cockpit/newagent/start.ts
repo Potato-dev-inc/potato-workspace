@@ -7,6 +7,7 @@ import { configChips, tauriAcpChatApi, type AcpChatApi } from '../../../lib/acpC
 import { sendPaneMessage } from '../../../lib/paneOutbox';
 import { markChat } from '../../../lib/chatTiming';
 import { t } from '../../../i18n';
+import { errorSentence, rawText } from '../../../lib/sayError';
 import { recordWorkflowStart } from '../../../lib/workflowCard';
 import type { StartRequest } from './model';
 import { rememberCrewStart } from '../../../lib/crew-members';
@@ -38,8 +39,6 @@ export interface StartBlock {
 export const isStartBlock = (value: unknown): value is StartBlock =>
   !!value && typeof value === 'object' && ((value as StartBlock).blocked === 'addon' || (value as StartBlock).blocked === 'signin');
 
-const errText = (error: unknown): string => (error instanceof Error ? error.message : typeof error === 'string' ? error : 'Something went wrong.');
-
 /** The real chat start. */
 export async function startChatSession(agentId: string, folder: string, accountId?: string, separateCopy?: boolean): Promise<string> {
   const started = await invoke<{ pane_id: string }>('acp_chat_start', { agentId, folder, explicit: true, ...(accountId ? { accountId } : {}), ...(separateCopy ? { separateCopy: true } : {}) });
@@ -57,13 +56,13 @@ export function chipChoiceFor(model: string, choices: readonly { value: string; 
 
 /** The real chat model step: waits (bounded) for the session's model setting, then sets it with `session/set_config_option`. */
 export async function setChatModelOn(paneId: string, model: string, api: Pick<AcpChatApi, 'state' | 'setConfig'> = tauriAcpChatApi, sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))): Promise<string | null> {
-  const kept = `${model} was not set; the chat uses its default model.`;
+  const kept = t('r24.start.modelNotSet', { model });
   for (let i = 0; i < MODEL_TRIES; i++) {
     const state = await api.state(paneId).catch(() => null);
     const chip = configChips(state).find((c) => c.category === 'model');
     if (chip) {
       const value = chipChoiceFor(model, chip.choices);
-      if (value === null) return `This chat does not list "${model}", so it uses its default model.`;
+      if (value === null) return t('r24.start.modelNotListed', { model });
       if (value === chip.value) return null;
       try {
         await api.setConfig(paneId, chip.id, value);
@@ -110,7 +109,7 @@ export async function runStart(req: StartRequest, deps: StartDeps): Promise<stri
       deps.select(paneId);
       // The model goes in before the first message: ACP changes settings between turns.
       if (model && deps.setChatModel) {
-        const problem = await deps.setChatModel(paneId, model).catch(() => `${model} was not set; the chat uses its default model.`);
+        const problem = await deps.setChatModel(paneId, model).catch(() => t('r24.start.modelNotSet', { model }));
         if (problem) deps.notify(problem);
       }
       markChat('start:model');
@@ -118,10 +117,10 @@ export async function runStart(req: StartRequest, deps: StartDeps): Promise<stri
       paneId = await (model ? deps.newAgent(req.agentId, req.accountId, req.isolated, req.folder, model) : deps.newAgent(req.agentId, req.accountId, req.isolated, req.folder));
     }
   } catch (error) {
-    const message = errText(error);
+    const message = rawText(error);
     const blocked = req.runAs === 'chat' ? blockOf(message) : null;
     if (blocked) return { blocked, agentId: req.agentId, message };
-    deps.notify(message);
+    deps.notify(errorSentence(error));
     return null;
   }
   if (!paneId) return null; // the starting view shows why
@@ -131,7 +130,7 @@ export async function runStart(req: StartRequest, deps: StartDeps): Promise<stri
     await deps.send(paneId, req.prompt);
     markChat('start:sent');
   } catch (error) {
-    deps.notify(`The agent started, but your message was not sent: ${errText(error)}`);
+    deps.notify(t('r24.start.notSent', { why: errorSentence(error) }));
   }
   return paneId;
 }

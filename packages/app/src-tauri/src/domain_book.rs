@@ -166,7 +166,7 @@ pub struct Fetched {
 
 /// One GET: public addresses only, no redirect, a short wait, a capped read.
 fn http_get(url: &str, nonce: Option<&str>) -> Fetched {
-    let agent = ureq::AgentBuilder::new().redirects(0).timeout(own_domain::CHECK_TIMEOUT).resolver(own_domain::PublicOnly).build();
+    let agent = ureq::AgentBuilder::new().redirects(0).timeout_connect(own_domain::CONNECT_TIMEOUT).timeout(own_domain::CHECK_TIMEOUT).resolver(own_domain::PublicOnly).build();
     let mut request = agent.get(url).set("Accept-Encoding", "identity");
     if let Some(nonce) = nonce {
         request = request.query("nonce", nonce);

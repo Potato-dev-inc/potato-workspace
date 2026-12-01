@@ -25,7 +25,7 @@ afterEach(async () => {
 });
 
 const NOT_ON_TEAM: Partial<TeamConfigView> = { enabled: false, team: '', teamName: '', relay: '', name: '', members: [], joins: [], admin: false, transport: null, link: null };
-const INVITE = 'pm://team/join?v=1&t=team-7f3a&n=Acme&k=8Vh2mQ0pXn4c';
+const INVITE = 'https://relay.acme.dev/join#v=1&t=team-7f3a&n=Acme&k=8Vh2mQ0pXn4c';
 const JUST_ME = () => teamConfig({ joins: [], members: teamConfig().members.slice(0, 1) });
 
 let stepListeners: ((step: RelayDeployStep) => void)[] = [];
@@ -45,7 +45,7 @@ function fakeApi(view: TeamConfigView) {
     defaultName: rec('defaultName', 'Pat'),
     configSet: rec('configSet', view),
     create: rec('create', JUST_ME()),
-    invite: rec('invite', { link: 'pm://team/join?t=Acme&k=abc123', code: 'KQ7M-4XPD', expiresAtMs: Date.now() + 600_000 }),
+    invite: rec('invite', { link: 'https://relay.acme.dev/join#v=1&t=Acme&k=abc123', code: 'KQ7M-4XPD', expiresAtMs: Date.now() + 600_000 }),
     join: rec('join', teamConfig({ ...NOT_ON_TEAM, joining: 'Acme' })),
     leave: rec('leave', teamConfig(NOT_ON_TEAM)),
     approveJoin: rec('approveJoin', teamConfig({ joins: [] })),
@@ -74,7 +74,7 @@ const input = (label: string) => host.querySelector<HTMLInputElement>(`input[ari
 /** The input in the row whose label text is `label`. */
 const field = (label: string) =>
   [...host.querySelectorAll('label')].find((l) => l.querySelector('span')?.textContent === label)?.querySelector('input, textarea') as HTMLInputElement;
-const sheet = () => host.querySelector('.st-sheet');
+const sheet = () => document.querySelector('.st-sheet');
 const sheetButton = (text: string) => [...(sheet()?.querySelectorAll('button') ?? [])].find((b) => b.textContent?.trim() === text) as HTMLButtonElement;
 const buttons = () => [...host.querySelectorAll('button')].map((b) => b.textContent?.trim());
 const buttonStarting = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.startsWith(text));
@@ -299,8 +299,9 @@ describe('join a team', () => {
     await open();
     await typeInto(input('Invite link'), 'https://example.com/nope');
     expect(host.querySelector('[role="alert"]')!.textContent).toContain("doesn't look like an invite");
-    expect(host.querySelector('[role="alert"]')!.textContent).not.toContain('pm://');
     expect(buttonByText(host, 'Join')).toBeUndefined();
+    await typeInto(input('Invite link'), 'pm://team/join?v=1&t=team-7f3a');
+    expect(host.querySelector('[role="alert"]')!.textContent).toContain('from an older Potato Workspace');
   });
 });
 
@@ -399,7 +400,7 @@ describe('on a team as the owner', () => {
     await settle(5);
     expect(api.calls).toContain('invite()');
     expect(host.querySelector('.st-invite-code')!.textContent).toBe('KQ7M-4XPD');
-    expect((host.querySelector('input[aria-label="Invite link"]') as HTMLInputElement).value).toBe('pm://team/join?t=Acme&k=abc123');
+    expect((host.querySelector('input[aria-label="Invite link"]') as HTMLInputElement).value).toBe('https://relay.acme.dev/join#v=1&t=Acme&k=abc123');
     expect(hasText(host, 'Send this to your teammate. Send the link and the code in two separate messages.')).toBe(true);
     expect(hasText(host, 'Expires at')).toBe(true);
     expect(host.querySelector('canvas')).not.toBeNull();
@@ -417,7 +418,7 @@ describe('on a team as the owner', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     await mount(JUST_ME());
     await click(buttonByText(host, 'Copy'));
-    expect(writeText).toHaveBeenCalledWith('pm://team/join?t=Acme&k=abc123');
+    expect(writeText).toHaveBeenCalledWith('https://relay.acme.dev/join#v=1&t=Acme&k=abc123');
     await click(buttonByText(host, 'Copy code'));
     expect(writeText).toHaveBeenCalledWith('KQ7M-4XPD');
   });

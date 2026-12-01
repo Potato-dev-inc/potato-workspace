@@ -28,7 +28,7 @@ fn update_event(raw: &Value, replay: bool) -> SessionEvent {
 }
 
 fn summary(turn: u64, stop: StopKind) -> TurnSummary {
-    TurnSummary { turn, stop, stop_reason: None, cancel_requested: stop == StopKind::Cancelled, empty: false, error: None, error_code: None }
+    TurnSummary { turn, stop, stop_reason: None, cancel_requested: stop == StopKind::Cancelled, empty: false, error: None, error_code: None, said_no: false }
 }
 
 fn caps() -> Box<AgentCaps> {
@@ -566,7 +566,7 @@ fn the_agents_words_after_a_message_sent_mid_turn_are_shown_in_summary() {
     run.updates(&[json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Done now."}})], false);
     let all = serde_json::to_value(run.feed.all()).unwrap();
     let say = |text: &str| all.as_array().unwrap().iter().find(|i| i["kind"] == "assistant" && i["text"] == text).cloned().expect("said");
-    assert_eq!(say("working")["finalAnswer"], false, "before the person's message the usual rule holds");
+    assert_eq!(say("working")["finalAnswer"], true, "the part of the answer before the person's message stays shown too, not only what follows it");
     assert_eq!(say("Still on it.")["finalAnswer"], true, "the reply to the person's message");
     assert_eq!(say("Done now.")["finalAnswer"], true, "later words of the turn too: the turn may never report an end");
     run.event(&SessionEvent::TurnEnded(summary(1, StopKind::EndTurn)));
@@ -696,4 +696,22 @@ fn replayed_thoughts_come_back_without_a_duration_and_a_second_replay_adds_nothi
     assert_eq!(thought["text"], "hmm");
     assert!(thought["durationMs"].is_null());
     assert!(thought["id"].as_str().unwrap().starts_with("hth"));
+}
+
+#[test]
+fn a_diff_carries_a_start_line_only_when_the_agent_makes_it_certain() {
+    let mut run = Run::new();
+    run.turn(1, "go");
+    let diff = |old: Value| json!({"type": "diff", "path": "a.rs", "oldText": old, "newText": "b"});
+    let line = |run: &Run| run.json().as_array().unwrap().iter().rfind(|i| i["kind"] == "toolCall").unwrap()["input"].clone();
+    // The first message of an edit: its location says nothing sure about where the fragment is.
+    run.updates(&[json!({"sessionUpdate": "tool_call", "toolCallId": "e", "title": "Edit a.rs", "kind": "edit", "status": "pending", "content": [diff(json!("a"))], "locations": [{"path": "a.rs", "line": 9}]})], false);
+    assert!(line(&run).get("line").is_none());
+    // The refinement after the edit ran: one location per hunk.
+    run.updates(&[json!({"sessionUpdate": "tool_call_update", "toolCallId": "e", "content": [diff(json!("a")), diff(json!("c"))], "locations": [{"path": "a.rs", "line": 4}, {"path": "a.rs", "line": 30}]})], false);
+    assert_eq!(line(&run)["edits"][0]["line"], 4);
+    assert_eq!(line(&run)["edits"][1]["line"], 30);
+    // A new file starts at line 1.
+    run.updates(&[json!({"sessionUpdate": "tool_call", "toolCallId": "w", "title": "Write a.rs", "kind": "edit", "status": "pending", "content": [diff(Value::Null)]})], false);
+    assert_eq!(line(&run)["line"], 1);
 }

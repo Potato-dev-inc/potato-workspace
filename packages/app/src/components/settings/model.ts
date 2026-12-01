@@ -7,7 +7,7 @@
 import type { ReactNode } from 'react';
 import type { Settings } from '@potato-workspace/shared';
 import type { SettingsPatch } from '../../lib/settings';
-import { queryUnits, wordsOf } from './synonyms';
+import { queryUnits, wordsOf, wordHits } from './synonyms';
 
 /** The pages a person sees, in nav order. Rows are defined in the older section files (`BASE_SECTION_IDS`) and placed by `arrange.tsx`. */
 export const SECTION_IDS = ['overview', 'agents', 'helpers', 'look', 'keys', 'shortcuts', 'labs', 'advanced'] as const;
@@ -47,6 +47,8 @@ export interface SettingsEnv {
   /** Opens the Agent Store in the cockpit. Absent in the separate Settings window (the Store lives in the cockpit). */
   openStore?: () => void;
   projectPath: string | null;
+  /** The folder of the chat open in the cockpit (name and path), when one is open. Absent: no chat is open. */
+  activeChatProject?: { path: string; name: string } | null;
   onProjectPathChange?: (path: string) => Promise<void>;
   /** Discovered local bridge URL, or null before discovery. */
   bridgeUrl: string | null;
@@ -78,10 +80,12 @@ export interface RowDef {
    * every row that has one into General > Labs, wherever the row is defined, and lists it there.
    */
   labs?: { name: string; about: string };
+  /** The Labs list row: the early features it lists, so search finds them by their translated names too. */
+  labIds?: string[];
   /** A link left where a row used to be. Never searched (the real row is), and has no setting of its own. */
   pointer?: boolean;
   /** An early feature's own row: shown (and searched) only while this Labs flag is on. Hidden otherwise, as if it did not exist. */
-  labsFlag?: 'model_bridge_enabled' | 'lend_enabled' | 'devices_enabled' | 'crews_enabled';
+  labsFlag?: 'model_bridge_enabled' | 'lend_enabled' | 'devices_enabled';
   /** The saved keys this row owns. Rows without it are actions or panels. (Used by the Changed dot, Reset and Undo.) */
   keys?: (keyof Settings)[];
   /** A small frame drawn at the right of, or under, the control. */
@@ -131,7 +135,7 @@ export function splitByLevel(rows: RowDef[], showDeveloper: boolean): { basic: R
 /**
  * The sections a person sees now: rows of an early feature appear only while their switch is on.
  */
-export function visibleSections(sections: SectionDef[], settings: { acp_chat_enabled?: boolean; model_bridge_enabled?: boolean; lend_enabled?: boolean; devices_enabled?: boolean; crews_enabled?: boolean } | null): SectionDef[] {
+export function visibleSections(sections: SectionDef[], settings: { acp_chat_enabled?: boolean; model_bridge_enabled?: boolean; lend_enabled?: boolean; devices_enabled?: boolean } | null): SectionDef[] {
   return sections
     .map((s) => (s.rows.some((r) => r.labsFlag) ? { ...s, rows: s.rows.filter((r) => !r.labsFlag || settings?.[r.labsFlag] === true) } : s))
     .filter((s) => s.rows.length > 0);
@@ -176,10 +180,11 @@ function wordScore(row: RowDef, typed: string): number {
 function wordScoreExact(row: RowDef, word: string): number {
   const label = words(row.label);
   if (label.includes(word)) return 4;
-  if (label.some((w) => w.startsWith(word))) return 3;
+  if (wordHits(label, word)) return 3;
   const keys = words(row.keywords ?? '');
-  if (keys.some((w) => w.startsWith(word))) return 2;
-  if (words(row.hint ?? '').includes(word)) return 1;
+  if (wordHits(keys, word)) return 2;
+  const hint = words(row.hint ?? '');
+  if (hint.includes(word) || (/\p{Script=Han}/u.test(word) && wordHits(hint, word))) return 1;
   return 0;
 }
 
@@ -194,7 +199,7 @@ function altMatches(row: RowDef, alt: string[], extra: string): boolean {
   const keys = words(`${row.keywords ?? ''} ${extra}`);
   return alt.every((word) => {
     const stem = word.length > 3 && word.endsWith('s') ? word.slice(0, -1) : word;
-    return label.some((w) => w.startsWith(stem)) || keys.some((w) => w.startsWith(stem));
+    return wordHits(label, stem) || wordHits(keys, stem);
   });
 }
 
@@ -202,7 +207,7 @@ function altInLabel(row: RowDef, alt: string[]): boolean {
   const label = words(row.label);
   return alt.every((word) => {
     const stem = word.length > 3 && word.endsWith('s') ? word.slice(0, -1) : word;
-    return label.some((w) => w.startsWith(stem));
+    return wordHits(label, stem);
   });
 }
 

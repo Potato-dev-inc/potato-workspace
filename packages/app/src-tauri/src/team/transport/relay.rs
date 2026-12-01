@@ -49,6 +49,8 @@ pub struct RelayTransport {
     origin: String,
     team: String,
     device: SigningKey,
+    /// The origin to name to the person when `base` is only where this app dials (`shown_as`).
+    shown: Option<String>,
     agent: ureq::Agent,
     stops: Mutex<Vec<Arc<AtomicBool>>>,
     mode: Arc<AtomicU8>,
@@ -162,12 +164,26 @@ impl RelayTransport {
             origin,
             team: team.to_string(),
             device,
+            shown: None,
             agent,
             stops: Mutex::new(Vec::new()),
             mode: Arc::new(AtomicU8::new(MODE_CONNECTING)),
             live: Arc::new(Mutex::new(Live::default())),
             poll_only: false,
         })
+    }
+
+    /// The team's saved address, for the status and error text, when this app dials another one
+    /// (the relay on this PC is reached over loopback).
+    pub fn shown_as(mut self, public: &str) -> Self {
+        if let Ok(public) = normalize_relay_url(public) {
+            if public != self.base {
+                let after = public.find("://").map_or(0, |at| at + 3);
+                let end = public[after..].find('/').map_or(public.len(), |at| after + at);
+                self.shown = Some(public[..end].to_string());
+            }
+        }
+        self
     }
 
     /// Tests: skip the WebSocket and long-poll only.
@@ -201,7 +217,13 @@ impl RelayTransport {
                 }
                 return Err(TransportError(relay_error(code, &text)));
             }
-            Err(e) => return Err(TransportError(format!("Can't reach the relay: {e}"))),
+            Err(e) => {
+                let said = format!("Can't reach the relay: {e}");
+                return Err(TransportError(match &self.shown {
+                    Some(shown) => said.replace(&self.origin, shown),
+                    None => said,
+                }));
+            }
         };
         let status = response.status();
         let mut bytes = Vec::new();
@@ -237,6 +259,7 @@ impl RelayTransport {
             origin: self.origin.clone(),
             team: self.team.clone(),
             device: self.device.clone(),
+            shown: self.shown.clone(),
             agent: self.agent.clone(),
             stops: Mutex::new(Vec::new()),
             mode: self.mode.clone(),
@@ -549,7 +572,7 @@ impl TeamTransport for RelayTransport {
 
     fn detail(&self) -> Option<LinkDetail> {
         let live = self.live.lock();
-        let host = self.origin.split_once("://").map(|(_, h)| h.to_string());
+        let host = self.shown.as_ref().unwrap_or(&self.origin).split_once("://").map(|(_, h)| h.to_string());
         let retry_in_s = live.retry_at.map(|at| at.saturating_duration_since(std::time::Instant::now()).as_secs() + 1);
         Some(LinkDetail { host, step: if live.step.is_empty() { "idle" } else { live.step }, attempting: live.attempting, problem: live.problem, retry_in_s })
     }

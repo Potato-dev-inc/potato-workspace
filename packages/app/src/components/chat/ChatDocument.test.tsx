@@ -42,8 +42,8 @@ describe('chat document look', () => {
     expect(host.querySelector('.ck-chat-md-table-wrap .ck-chat-md-table')).not.toBeNull();
   });
 
-  it('the stylesheet centres a 72ch column, uses tokens for tick and cross, and draws hairline tables', () => {
-    expect(css).toMatch(/\.ck-chat-body\s*{[^}]*72ch/);
+  it('the stylesheet centres a 740px column, uses tokens for tick and cross, and draws hairline tables', () => {
+    expect(css).toMatch(/\.ck-chat-body\s*{[^}]*740px/);
     expect(css).toMatch(/\.ck-agc-check\s*{\s*color: var\(--live\)/);
     expect(css).toMatch(/\.ck-agc-cross\s*{\s*color: var\(--danger\)/);
     expect(css).toMatch(/\.ck-chat-md-table td\s*{[^}]*border: 0;[^}]*border-bottom: 1px solid var\(--sep\)/);

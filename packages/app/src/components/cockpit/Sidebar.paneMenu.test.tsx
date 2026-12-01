@@ -93,14 +93,14 @@ function rowOf(name: string): HTMLButtonElement {
 }
 const rightClick = (el: HTMLElement, x = 40, y = 50) => el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y }));
 const items = () => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
-const labels = () => items().map((b) => b.textContent!.replace('⌃C', ''));
-const item = (label: string) => items().find((b) => b.textContent!.replace('⌃C', '') === label)!;
+const labels = () => items().map((b) => b.textContent!.replace('Ctrl+C', ''));
+const item = (label: string) => items().find((b) => b.textContent!.replace('Ctrl+C', '') === label)!;
 
 describe('the pane row menu', () => {
   it('is one compact menu: view item, the pane actions, then Close last, no duplicates, grouped by separators', async () => {
     await render(fakeApi(), { onOpenToSide: vi.fn() });
     await act(async () => rightClick(rowOf('Codex two')));
-    expect(labels()).toEqual(['Open to the side', 'Pin', 'Put under…', 'Rename', 'Reflow', 'Interrupt', 'Handoff from here', 'Add a standby', 'Details', 'Close']);
+    expect(labels()).toEqual(['Open to the side', 'Pin', 'Put under…', 'Rename', 'Reflow', 'Interrupt', 'Pass to another agent', 'Add a spare agent (standby)', 'Details', 'Close']);
     expect(document.querySelectorAll('[role="menu"]')).toHaveLength(1);
     expect(document.querySelector('[role="menu"]')!.classList.contains('ck-menu')).toBe(true);
     const kids = [...document.querySelector('[role="menu"]')!.firstElementChild!.children].map((n) => n.getAttribute('role'));

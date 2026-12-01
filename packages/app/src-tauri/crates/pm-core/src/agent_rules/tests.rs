@@ -2,7 +2,7 @@
 
 use super::data::{Pin, RulesStore};
 use super::fence;
-use super::force_yes::{decide, looks_secret, Ask, Verdict, Why};
+use super::force_yes::{decide, decide_with, looks_secret, Ask, Verdict, Why};
 use crate::prompt_risk::RiskLevel;
 use std::path::PathBuf;
 
@@ -128,6 +128,26 @@ fn nothing_is_answered_when_the_agent_offered_no_allow_once() {
     let r = roots();
     let only_always: &[(&str, &str)] = &[("always", "allow_always"), ("no", "reject_once")];
     assert_eq!(decide(&ask("read", "x", None, &[], &r), only_always), Verdict::Ask(Why::NoAllowOnce));
+}
+
+#[test]
+fn yolo_answers_what_only_the_risk_check_held_back_and_nothing_else() {
+    let r = roots();
+    let yes = Verdict::Allow { option_id: "yes".into() };
+    for command in ["rm -rf /", "./do-the-thing --now", "git push --force"] {
+        assert_eq!(decide_with(&ask("execute", "Run it", Some(command), &[], &r), ALLOW, true), yes, "{command}");
+        assert!(matches!(decide_with(&ask("execute", "Run it", Some(command), &[], &r), ALLOW, false), Verdict::Ask(Why::Risky(_))), "{command}");
+    }
+    let outside = vec!["C:/Windows/system.ini".to_string()];
+    assert_eq!(decide_with(&ask("edit", "Edit", None, &outside, &r), ALLOW, true), yes);
+    // Still the person's.
+    let paths = vec!["src/a.rs".to_string()];
+    assert_eq!(decide_with(&ask("delete", "x", None, &paths, &r), ALLOW, true), Verdict::Ask(Why::KindAlwaysAsks));
+    assert_eq!(decide_with(&ask("execute", "Run", Some("echo $DB_PASSWORD"), &[], &r), ALLOW, true), Verdict::Ask(Why::LooksSecret));
+    assert_eq!(decide_with(&ask("edit", "Edit", None, &[".env".to_string()], &r), ALLOW, true), Verdict::Ask(Why::LooksSecret));
+    assert_eq!(decide_with(&ask("execute", "Run", None, &[], &r), ALLOW, true), Verdict::Ask(Why::NothingToJudge));
+    let only_always: &[(&str, &str)] = &[("always", "allow_always")];
+    assert_eq!(decide_with(&ask("execute", "Run", Some("rm -rf /"), &[], &r), only_always, true), Verdict::Ask(Why::NoAllowOnce));
 }
 
 // ---- Force yes: passwords and logins ------------------------------------------------------------------------

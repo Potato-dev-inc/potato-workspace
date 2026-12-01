@@ -23,20 +23,10 @@ pub fn agent_run_mode_set(id: String, mode: String) -> Result<Value, String> {
     Ok(agent_run_mode::settings_view())
 }
 
-/// `{mode: "always_show" | "agent_chooses" | "always_background"}`: "Helper agents" (default `always_show`).
+/// `{mode}`: whether started agents are shown. Fixed: `agent_chooses`.
 #[tauri::command]
 pub fn helper_visibility_get() -> Value {
     serde_json::json!({ "mode": agent_run_mode::helper_visibility().as_str() })
-}
-
-/// Saves "Helper agents". Like the run-mode choice, only the Settings window writes it: neither an agent
-/// nor a phone has a route to it.
-#[tauri::command]
-pub fn helper_visibility_set(mode: String) -> Result<Value, String> {
-    let mode = agent_run_mode::HelperVisibility::parse(&mode)
-        .ok_or_else(|| format!("INVALID_ARGUMENT: unknown helper setting {mode}"))?;
-    agent_run_mode::set_helper_visibility(mode)?;
-    Ok(helper_visibility_get())
 }
 
 /// `{on: bool}`: "Keep helpers open when they finish" (default on).
@@ -138,25 +128,6 @@ pub fn started_agents_get() -> Value {
         "types": agent_run_mode::started_agent_types().as_str(),
         "kind": agent_run_mode::started_agent_kind().as_str(),
     })
-}
-
-/// Saves either choice (the other is left alone). Like "Helper agents", only the Settings window writes it: neither an
-/// agent nor a phone has a route to it, so an agent cannot decide what its own helpers are.
-#[tauri::command]
-pub fn started_agents_set(types: Option<String>, kind: Option<String>) -> Result<Value, String> {
-    let types = types
-        .map(|text| agent_run_mode::StartedAgentTypes::parse(&text).ok_or_else(|| format!("INVALID_ARGUMENT: unknown value {text}")))
-        .transpose()?;
-    let kind = kind
-        .map(|text| agent_run_mode::StartedAgentKind::parse(&text).ok_or_else(|| format!("INVALID_ARGUMENT: unknown value {text}")))
-        .transpose()?;
-    if let Some(types) = types {
-        agent_run_mode::set_started_agent_types(types)?;
-    }
-    if let Some(kind) = kind {
-        agent_run_mode::set_started_agent_kind(kind)?;
-    }
-    Ok(started_agents_get())
 }
 
 /// The Default model saved per agent (Settings > Agents) in the public `settings`: `{ agent id: model id }`. Plain data in and out, so the

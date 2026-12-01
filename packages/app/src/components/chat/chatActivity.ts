@@ -11,9 +11,11 @@ import { questionsOfCall } from './questionCall';
 export type Segment = { kind: 'activity'; id: string; steps: ToolStep[] } | { kind: 'step'; step: TurnStep };
 
 /** A helper row, or a question the agent asks the person, is never folded into a line: it is a row of its own. */
-export function segmentSteps(steps: readonly TurnStep[]): Segment[] {
+/** `hidden`: steps the view draws as nothing (Summary); they must not split one run of tool rows into many lines. */
+export function segmentSteps(steps: readonly TurnStep[], hidden?: (step: TurnStep) => boolean): Segment[] {
   const out: Segment[] = [];
   for (const step of steps) {
+    if (hidden?.(step)) continue;
     if (step.kind === 'tool' && !step.call.helper && !questionsOfCall(step.call)) {
       const last = out[out.length - 1];
       if (last?.kind === 'activity') last.steps.push(step);
@@ -71,7 +73,7 @@ const WORDS: Record<ToolKind, (count: number) => string> = {
 function failedByKind(steps: readonly ToolStep[]): Map<ToolKind, number> {
   const failed = new Map<ToolKind, number>();
   for (const step of steps) {
-    if (step.status !== 'error') continue;
+    if (step.status !== 'error' || step.refused) continue;
     const kind = kindOfCall(step.call);
     failed.set(kind, (failed.get(kind) ?? 0) + 1);
   }
@@ -87,6 +89,9 @@ export interface SummaryPart {
 export function activitySummaryParts(steps: readonly ToolStep[]): SummaryPart[] {
   const failed = failedByKind(steps);
   return countActivity(steps).map((part) => {
+    const group = steps.filter((step) => kindOfCall(step.call) === part.kind);
+    // Every call of the kind was refused by the person: nothing was done, so it does not read "Edited 1 file".
+    if (group.every((step) => step.refused)) return { text: t('pending.actRefused'), failed: null };
     const n = failed.get(part.kind) ?? 0;
     return { text: WORDS[part.kind](part.count), failed: n > 0 ? t('r9.act.failed', { n }) : null };
   });
@@ -99,11 +104,32 @@ export function activitySummary(steps: readonly ToolStep[]): string {
     .join(' · ');
 }
 
+/** What a shell command reads like in a one-line list: its first statement, without option noise, home folder as ~, cut short. */
+export function shortCommand(command: string): string {
+  const flat = command.replace(/\s+/g, ' ').trim();
+  const cut = flat.search(/ ?(;|\||&&)/);
+  const first = (cut > 0 ? flat.slice(0, cut) : flat)
+    .replace(/ -(ErrorAction|Depth) \S+/gi, '')
+    .replace(/\$env:USERPROFILE\\?/gi, '~/')
+    .replace(/\\/g, '/');
+  const text = first.length > 70 ? first.slice(0, 69) + '…' : first;
+  return cut > 0 && !text.endsWith('…') ? text + ' …' : text;
+}
+
+/** The words of a call in a one-line list: a shell command is shortened, the full text stays in the tooltip. */
+export function callWords(call: ToolCallItem): string {
+  const said = kindOfCall(call) === 'run' ? shortCommand(call.summary) : call.summary;
+  if (said.trim().toLowerCase() !== call.name.trim().toLowerCase()) return (call.name + ' ' + said).trim();
+  // Some agents give only the tool's name as its summary ("read read"): the file it works on is a better word, else the name once.
+  const file = call.paths?.[0]?.split(/[\\/]/).pop();
+  return file ? `${call.name.charAt(0).toUpperCase()}${call.name.slice(1)} ${file}` : call.name;
+}
+
 /** The label of the newest running row: its name and summary ("Bash npm test"), or null when none runs. */
 export function runningLabel(steps: readonly ToolStep[]): string | null {
   for (let i = steps.length - 1; i >= 0; i--) {
     const step = steps[i]!;
-    if (step.status === 'running') return `${step.call.name} ${step.call.summary}`.trim();
+    if (step.status === 'running') return callWords(step.call);
   }
   return null;
 }
@@ -121,7 +147,7 @@ export function activitySpanMs(steps: readonly ToolStep[]): number | null {
 
 /** The words of one step in the live list: the tool's name and what it works on ("Edit src/a.ts"). */
 export function stepLabel(step: ToolStep): string {
-  return `${step.call.name} ${step.call.summary}`.trim();
+  return callWords(step.call);
 }
 
 /** Milliseconds one step took, when it has both times; else null. */
@@ -136,5 +162,8 @@ export function stepElapsedMs(step: ToolStep): number | null {
 export function doneSummary(steps: readonly ToolStep[]): string {
   const span = activitySpanMs(steps);
   const count = t('r9.act.step', { count: steps.length });
+  const failed = steps.filter((step) => step.status === 'error' && !step.refused).length;
+  // Steps that failed never read as "Done".
+  if (failed > 0) return `${span !== null ? `${formatDuration(span)} · ` : ''}${count} ${t('r9.act.failed', { n: failed })}`;
   return span !== null ? t('r9.act.doneIn', { time: formatDuration(span), steps: count }) : t('r9.act.done', { steps: count });
 }

@@ -7,6 +7,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { type UnlistenFn } from '@tauri-apps/api/event';
 import { listen } from './events';
 import { sayError } from './sayError';
+import { backendText } from './backendWords';
 
 export const ROUTINES_CHANGED = 'routines://changed';
 export const ROUTINES_NOTICE = 'routines://notice';
@@ -112,9 +113,9 @@ export const routinesApi = {
   setLimit: (limit: number | null) => invoke<void>('routines_set_limit', { limit }),
 };
 
-/** A command failure as one sentence for the screen (the engine's own sentences pass through). */
+/** A command failure as one sentence for the screen (the engine's own sentences, in the app's language). */
 export function routinesError(error: unknown): string {
-  return sayError(error).text;
+  return backendText(sayError(error).text);
 }
 
 /** The page's data, kept current: read on open, on `routines://changed`, and every 15 seconds (the clock moves). */
@@ -170,7 +171,7 @@ export function useRoutineNotices(notify: (text: string) => void): void {
     let disposed = false;
     let off: UnlistenFn | undefined;
     listen<{ text: string; problem: boolean }>(ROUTINES_NOTICE, (event) => {
-      if (event.payload?.text) latest.current(event.payload.text);
+      if (event.payload?.text) latest.current(backendText(event.payload.text));
     })
       .then((u) => (disposed ? u() : (off = u)))
       .catch(() => {});

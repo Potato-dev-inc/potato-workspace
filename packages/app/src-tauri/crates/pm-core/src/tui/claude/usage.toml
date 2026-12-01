@@ -17,6 +17,7 @@ kind = "oauth_usage"
 credentials_file = ".credentials.json"
 token = "/claudeAiOauth/accessToken"
 expires_at = "/claudeAiOauth/expiresAt"
+refresh_token = "/claudeAiOauth/refreshToken"
 url = "https://api.anthropic.com/api/oauth/usage"
 headers = [["anthropic-beta", "oauth-2025-04-20"], ["User-Agent", "claude-code/2.1.0"]]
 used = "utilization"

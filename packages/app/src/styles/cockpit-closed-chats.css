@@ -13,6 +13,7 @@
 }
 .cockpit .ck-closed-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   padding: 8px 0;
@@ -67,4 +68,17 @@
   font-size: 12px;
   color: var(--label-2);
   margin-right: 4px;
+}
+/* A narrow screen or large text: the name may take two lines and the buttons wrap under it, so no title ends in "…" after a word. */
+@media (max-width: 640px) {
+  .cockpit .ck-closed-main {
+    flex: 1 1 10em;
+  }
+  .cockpit .ck-closed-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }

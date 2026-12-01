@@ -278,7 +278,40 @@
 .cockpit .ck-row--slim.is-needs .ck-row-title {
   font-weight: var(--fw-medium);
 }
-/* The second line (status, folder) lives in the tooltip; the row is one line. */
+/* A chat row has two lines: its title, and what it does now. A grid, so the spin-off mark stays beside the title. */
+.cockpit .ck-row.ck-row--slim.ck-row--live,
+.cockpit .ck-helpers .ck-row.ck-row--slim.ck-row--live {
+  min-height: 40px;
+  height: 40px;
+}
+.cockpit .ck-row--slim.ck-row--live .ck-row-main {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: center;
+}
+.cockpit .ck-row--live .ck-row-nest {
+  grid-column: 1;
+}
+.cockpit .ck-row--live .ck-row-title {
+  grid-column: 2;
+}
+.cockpit .ck-row--live .ck-row-live {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  color: var(--label-3);
+  font-size: var(--fs-label);
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cockpit .ck-row--live .ck-row-live--needs {
+  color: var(--accent);
+  font-weight: var(--fw-medium);
+}
+.cockpit .ck-row--live .ck-row-live--error {
+  color: var(--danger);
+}
+/* Who and where live in the tooltip. */
 .cockpit .ck-row--slim .ck-row-sub {
   display: none;
 }
@@ -322,6 +355,9 @@
   position: absolute;
   top: 3px;
   right: 4px;
+}
+.cockpit .ck-row--live ~ .ck-row-more {
+  top: 9px;
 }
 /* On hover the time gives way to the menu button. */
 .cockpit .ck-rowwrap:hover .ck-row-time,

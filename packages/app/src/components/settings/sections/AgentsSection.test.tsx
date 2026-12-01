@@ -6,7 +6,6 @@ import { unsearchableLabels } from '../test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tauriAccountsApi } from '../../../lib/accounts';
 import { tauriAgentDefinitionsApi } from '../../../lib/agentDefinitions';
-import { HELPERS_IN_SIDEBAR_KEY, getHelpersInSidebar, setHelpersInSidebar } from '../../../lib/helpersInSidebar';
 import { DEFAULT_STANDBY_CONFIG } from '../../../lib/standby';
 import type { KeepGoingSettings } from '../../../lib/keep-going';
 import { tauri } from '../../../lib/tauri';
@@ -563,31 +562,5 @@ describe('Agents: Standbys', () => {
     for (const query of ['standby', 'reviewer', 'waiting helper']) {
       expect(searchSections(sections, query).flatMap((section) => section.rows.map((row) => row.id)), query).toContain('standby-helpers');
     }
-  });
-});
-
-describe('Agents: show helpers in the sidebar', () => {
-  afterEach(() => setHelpersInSidebar(false));
-
-  it('is on by default, sits with the helper rows, and the switch turns the sidebar tree off and on (kept on this device)', async () => {
-    await mount();
-    const row = rowOf('helpers-in-sidebar');
-    expect(row).toBeTruthy();
-    expect(row?.closest('section.st-group')?.querySelector(':scope > h2')?.textContent?.trim()).toBe('How they run');
-    expect(row?.textContent).toContain('Started agents are listed under the agent that started them');
-    expect(switchFor('Show started agents in the sidebar')!.getAttribute('aria-checked')).toBe('true');
-    expect(getHelpersInSidebar()).toBe(true);
-    await click(switchFor('Show started agents in the sidebar'));
-    expect(getHelpersInSidebar()).toBe(false);
-    expect(localStorage.getItem(HELPERS_IN_SIDEBAR_KEY)).toBe('0');
-    expect(switchFor('Show started agents in the sidebar')!.getAttribute('aria-checked')).toBe('false');
-    // This device only: nothing is written to settings.json.
-    expect(m.env.patches).toEqual([]);
-    await click(switchFor('Show started agents in the sidebar'));
-    expect(getHelpersInSidebar()).toBe(true);
-  });
-
-  it('is found by search', async () => {
-    expect(rowMatches(agentsRows.find((r) => r.id === 'helpers-in-sidebar')!, 'sidebar helpers')).toBe(true);
   });
 });

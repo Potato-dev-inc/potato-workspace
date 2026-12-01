@@ -109,7 +109,8 @@ pub fn open_primary_window(app: &AppHandle) {
 /// starts in Orchestration for this launch only (the saved choice stays) and the cockpit says so.
 pub fn open_startup_windows(app: &AppHandle) {
     let saved = crate::ui_mode::current();
-    let panes = app.state::<crate::AppState>().registry.lock().list_including_remote().into_iter().filter(|p| gets_window_on_switch(&p.id)).collect::<Vec<_>>();
+    let all = app.state::<crate::AppState>().registry.lock().list_including_remote();
+    let panes = all.into_iter().filter(gets_window_on_switch).collect::<Vec<_>>();
     match crate::mini_bar::launch_decision(saved, panes.len()) {
         crate::mini_bar::Launch::Cockpit => open_cockpit(app, None),
         crate::mini_bar::Launch::IndividualWindows => {
@@ -144,15 +145,23 @@ pub fn startup_window(args: &[String], worker: bool, no_window_env: Option<&str>
         || args.iter().any(|a| a == NO_WINDOW_ARG))
 }
 
-/// The switch to Individual opens a pop-out for each live pane except a background one (a companion).
 /// The live panes that get a window on the switch, in layout order (the cockpit's order: active pane first).
 pub(crate) fn panes_for_switch(app: &AppHandle) -> Vec<crate::pty::PaneInfo> {
-    let panes = app.state::<crate::AppState>().registry.lock().list_including_remote().into_iter().filter(|p| gets_window_on_switch(&p.id)).collect();
+    let all = app.state::<crate::AppState>().registry.lock().list_including_remote();
+    let panes = all.into_iter().filter(gets_window_on_switch).collect();
     crate::window_layout::order_panes(panes, |p: &crate::pty::PaneInfo| p.id.as_str())
 }
 
-pub(crate) fn gets_window_on_switch(pane_id: &str) -> bool {
-    !crate::companion::service::is_pane_id(pane_id)
+pub(crate) fn gets_window_on_switch(pane: &crate::pty::PaneInfo) -> bool {
+    // The standby list is read only for a standby's chat, and never under the registry lock.
+    let opened = pane.standby_seat.is_some() && crate::standby::helpers::view().helpers.iter().any(|h| [&h.open_pane, &h.pane_id].iter().any(|id| id.as_deref() == Some(pane.id.as_str())));
+    listed_in_sidebar(&pane.id, pane.started_as.as_deref(), pane.standby_seat.is_some(), opened)
+}
+
+/// Only a chat the sidebar lists gets a window: not a companion, not a minion (it lives under its agent), and not a
+/// standby's own chat unless a sidebar standby row stands for it (the person opened it, or it is working on a task).
+fn listed_in_sidebar(pane_id: &str, started_as: Option<&str>, standby_chat: bool, opened: bool) -> bool {
+    !crate::companion::service::is_pane_id(pane_id) && started_as != Some("minion") && (!standby_chat || opened)
 }
 
 /// Switch mode: persist it, announce `ui://mode-changed`, then move the windows.
@@ -312,10 +321,13 @@ mod tests {
     }
 
     #[test]
-    fn the_switch_to_individual_skips_a_companions_pane() {
-        assert!(!gets_window_on_switch("companion-mochi"));
-        assert!(gets_window_on_switch("pane-1"));
-        assert!(gets_window_on_switch("a1b2c3"));
+    fn the_switch_to_individual_opens_only_what_the_sidebar_lists() {
+        assert!(!listed_in_sidebar("companion-mochi", None, false, false));
+        assert!(listed_in_sidebar("pane-1", None, false, false));
+        assert!(listed_in_sidebar("pane-2", Some("spin_off"), false, false));
+        assert!(!listed_in_sidebar("pane-3", Some("minion"), false, false));
+        assert!(!listed_in_sidebar("pane-4", None, true, false), "a standby's idle chat");
+        assert!(listed_in_sidebar("pane-4", None, true, true), "one its sidebar row stands for");
     }
 
     #[test]

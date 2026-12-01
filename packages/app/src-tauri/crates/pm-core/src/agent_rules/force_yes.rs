@@ -82,6 +82,13 @@ fn level_of(ask: &Ask, kind: &str) -> RiskLevel {
 }
 
 pub fn decide(ask: &Ask, offered: Offered) -> Verdict {
+    decide_with(ask, offered, false)
+}
+
+/// [`decide`] with the Yolo level: `yolo` also answers a question whose only reason to stay with the person is the risk
+/// check (`Why::Risky`, any level). A kind that always asks, a secret, a question with nothing to judge and an agent
+/// that offered no "allow once" are still the person's (a fence is checked before this, by the chat).
+pub fn decide_with(ask: &Ask, offered: Offered, yolo: bool) -> Verdict {
     let Some((option_id, _)) = offered.iter().find(|(_, kind)| *kind == "allow_once") else { return Verdict::Ask(Why::NoAllowOnce) };
     let kind = ask.kind.unwrap_or("");
     if !matches!(kind, "read" | "search" | "fetch" | "think" | "edit" | "execute") {
@@ -95,7 +102,7 @@ pub fn decide(ask: &Ask, offered: Offered) -> Verdict {
         return Verdict::Ask(Why::NothingToJudge);
     }
     let level = level_of(ask, kind);
-    if level != RiskLevel::Low {
+    if level != RiskLevel::Low && !yolo {
         return Verdict::Ask(Why::Risky(level));
     }
     Verdict::Allow { option_id: (*option_id).to_string() }

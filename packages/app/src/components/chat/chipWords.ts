@@ -8,6 +8,7 @@ const WORDS: Record<string, MessageKey> = {
   manual: 'r10.chip.manual',
   auto: 'r10.chip.auto',
   plan: 'r10.chip.plan',
+  build: 'r24.pal.chip.build',
   'accept edits': 'r10.chip.acceptEdits',
   'full access': 'r10.chip.fullAccess',
   'bypass permissions': 'r10.chip.bypass',

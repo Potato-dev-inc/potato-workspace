@@ -8,7 +8,7 @@ import { clearContentSearchRequest, usePendingContentSearch } from '../../lib/fi
 import { ContentResults } from './ContentResults';
 import { CopyPathButton } from './CopyPathButton';
 import { searchProjectFilesOn, type ProjectFileHit } from '../../lib/projectFiles';
-import { openFileTab } from '../../lib/file-tabs';
+import { openFileSide } from '../../lib/file-tabs';
 import { pushComposerInsert } from '../../lib/composer-insert';
 import { requestChatTab } from '../../lib/chatTab';
 import { errorSentence } from '../../lib/sayError';
@@ -18,6 +18,7 @@ import { ruleError, tauriAgentRulesApi, type AgentRulesApi } from '../../lib/age
 import { projectOfCwd } from '../../lib/ship-model';
 import { FloatingMenu } from '../cockpit/FloatingMenu';
 import { EditorMenuItems } from './OpenInEditor';
+import { recheckGone } from '../../lib/gone-files';
 import { RailSection } from '../cockpit/rail/RailSection';
 import { EmptyState } from '../common/EmptyState';
 import { setRailSectionClosed } from '../cockpit/rail/railFold';
@@ -115,19 +116,25 @@ export function FilesCard({ paneId, cwd, canMention = true, refreshKey = '', api
   }, []);
   const working = refreshKey.startsWith('running|');
   useEffect(() => {
-    const again = () => document.visibilityState !== 'hidden' && filterRef.current !== null && onScreen.current && setSeen((n) => n + 1);
+    const again = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (filterRef.current !== null && onScreen.current) setSeen((n) => n + 1);
+      // Folded or scrolled away: the tree waits, but Outputs and Changes above it still hear of a deleted file.
+      else void recheckGone(paneId);
+    };
     window.addEventListener('focus', again);
     const timer = window.setInterval(again, working ? REREAD_WORKING_MS : REREAD_IDLE_MS);
     return () => {
       window.removeEventListener('focus', again);
       window.clearInterval(timer);
     };
-  }, [working]);
+  }, [working, paneId]);
 
   // The top folder when the card shows, and again with everything that is open whenever the agent may have changed files.
   useEffect(() => {
     load('');
     for (const folder of openRef.current) load(folder);
+    void recheckGone(paneId);
     let cancelled = false;
     api.marks(paneId).then(
       (m) => !cancelled && setMarks(m),
@@ -193,7 +200,7 @@ export function FilesCard({ paneId, cwd, canMention = true, refreshKey = '', api
     clearContentSearchRequest(asked);
   }, [asked, paneId]);
 
-  const openHit = (hit: ContentHit) => openFileTab(paneId, hit.path, hit.line);
+  const openHit = (hit: ContentHit) => openFileSide(paneId, hit.path, hit.line);
 
   const toggle = (path: string) => {
     setOpen((cur) => {
@@ -351,7 +358,7 @@ export function FilesCard({ paneId, cwd, canMention = true, refreshKey = '', api
                     type="button"
                     className="ck-ftree-row ck-ftree-hit"
                     title={hit.path}
-                    onClick={() => openFileTab(paneId, hit.path)}
+                    onClick={() => openFileSide(paneId, hit.path)}
                     onContextMenu={(e) => openMenu(e, hit.path, false)}
                   >
                     <FileGlyph name={hit.name} />
@@ -402,7 +409,7 @@ export function FilesCard({ paneId, cwd, canMention = true, refreshKey = '', api
                   data-path={entry.path}
                   title={entry.path}
                   onFocus={() => setRoving(entry.path)}
-                  onClick={() => (entry.isDir ? toggle(entry.path) : openFileTab(paneId, entry.path))}
+                  onClick={() => (entry.isDir ? toggle(entry.path) : openFileSide(paneId, entry.path))}
                   onContextMenu={(e) => openMenu(e, entry.path, entry.isDir)}
                   onKeyDown={(e) => onRowKey(e, ix)}
                 >
@@ -452,7 +459,7 @@ export function FilesCard({ paneId, cwd, canMention = true, refreshKey = '', api
               className="ck-menu-item"
               onClick={() => {
                 setMenu(null);
-                openFileTab(paneId, menu.path);
+                openFileSide(paneId, menu.path);
               }}
             >
               {t('files.menuOpen')}
@@ -482,7 +489,7 @@ export function FilesCard({ paneId, cwd, canMention = true, refreshKey = '', api
               {t('files.menuReveal')}
             </button>
           )}
-          {!menu.isDir && <EditorMenuItems paneId={paneId} path={menu.path} onDone={() => setMenu(null)} onFail={say} />}
+          {!menu.isDir && <EditorMenuItems editorOnly paneId={paneId} path={menu.path} onDone={() => setMenu(null)} onFail={say} />}
           {!far && (
             <button
               type="button"

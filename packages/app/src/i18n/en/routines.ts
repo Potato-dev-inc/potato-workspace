@@ -24,6 +24,7 @@ export const routines = {
   'routines.form.days': 'Days',
   'routines.form.time': 'Time',
   'routines.form.project': 'Project folder',
+  'routines.form.browse': 'Browse…',
   'routines.form.projectPlaceholder': 'Paste or type a folder',
   'routines.form.agent': 'Agent',
   'routines.form.task': 'Task',

@@ -293,6 +293,7 @@ export const connect: Partial<Record<EnglishKey, string>> = {
   'connect.simple.retryIn': '約 {minutes} 分鐘後再試。',
   'connect.simple.limited': '你的網路暫時受到限制。約一小時後再試。',
   'connect.simple.slow': '還在準備中。幾分鐘後再試。',
+  'connect.simple.showCode': '顯示配對碼',
   'connect.simple.show': '點一下再顯示',
   'connect.simple.caps': '你的手機會自己出現在這裡。它可以查看、回答和傳訊息。之後可以再開放更多。',
   'connect.simple.askAgent': '請 AI 助理來修復。',

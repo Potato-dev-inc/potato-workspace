@@ -380,7 +380,13 @@ fn going_back_works_for_a_closed_chat_writes_a_day_safety_point_and_undo_brings_
     // The chat is closed: it is not a pane any more.
     rig.env.remove("p1");
 
-    let report = rig.rt.go_back(rig.project.p(), "p1", &first.id).unwrap();
+    // The hand edit is newer than anything the agent did: the person is asked first, and nothing moves.
+    match rig.rt.go_back(rig.project.p(), "p1", &first.id) {
+        Err(CheckpointError::ChangedSince(files)) => assert_eq!(files, vec!["a.txt".to_string()]),
+        other => panic!("expected ChangedSince, got {other:?}"),
+    }
+    assert_eq!(rig.project.read("a.txt").as_deref(), Some("v3 typed by hand, in no save point"));
+    let report = rig.rt.go_back_with(rig.project.p(), "p1", &first.id, true).unwrap();
     assert_eq!(rig.project.read("a.txt").as_deref(), Some("v1"));
     assert_eq!(rig.project.read("sub/b.txt").as_deref(), Some("bee"));
     assert!(!rig.project.exists("new.txt"));
@@ -396,6 +402,15 @@ fn going_back_works_for_a_closed_chat_writes_a_day_safety_point_and_undo_brings_
     assert_eq!(rig.project.read("a.txt").as_deref(), Some("v3 typed by hand, in no save point"));
     assert_eq!(rig.project.read("new.txt").as_deref(), Some("fresh"));
     assert!(!rig.project.exists("sub/b.txt"));
+
+    // A change made after going back is asked about when undoing the go back too.
+    rig.rt.go_back_with(rig.project.p(), "p1", &first.id, true).unwrap();
+    rig.project.write("a.txt", "typed after going back");
+    let latest = engine::list(rig.project.p(), "day").unwrap().last().unwrap().id.clone();
+    match rig.rt.go_back(rig.project.p(), "day", &latest) {
+        Err(CheckpointError::ChangedSince(files)) => assert_eq!(files, vec!["a.txt".to_string()]),
+        other => panic!("expected ChangedSince on the undo, got {other:?}"),
+    }
 }
 
 #[test]
@@ -478,7 +493,7 @@ fn the_now_diff_lists_what_going_back_would_change_and_writes_no_ref_and_no_file
     assert_eq!(by_path, BTreeMap::from([("added.txt", "D"), ("edit.txt", "M"), ("gone.txt", "A"), ("hand.txt", "D")]));
     assert_eq!((diff.total, diff.changed, diff.restored, diff.removed, diff.more), (4, 1, 1, 2, 0));
     // And it matches what going back really does.
-    rig.rt.go_back(rig.project.p(), "p1", &first.id).unwrap();
+    rig.rt.go_back_with(rig.project.p(), "p1", &first.id, true).unwrap();
     assert_eq!(rig.project.read("edit.txt").as_deref(), Some("old"));
     assert!(rig.project.exists("gone.txt") && !rig.project.exists("added.txt") && !rig.project.exists("hand.txt"));
 }
@@ -528,7 +543,7 @@ fn a_folder_that_is_not_in_the_journal_is_refused_by_every_call_and_every_route(
     assert!(matches!(super::point_diff(&rig.rt, &other, "p1", &first.id), Err(TimelineError::NotOnLine)));
     assert!(matches!(super::now_diff(&rig.rt, &other, "p1", &first.id), Err(TimelineError::NotOnLine)));
     assert!(matches!(super::file_patch(&rig.rt, &other, "p1", &first.id, "secret.txt", ""), Err(TimelineError::NotOnLine)));
-    assert!(matches!(super::go_back(&rig.rt, &other, "p1", &first.id), Err(TimelineError::NotOnLine)));
+    assert!(matches!(super::go_back(&rig.rt, &other, "p1", &first.id, false), Err(TimelineError::NotOnLine)));
     assert!(!stranger.exists(".potato-workspace"), "nothing was created in the other folder");
 
     let q: BTreeMap<&str, String> = BTreeMap::from([("project", other.clone()), ("key", "p1".into()), ("id", first.id.clone()), ("path", "secret.txt".into())]);
@@ -635,7 +650,7 @@ fn a_pruned_point_is_gone_on_the_line_and_cannot_be_gone_back_to() {
     let rows = &view.lanes[0].rows;
     assert!(rows[0].gone, "the pruned point is faded");
     assert!(!rows[1].gone);
-    let err = super::go_back(&rig.rt, &rig.project.p().to_string_lossy(), "p1", &first.id).unwrap_err();
+    let err = super::go_back(&rig.rt, &rig.project.p().to_string_lossy(), "p1", &first.id, false).unwrap_err();
     assert!(matches!(err, TimelineError::Checkpoint(CheckpointError::NotFound)), "{err}");
     let (status, body) = super::http::respond(
         &rig.rt,

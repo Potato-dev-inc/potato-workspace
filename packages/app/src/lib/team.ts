@@ -380,6 +380,10 @@ export interface TeamApi {
   moveRelay?: (relay: string) => Promise<TeamState>;
   /** The relay this person already uses on Connect > Devices, if one is set up. */
   workingRelay?: () => Promise<{ address: string; host: string } | null>;
+  /** My own domain, once it is verified to lead straight to this PC (null otherwise). Absent from an older backend. */
+  myDomain?: () => Promise<{ address: string; host: string } | null>;
+  /** Starts the team relay on this PC behind my own domain; rejects with a plain sentence. */
+  myDomainEnable?: () => Promise<{ address: string; host: string }>;
   /** Tells the backend what I am doing (every 30 s and when it changes). Absent from an older backend. */
   presenceReport?: (report: PresenceReport) => Promise<void>;
   /** "Share what I am doing": the level and the projects that share nothing but "here". Absent from an older backend. */
@@ -438,6 +442,8 @@ export const teamApi: TeamApi = {
     const r = oneRelay(await tauri.getTunnelStatus());
     return r ? { address: r.address, host: r.host } : null;
   },
+  myDomain: () => call('team_my_domain'),
+  myDomainEnable: () => call('team_my_domain_enable'),
   presenceReport: (report) => call('team_presence_report', { report }),
   shareSet: (level, exclude) => call('team_share_set', { level, exclude }),
   ping: () => call('team_ping'),

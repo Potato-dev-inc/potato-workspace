@@ -7,6 +7,7 @@ import { useT } from '../../i18n';
 import { crewErrorText, type Crew } from '../../lib/crews-api';
 import { crewTalkApi, type CrewTalkApi, type TalkChange, type TalkOutcome } from '../../lib/crew-talk-api';
 import { changedEdges, roleName, ruleLines, sameState, touchedRoles, type TalkView } from './talkModel';
+import { backendText } from '../../lib/backendWords';
 
 export interface Shown {
   crew: Crew;
@@ -126,14 +127,14 @@ export function TalkToCrew({
       ) : null}
       {outcome?.status === 'refused' ? (
         <p className="crewc-error" role="alert" data-testid="talk-refused">
-          {outcome.message}
+          {backendText(outcome.message)}
         </p>
       ) : null}
-      {outcome?.status === 'nothing' ? <p className="crewc-hint">{outcome.message}</p> : null}
+      {outcome?.status === 'nothing' ? <p className="crewc-hint">{backendText(outcome.message)}</p> : null}
       {proposal && proposal.crew ? (
         <div className="crewc-way" aria-live="polite" data-testid="talk-proposal">
           <h4>{t('crewtalk.proposal')}</h4>
-          {proposal.message ? <p>{proposal.message}</p> : null}
+          {proposal.message ? <p>{backendText(proposal.message)}</p> : null}
           <ul className="crewc-changes">
             {proposal.changes.map((c, i) => (
               <li key={i}>{sentence(c)}</li>

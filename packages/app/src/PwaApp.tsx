@@ -909,6 +909,7 @@ export default function PwaApp() {
         sending: headerMeta.sending,
         waking: !!headerChat && !headerChat.closed && (headerChat.phase === 'starting' || headerChat.phase === 'resuming'),
         doneMs: headerMeta.doneMs,
+        stopped: headerMeta.stopped,
         total: headerMeta.total,
       })
     : null;

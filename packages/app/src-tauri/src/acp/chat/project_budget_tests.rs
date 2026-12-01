@@ -82,6 +82,18 @@ fn the_turn_after_the_limit_does_not_start_and_the_chat_says_why() {
 }
 
 #[test]
+fn a_limit_set_after_turns_already_happened_holds_the_next_message() {
+    let rig = Rig::new(Limits::default());
+    rig.say("one");
+    rig.say("two");
+    rig.say("three");
+    project_budget::set_limits(&rig.project(), Limits { turns_per_day: Some(1), ..Default::default() });
+    let turns_before = rig.chat.session().snapshot().turn;
+    assert!(matches!(rig.chat.send("four"), Err(SendError::Refused(_))), "already reached: held");
+    assert_eq!(rig.chat.session().snapshot().turn, turns_before, "no turn was started");
+}
+
+#[test]
 fn raise_lets_the_next_turn_start() {
     let rig = Rig::new(Limits { turns_per_day: Some(1), ..Default::default() });
     rig.say("one");

@@ -3,6 +3,7 @@
 // copy in localStorage (the last 50). Text is passed through the same redaction as "Copy report": no folder paths with a
 // user name, no key-looking strings. Nothing here sends anything anywhere.
 import { useSyncExternalStore } from 'react';
+import { t } from '../i18n';
 import { redactReport } from './setup-checks/report';
 
 export const PROBLEMS_KEY = 'pm.problems.v1';
@@ -116,6 +117,18 @@ export function clearFixedProblems(): void {
   if (!list.some((p) => p.fixed)) return;
   list = list.filter((p) => !p.fixed);
   emit();
+}
+
+/** The rows the app writes itself, by id prefix: said again in the language on screen (the saved `what` keeps the old one). */
+const SAID: Partial<Record<string, 'flow.problems.stopped' | 'flow.problems.stuck' | 'flow.problems.signedOut'>> = {
+  error: 'flow.problems.stopped',
+  stuck: 'flow.problems.stuck',
+  signin: 'flow.problems.signedOut',
+};
+
+export function problemWords(p: Problem): string {
+  const key = SAID[p.id.split(':')[0]];
+  return key && p.agent ? redactReport(t(key, { agent: p.agent })) : p.what;
 }
 
 export const openProblems = (rows: readonly Problem[]): Problem[] => rows.filter((p) => !p.fixed);

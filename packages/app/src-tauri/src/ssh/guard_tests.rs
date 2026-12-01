@@ -213,7 +213,7 @@ fn the_default_accessors_are_the_safe_ones_and_the_window_names_its_own() {
                 continue; // tests that moved out of the engine
             }
             let name = path.file_name().unwrap().to_string_lossy().to_string();
-            if rel.ends_with("tests.rs") || name.ends_with("_tests.rs") || rel.starts_with("ssh/") || rel == "questions/mod.rs" || rel == "pty/registry/mod.rs" || rel == "pty/registry/virtual_pane.rs" || rel == "pane_outbox/mod.rs" || rel == "acp/chat/mod.rs" || rel == "acp/chat/start.rs" || windowed.contains(&rel.as_str()) {
+            if rel.ends_with("tests.rs") || name.ends_with("_tests.rs") || rel.starts_with("ssh/") || rel == "questions/mod.rs" || rel == "pty/registry/mod.rs" || rel == "pty/registry/virtual_pane.rs" || rel == "pane_outbox/mod.rs" || rel == "acp/chat/mod.rs" || rel == "acp/chat/start.rs" || rel == "device_link/pclink/engine_services.rs" /* numbering only: remote chats take a place in the count, no row of theirs is listed */ || windowed.contains(&rel.as_str()) {
                 continue;
             }
             let text = fs::read_to_string(&path).unwrap_or_default();
@@ -235,6 +235,8 @@ fn the_websocket_refuses_input_and_watch_for_a_remote_pane_and_the_status_hooks_
     // The chat rows are one shared copy (`pm_core::device_link::pclink::engine_services`): each refuses a remote pane in its first lines,
     // and the app's `AppServices` hands every one of them to it.
     let engine = read_src(core_src_dir().join("device_link").join("pclink").join("engine_services.rs")).unwrap().replace(char::from(13), "");
+    // The file is exempt above only for its one numbering read; a second remote-including list must not slip in.
+    assert_eq!(engine.matches("list_including_remote(").count(), 1, "engine_services.rs may read the remote-including list only for numbering");
     for handler in ["transcript", "transcript_earlier", "picture", "outbox_list", "send_message", "cancel_message", "interrupt", "set_config_as", "close_session"] {
         let at = engine.find(&format!("pub fn {handler}(")).unwrap_or_else(|| panic!("{handler}"));
         assert!(engine[at..].lines().take(3).any(|l| l.contains("remote_refusal")), "pclink {handler} must refuse a remote pane");

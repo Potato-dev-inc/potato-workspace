@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type WheelEvent } from 'react';
 import type { PaneInfo } from '../../lib/tauri-types';
 import { t, useT } from '../../i18n';
+import { paneHeading } from '../cockpit/titles';
 import '../../styles/individual-mode.css';
 
 export interface MiniBarProps {
@@ -104,7 +105,8 @@ export function MiniBar({ panes, toast, onFocusPane, onClosePane, onWantWidth, o
             <div className="mb-chips" ref={stripRef} onWheel={onWheel} onScroll={measure}>
               {needsYouFirst(panes).map((p) => {
                 const proj = projectName(p.cwd);
-                const name = labelOf(p.agent_type);
+                const agent = labelOf(p.agent_type);
+                const name = paneHeading(p, agent).primary;
                 const needs = p.status === 'waiting_input' || p.status === 'error';
                 return (
                   <span key={p.id} className="mb-chip-slot" onKeyDown={(e) => onChipKey(e, p.id)}>
@@ -112,7 +114,7 @@ export function MiniBar({ panes, toast, onFocusPane, onClosePane, onWantWidth, o
                       type="button"
                       className="mb-chip"
                       // The whole name and folder, for when the chip is cut short.
-                      title={`${name}${proj ? ` · ${proj}` : ''}: ${needs ? 'needs you' : p.status.replace('_', ' ')}${p.lane === 'acp' ? ' · Chat' : ''}`}
+                      title={`${name === agent ? '' : `${name} · `}${agent}${proj ? ` · ${proj}` : ''}: ${needs ? 'needs you' : p.status.replace('_', ' ')}${p.lane === 'acp' ? ' · Chat' : ''}`}
                       data-needs={needs ? '' : undefined}
                       onFocus={(e) => e.currentTarget.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })}
                       onClick={() => onFocusPane(p.id)}

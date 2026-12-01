@@ -174,7 +174,7 @@ fn chaos_late_chunk_from_an_old_session_is_dropped() {
 fn chaos_three_crashes_in_a_row() {
     let rig = ChatRig::new("");
     for n in 1..=3 {
-        assert!(send_and_end(&rig, "crash", 30), "crash {n} did not end; kinds {:?}", rig.kinds());
+        assert!(send_and_end(&rig, "crash", 30), "crash {n} did not end; kinds {:?}; notices {:?}", rig.kinds(), rig.notices());
     }
     assert_eq!(rig.notices().iter().filter(|n| n.starts_with(CRASH_NOTICE)).count(), 3, "notices {:?}", rig.notices());
     assert_eq!(rig.outcomes().iter().filter(|o| o.as_str() == "failed").count(), 3, "outcomes {:?}", rig.outcomes());

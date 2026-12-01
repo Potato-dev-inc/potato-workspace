@@ -128,7 +128,7 @@ fn a_worktree_row_only_acts_on_the_chats_own_copy() {
 
 #[test]
 fn nothing_that_opens_a_window_a_program_or_the_disk_outside_the_folder_is_a_row() {
-    for cmd in ["files_reveal", "files_open_default", "files_open_bytes", "artifacts_pop_out", "artifacts_open_in_browser", "artifacts_share_make"] {
+    for cmd in ["files_reveal", "files_open_default", "file_ref_find", "file_ref_reveal", "file_ref_open", "files_open_bytes", "artifacts_pop_out", "artifacts_open_in_browser", "artifacts_share_make"] {
         assert_eq!(calls::need(cmd), None, "{cmd}");
     }
 }

@@ -106,6 +106,9 @@ hkdf = "0.12"
 subtle = "2"
 # Wire types shared with the team relay (MIT, `relay/protocol` in this repository).
 pm-relay-protocol = { path = "../../../relay/protocol" }
+# The team relay server. The app links it to run a team's relay on this PC for "My domain"
+# (`team/own_relay.rs`, Team routes only); its licence is still pending, see relay/LICENSE.
+pm-relay = { path = "../../../relay/server" }
 bytes = "1"
 # The shared PC link (`p2p/`, copied from pm-my-computer): QUIC connections dialed by public key.
 iroh = { version = "=1.4.1", default-features = false, features = ["tls-ring"] }
@@ -135,9 +138,6 @@ keyring = { version = "3.6", features = ["linux-native"] }
 insta = "1"
 # The app's tests use pm-core's in-memory secret store and identity (see its `test-util`).
 pm-core = { path = "crates/pm-core", features = ["test-util"] }
-# The team relay server, run on a loopback port by the Team end-to-end tests (test-only; its
-# licence is pending, see relay/LICENSE, and it is never linked into the app).
-pm-relay = { path = "../../../relay/server" }
 
 [features]
 default = ["custom-protocol"]

@@ -127,7 +127,7 @@ describe('AcpChatDock', () => {
     expect(host.querySelector('[data-testid="acp-interrupted"]')?.textContent).toContain('The app closed during this turn.');
     expect(continueTurn).not.toHaveBeenCalled();
     await act(async () => button('Continue')!.click());
-    expect(continueTurn).toHaveBeenCalledWith('p1');
+    expect(continueTurn).toHaveBeenCalledWith('p1', undefined);
   });
 
   it('a quiet agent asks "No answer for 5 min" with Stop and Keep waiting, and each button does its own thing', async () => {
@@ -548,5 +548,21 @@ describe('AcpChatDock', () => {
       expect(button('Sign in again')).toBeTruthy();
       expect(buttons().some((b) => /Use .* for this/.test(b.textContent ?? ''))).toBe(false);
     });
+  });
+});
+
+describe('the proposed change on a permission card', () => {
+  it('shows the agent text as plain text, says when it is cut, and shows nothing without one', async () => {
+    const permission = (change: { text: string; cut: boolean } | null) => ({ askId: 1, title: 'Edit list.txt', toolKind: 'edit', questionId: 'q1', options: null, sinceMs: 1, change });
+    const { c } = cockpit([question()]);
+    const { api, emit } = fakeApi(state({ phase: 'needs_input', permissions: [permission({ text: '+ <img src=x> **eggs**', cut: true })] }));
+    await act(async () => root.render(<AcpChatDock c={c} paneId="p1" paneName="Codex" api={api} />));
+    await flush();
+    const box = () => host.querySelector('[data-testid="decision-change"]');
+    expect(box()?.querySelector('pre')?.textContent).toBe('+ <img src=x> **eggs**');
+    expect(box()?.querySelector('img, strong')).toBeNull();
+    expect(box()?.textContent).toContain('Only the start is shown here.');
+    await emit(state({ phase: 'needs_input', permissions: [permission(null)] }));
+    expect(box()).toBeNull();
   });
 });

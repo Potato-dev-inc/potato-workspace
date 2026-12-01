@@ -19,6 +19,7 @@ import { PreviewTag } from './MissionGlyph';
 import '../../../styles/cockpit-changes.css';
 import '../../../styles/missions.css';
 import { t } from '../../../i18n';
+import { backendText } from '../../../lib/backendWords';
 
 export interface SheetProject {
   path: string;
@@ -120,7 +121,7 @@ export function StartMissionSheet({
       });
       onStarted(mission);
     } catch (err) {
-      setError(errorSentence(err));
+      setError(backendText(errorSentence(err)));
       setBusy(false);
     }
   };
@@ -138,13 +139,13 @@ export function StartMissionSheet({
     <Sheet labelledBy="ck-mission-t" role="dialog" className="ck-mission-sheet" onClose={busy ? undefined : onClose}>
       <div className="ck-mission-sheet-head">
         <h2 className="ck-section" id="ck-mission-t">
-          New mission
+          {t('r25.ms.new')}
         </h2>
         <PreviewTag />
       </div>
 
       <label className="ck-mission-label" htmlFor="ck-mission-goal">
-        What should be true when it&apos;s done?
+        {t('r25.ms.goal')}
       </label>
       <textarea
         id="ck-mission-goal"
@@ -152,7 +153,7 @@ export function StartMissionSheet({
         rows={2}
         value={objective}
         maxLength={2000}
-        placeholder="The cart tests pass and totals round to cents."
+        placeholder={t('r25.ms.goalEg')}
         onChange={(e) => setObjective(e.target.value)}
         autoFocus
       />
@@ -161,31 +162,31 @@ export function StartMissionSheet({
         <span className="ck-mission-label">{t('r21.sw.howWeLlKnow')}</span>
         <span className="ck-mission-hint">{t('r21.sw.atLeastOneCheck')}</span>
       </div>
-      <ul className="ck-mission-checks" aria-label="Checks">
+      <ul className="ck-mission-checks" aria-label={t('r25.ms.checks')}>
         {checks.map((c, i) => (
           <li key={`${c.name}-${i}`} className="ck-mission-check">
             <Switch
               on={c.on}
-              label={c.name}
+              label={backendText(c.name)}
               onChange={(on) => setChecks((list) => list.map((x, j) => (j === i ? { ...x, on } : x)))}
             />
-            <span className="ck-mission-check-name">{c.name}</span>
+            <span className="ck-mission-check-name">{backendText(c.name)}</span>
             <span className="ck-mission-check-cmd">{commandText(c.command)}</span>
-            <span className="ck-mission-hint">{c.source}</span>
+            <span className="ck-mission-hint">{backendText(c.source)}</span>
           </li>
         ))}
         <li className="ck-mission-check ck-mission-check--add">
           <input
             className="ck-mission-input"
             aria-label={t('r21.sw.addACheck')}
-            placeholder="+ Add a check, like npm run lint"
+            placeholder={t('r25.ms.addCheckPh')}
             value={adding}
             onChange={(e) => setAdding(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && addCheck()}
           />
           {adding.trim() && (
             <button type="button" className="ck-btn ck-btn--secondary ck-btn--sm" onClick={addCheck}>
-              Add
+              {t('r25.ms.add')}
             </button>
           )}
         </li>
@@ -204,9 +205,9 @@ export function StartMissionSheet({
       <p className="ck-mission-note">
         {mayChangeTests
           ? autoTests && !touchedMayChange
-            ? "Your goal mentions tests, so agents may change them. Changes are listed when it's done."
-            : "Changes to tests are listed when it's done."
-          : 'Off: the mission stops and asks you if tests are skipped, removed or loosened.'}
+            ? t('r25.ms.testsMentioned')
+            : t('r25.ms.testsListed')
+          : t('r25.ms.testsOff')}
       </p>
 
       <div className="ck-mission-group-head">
@@ -219,7 +220,7 @@ export function StartMissionSheet({
             <span className="ck-mission-agent-n">{i + 1}</span>
             <span>{label(a)}</span>
             {agents.length > 1 && (
-              <button type="button" className="ck-mission-x" aria-label={`Remove ${label(a)}`} onClick={() => setAgents((l) => l.filter((x) => x !== a))}>
+              <button type="button" className="ck-mission-x" aria-label={t('r25.ms.remove', { name: label(a) })} onClick={() => setAgents((l) => l.filter((x) => x !== a))}>
                 ×
               </button>
             )}
@@ -232,7 +233,7 @@ export function StartMissionSheet({
             value=""
             onChange={(e) => e.target.value && setAgents((l) => [...l, e.target.value])}
           >
-            <option value="">{agents.length ? 'Add a backup agent…' : 'Pick an agent…'}</option>
+            <option value="">{agents.length ? t('r25.ms.backup') : t('r25.ms.pick')}</option>
             {backups.map((e) => (
               <option key={e.type} value={e.type}>
                 {e.label}
@@ -243,29 +244,29 @@ export function StartMissionSheet({
       </div>
 
       <div className="ck-mission-group-head">
-        <span className="ck-mission-label">Budget</span>
+        <span className="ck-mission-label">{t('r25.ms.budget')}</span>
         <span className="ck-mission-hint">{t('r21.sw.itPausesWhenEither')}</span>
       </div>
       <div className="ck-mission-budget">
         <label>
-          Turns
+          {t('r25.ms.turns')}
           <input className="ck-mission-num" type="number" min={0} max={10000} value={turns} onChange={(e) => setTurns(Math.max(0, Number(e.target.value) || 0))} />
         </label>
         <label>
-          Time (h)
+          {t('r25.ms.hours')}
           <input className="ck-mission-num" type="number" min={0} max={168} step={0.5} value={hours} onChange={(e) => setHours(Math.max(0, Number(e.target.value) || 0))} />
         </label>
       </div>
 
       <div className="ck-mission-group-head">
-        <span className="ck-mission-label">Where</span>
+        <span className="ck-mission-label">{t('r25.ms.where')}</span>
       </div>
       <p className="ck-mission-where">
-        {project.name} · in a separate copy{project.branch ? ` from ${project.branch}` : ''}. You review and merge at the end.
+        {project.branch ? t('r25.ms.whereFrom', { name: project.name, branch: project.branch }) : t('r25.ms.whereLine', { name: project.name })}
       </p>
 
       <button type="button" className="ck-mission-more" aria-expanded={more} onClick={() => setMore((v) => !v)}>
-        {more ? '▾' : '▸'} More
+        {more ? '▾' : '▸'} {t('r25.ms.more')}
       </button>
       {more && (
         <div className="ck-mission-more-body">
@@ -274,14 +275,14 @@ export function StartMissionSheet({
             <span className="ck-mission-check-name">{t('r21.sw.goBackWhenChecks')}</span>
           </div>
           <label className="ck-mission-inline">
-            Stop a turn after
+            {t('r25.ms.stopTurn')}
             <input className="ck-mission-num" type="number" min={1} max={240} value={turnMin} onChange={(e) => setTurnMin(Math.min(240, Math.max(1, Number(e.target.value) || 30)))} />
-            min
+            {t('r25.ms.min')}
           </label>
           <label className="ck-mission-inline">
-            Stop a check after
+            {t('r25.ms.stopCheck')}
             <input className="ck-mission-num" type="number" min={1} max={10} value={checkMin} onChange={(e) => setCheckMin(Math.min(10, Math.max(1, Number(e.target.value) || 5)))} />
-            min
+            {t('r25.ms.min')}
           </label>
         </div>
       )}
@@ -293,10 +294,10 @@ export function StartMissionSheet({
       )}
       <div className="ck-sheet-actions">
         <button type="button" className="ck-btn ck-btn--secondary" disabled={busy} onClick={onClose}>
-          Cancel
+          {t('r25.cancel')}
         </button>
         <button type="button" className="ck-btn ck-btn--primary" disabled={!!blocked || busy} title={blocked ?? undefined} onClick={() => void start()}>
-          {busy ? 'Starting…' : 'Start mission'}
+          {busy ? t('r25.starting') : t('r25.ms.start')}
         </button>
       </div>
       {blocked && <p className="ck-mission-blocked">{blocked}</p>}

@@ -4,7 +4,7 @@ import { appConfigDir, join } from '@tauri-apps/api/path';
 import { LazyStore } from '@tauri-apps/plugin-store';
 import type { Settings } from '@potato-workspace/shared';
 import { clampAwayMinutes, clampCheckpointsKeep, clampMobileInputDelayMs, toPublicSettings } from './bridge-settings';
-import { probeDevLabs, withDevLabs } from './dev-labs';
+import { ALWAYS_ON, probeDevLabs, withDevLabs } from './dev-labs';
 import {
   parseDevServerPort,
   publicOriginFromBridgeUrl,
@@ -91,6 +91,7 @@ function mergeLoadedSettings(raw: Settings | null | undefined): Settings {
   // Read time only: a development build shows every Labs switch on (`lib/dev-labs.ts`); the saved file is not changed.
   return withDevLabs({
     ...merged,
+    ...ALWAYS_ON,
     mobile_input_delay_ms: clampMobileInputDelayMs(merged.mobile_input_delay_ms),
     mobile_input_visible: merged.mobile_input_visible ?? true,
     mobile_keyboard_resizes_agent: merged.mobile_keyboard_resizes_agent ?? false,

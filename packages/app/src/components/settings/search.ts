@@ -1,7 +1,7 @@
 // Settings search over the arranged pages: rows (label, keywords, hint, synonyms), and the page and group names
 // ("helpers" lists the Helpers page first as a "Go to page" hit). Pure; the panel draws the result.
 import { rowLevel, searchSections, type RowDef, type SearchHit, type SectionDef } from './model';
-import { wordsOf } from './synonyms';
+import { wordHits, wordsOf } from './synonyms';
 
 /** Rows that are a live panel (a list, a check): in search they show as one line with a "Go to row" button, never the panel itself. */
 export const PANEL_ROWS: ReadonlySet<string> = new Set(['setup-check', 'agent-list']);
@@ -29,11 +29,11 @@ export interface SearchResult {
 
 function startsAll(typed: string[], title: string): boolean {
   const own = wordsOf(title);
-  return typed.length > 0 && typed.every((word) => own.some((w) => w.startsWith(word)));
+  return typed.length > 0 && typed.every((word) => wordHits(own, word));
 }
 
 /** Pages and groups whose name every typed word starts. A group counts only when it has a row on the page. */
-export function searchNames(sections: SectionDef[], query: string): NameHit[] {
+export function searchNames(sections: SectionDef[], query: string, shownAs: (group: string) => string = (group) => group): NameHit[] {
   const typed = wordsOf(query).map((w) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w));
   if (typed.length === 0) return [];
   const pages: NameHit[] = [];
@@ -45,7 +45,7 @@ export function searchNames(sections: SectionDef[], query: string): NameHit[] {
       const group = row.group;
       if (!group || seen.has(group) || row.danger) continue;
       seen.add(group);
-      if (group !== page.title && startsAll(typed, group)) groups.push({ page, group });
+      if (shownAs(group) !== page.title && startsAll(typed, shownAs(group))) groups.push({ page, group });
     }
   }
   // One "Go to page" per page: a group of a page that is already listed adds nothing.

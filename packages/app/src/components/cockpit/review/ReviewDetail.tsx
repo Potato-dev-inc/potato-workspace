@@ -18,6 +18,7 @@ import { KeepSheet, type ReviewKeepApi } from './KeepSheet';
 import { FixSheet, type ReviewFixSheetApi } from './FixSheet';
 import { t as tr, useT } from '../../../i18n';
 import { reasonText } from '../../../lib/review-reasons';
+import { backendText } from '../../../lib/backendWords';
 import { turnTitle } from '../../../lib/turn-sentence';
 import '../../../styles/review-detail.css';
 
@@ -26,6 +27,10 @@ export type ReviewDetailApi = Pick<typeof reviewDeskApi, 'detail'> & ReviewKeepA
 
 export interface ReviewDetailProps {
   item: ReviewItem;
+  /** The heading, when the desk names the row by its chat. */
+  name?: string;
+  /** The sidebar title of an open chat. */
+  paneTitle?: (paneId: string) => string | undefined;
   api?: ReviewDetailApi;
   /** Open an agent's pane (the row's pane, or the pane Ask to fix wrote into). */
   onOpenPane?: (paneId: string) => void;
@@ -75,7 +80,8 @@ export function finishedText(ms: number): string {
 function offReasons(item: ReviewItem): string[] {
   const out: string[] = [];
   const add = (text: string | null | undefined) => {
-    if (text && !out.includes(text)) out.push(text);
+    const said = backendText(text);
+    if (said && !out.includes(said)) out.push(said);
   };
   if (item.keep.kind === 'no') add(item.keep.why);
   if (item.throw.kind === 'no') add(item.throw.why);
@@ -84,7 +90,7 @@ function offReasons(item: ReviewItem): string[] {
   return out;
 }
 
-export function ReviewDetail({ item, api = reviewDeskApi, onOpenPane, onKeep, onKept, onThrow }: ReviewDetailProps) {
+export function ReviewDetail({ item, name, paneTitle, api = reviewDeskApi, onOpenPane, onKeep, onKept, onThrow }: ReviewDetailProps) {
   const t = useT();
   const [detail, setDetail] = useState<ReviewDetailView | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -132,7 +138,7 @@ export function ReviewDetail({ item, api = reviewDeskApi, onOpenPane, onKeep, on
   const whys = offReasons(item);
   const noPane = t('r11.rd.paneClosed');
   const unreadable = extra.includes(UNREADABLE);
-  const shownExtra = extra.map((line) => (line === UNREADABLE ? t('r11.rd.unreadable') : line));
+  const shownExtra = extra.map((line) => (line === UNREADABLE ? t('r11.rd.unreadable') : backendText(line)));
 
   const markLooked = async () => {
     if (markingRef.current) return;
@@ -162,14 +168,19 @@ export function ReviewDetail({ item, api = reviewDeskApi, onOpenPane, onKeep, on
     setSheet('keep');
   };
 
+  // Rust writes these in English.
+  const where = item.source === 'folder' ? t('r24.rd.inFolder') : backendText(item.whereLabel);
+  const others = item.alsoChanged ?? [];
+  const otherNames = others.map((o) => paneTitle?.(o.paneId) || o.title).filter(Boolean);
+
   return (
     <section className="ck-rd-detail" aria-label={t('r11.rd.itemLabel')}>
       <header className="ck-rd-detail-head">
-        <h2 className="ck-rd-detail-title">{turnTitle(t, item.title)}</h2>
+        <h2 className="ck-rd-detail-title">{name ?? turnTitle(t, item.title)}</h2>
         <p className="ck-rd-detail-meta">
           {[
             item.agentLabel,
-            item.whereLabel,
+            where,
             t('r11.rd.finished', { time: finishedText(item.finishedAtMs) }),
             item.turns > 0 ? t('r11.rd.turns', { count: item.turns }) : null,
           ]
@@ -182,7 +193,7 @@ export function ReviewDetail({ item, api = reviewDeskApi, onOpenPane, onKeep, on
           </span>
           {t(`risk.level.${item.level === 'check' ? 'medium' : item.level}`)}
         </p>
-        {item.group && <p className="ck-rd-detail-group">{item.group.label}</p>}
+        {item.group && <p className="ck-rd-detail-group">{backendText(item.group.label)}</p>}
       </header>
 
       <section className="ck-rd-detail-block" aria-label={t('r11.rd.why')}>
@@ -202,7 +213,7 @@ export function ReviewDetail({ item, api = reviewDeskApi, onOpenPane, onKeep, on
 
       <dl className="ck-rd-detail-facts">
         <dt>{t('r11.rd.where')}</dt>
-        <dd>{item.whereLabel}</dd>
+        <dd>{where}</dd>
         <dt>{t('r11.rd.filesH')}</dt>
         <dd>
           {t('r11.rd.files', { count: item.files.total })} {countsText(item.files.added, item.files.deleted)}
@@ -215,10 +226,17 @@ export function ReviewDetail({ item, api = reviewDeskApi, onOpenPane, onKeep, on
         </p>
       ))}
       {stale && <p className="ck-rd-sheet-error">{t('r11.rd.changed')}</p>}
-      {loadError && <p className="ck-rd-detail-why">{t('r11.rd.diffFail', { reason: loadError })}</p>}
+      {loadError && <p className="ck-rd-detail-why">{t('r11.rd.diffFail', { reason: backendText(loadError) })}</p>}
 
       <section className="ck-rd-detail-block" aria-label={t('r11.rd.filesH')}>
         <h3 className="ck-rd-detail-h">{t('r11.rd.filesH')}</h3>
+        {others.length > 0 && (
+          <p className="ck-rd-detail-extra">
+            {otherNames.length > 0
+              ? t('r25.rd.alsoChanged', { count: others.length, names: otherNames.join(t('r24.share.sep')) })
+              : t('r25.rd.alsoChangedAnon')}
+          </p>
+        )}
         <ul className="ck-rd-detail-files">
           {rows.map((row) => {
             const word = STATUS_WORD[row.status];
@@ -270,17 +288,17 @@ export function ReviewDetail({ item, api = reviewDeskApi, onOpenPane, onKeep, on
           type="button"
           className="ck-btn ck-btn--primary ck-btn--sm"
           disabled={keepOff}
-          title={keepOff ? item.keep.why ?? undefined : undefined}
+          title={keepOff ? backendText(item.keep.why) || undefined : undefined}
           onClick={onKeepClick}
         >
-          {item.keep.label}
+          {item.keep.kind === 'mark' ? t('r24.rd.looksGood') : backendText(item.keep.label)}
           <kbd className="ck-rd-detail-key">Y</kbd>
         </button>
         <button
           type="button"
           className="ck-btn ck-btn--secondary ck-btn--sm"
           disabled={fixOff}
-          title={fixOff ? item.fixWhyNot ?? noPane : undefined}
+          title={fixOff ? backendText(item.fixWhyNot) || noPane : undefined}
           onClick={() => setSheet('fix')}
         >
           {t('r11.rd.fix')}
@@ -290,7 +308,7 @@ export function ReviewDetail({ item, api = reviewDeskApi, onOpenPane, onKeep, on
           type="button"
           className="ck-btn ck-btn--secondary ck-btn--sm"
           disabled={throwOff}
-          title={throwOff ? item.throw.why ?? undefined : undefined}
+          title={throwOff ? backendText(item.throw.why) || undefined : undefined}
           onClick={() => onThrow?.(item)}
         >
           {t('r11.rd.throw')}
@@ -308,7 +326,7 @@ export function ReviewDetail({ item, api = reviewDeskApi, onOpenPane, onKeep, on
         </button>
       </div>
       {looked && <p className="ck-rd-detail-why">{t('r11.rd.looked')}{t('r11.rd.undoZ')}</p>}
-      {actError && <p className="ck-rd-sheet-error" role="alert">{actError}</p>}
+      {actError && <p className="ck-rd-sheet-error" role="alert">{backendText(actError)}</p>}
       {whys.map((text) => (
         <p key={text} className="ck-rd-detail-why">
           {text}

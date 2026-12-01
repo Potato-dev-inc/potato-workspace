@@ -47,7 +47,7 @@ import { requestPotatoCheck } from '../../lib/potatoCheck';
 import { chatSummaryOf, requestPassTask } from '../../lib/team-pass-bridge';
 import { bindingLabel, isMacPlatform } from '../../lib/shortcuts';
 import { groupByProject, pathKey, useFoldedProjects, useGroupBy, useSidebarProjects } from '../../lib/sidebarProjects';
-import { formatElapsed, spinnerStatus } from './model';
+import { formatElapsed, spinnerStatus, turnStoppedNow } from './model';
 import { splitPinned, usePinnedPanes } from '../../lib/pinnedPanes';
 import { useHelpersInSidebar } from '../../lib/helpersInSidebar';
 import { descendants, groupHelperTree, isMinionPane, readFoldedParents, writeFoldedParents, liveParentId, type HelperNode } from '../../lib/pane-helpers';
@@ -63,8 +63,9 @@ import { useSidebarTasks } from './useSidebarTasks';
 import type { JobsApi } from '../../lib/pane-jobs';
 import { folderKey } from './history-model';
 import { multiLoginAgents, paneHeading } from './titles';
+import { turnSentence } from '../../lib/turn-sentence';
 import { paneRowFacts } from './rail/rowFacts';
-import { RowDoing } from './RowDoing';
+import { RowLive } from './RowLive';
 import { LastTurnContext } from './away-context';
 import { projectWithCopy } from './shell-labels';
 import type { CompanionView } from '../../lib/companion';
@@ -120,6 +121,7 @@ export function Sidebar({
   onOpenNewAgent,
   newAgentOpen = false,
   settingsOpen = false,
+  mainPageOpen = false,
   spaces,
   spacesOpen = false,
   onOpenSpaces,
@@ -180,6 +182,8 @@ export function Sidebar({
   newAgentOpen?: boolean;
   /** Settings is the view on screen: its gear (in the footer) is the active one, and the Inbox row is not. */
   settingsOpen?: boolean;
+  /** Any other page covers the chat (Project, Scores, Routines...): no chat row and no Inbox stay lit under it. */
+  mainPageOpen?: boolean;
   /** Spaces (Labs `spaces_enabled`). The Spaces row shows only when `enabled` is true. */
   spaces?: { enabled: boolean };
   /** The Spaces page is the view on screen: its row is the active one. */
@@ -301,6 +305,13 @@ export function Sidebar({
   // The quick look at an agent: rest on a row or press Space on it.
   const peek = usePeek();
   const [menuOpen, setMenuOpen] = useState(false);
+  // A chat started from the menu is on its way: the menu stays mounted (it says why a start failed) but out of sight.
+  const [menuStarting, setMenuStarting] = useState(false);
+  const menuOpenRef = useRef(menuOpen);
+  menuOpenRef.current = menuOpen;
+  useEffect(() => {
+    if (!menuOpen) setMenuStarting(false);
+  }, [menuOpen]);
   // The right-click menu of a pane row: where it opened, and which pane it is for.
   const [rowMenu, setRowMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   // The row the menu opened from: the keyboard goes back to it when the menu closes with Escape.
@@ -322,7 +333,7 @@ export function Sidebar({
   // The folder step: an explicit choice wins, else the selected pane's project.
   const [chosen, setChosen] = useState<ProjectChoice | null>(null);
   // Settings, Connect and Spaces are pages of their own: only their nav item is lit, not the chat last open beside them.
-  const pageOpen = settingsOpen || spacesOpen || !!connect?.open || newAgentOpen; // the New agent page owns the highlight: no chat row stays lit beside it
+  const pageOpen = settingsOpen || spacesOpen || !!connect?.open || newAgentOpen || mainPageOpen; // a page owns the highlight: no chat row stays lit beside it
   const selectedCwd = c.selectedId ? c.registry.panes.get(c.selectedId)?.info.cwd : undefined;
   // With neither, new agents start in the open project (the app's default folder): name it too.
   const [openProject, setOpenProject] = useState<string | null>(null);
@@ -382,8 +393,9 @@ export function Sidebar({
   // The main area shows a starting skeleton at once (ChatStartingView) until the chat is selected. On a failure the
   // skeleton goes and the rejection goes on to the menu, which shows why (and the terminal fallback).
   const startAcpChat = async (agentId: string, accountId?: string) => {
-    if (!project) throw new Error('Pick a project folder first.');
+    if (!project) throw new Error(t('newAgent.blockFolder'));
     const startId = c.beginChatStart(agentId, project.path);
+    setMenuStarting(true);
     let started: Awaited<ReturnType<AcpChatApi['start']>>;
     try {
       // The menu's copy switch ("Work on a copy") is on: the chat works in a copy of this project.
@@ -391,6 +403,9 @@ export function Sidebar({
       started = await (onCopy ? acp.start(agentId, project.path, true, accountId, true) : accountId === undefined ? acp.start(agentId, project.path, true) : acp.start(agentId, project.path, true, accountId));
     } catch (err) {
       c.endChatStart(startId);
+      // Back in sight to say why; if it was closed meanwhile, say it in a notice.
+      setMenuStarting(false);
+      if (!menuOpenRef.current) c.notify(errorSentence(err));
       throw err;
     }
     c.endChatStart(startId);
@@ -549,6 +564,7 @@ export function Sidebar({
     const broken = p.status === 'error';
     const working = p.status === 'running' && !asking;
     const preview = mainPreview(c.previews, id);
+    const done = lastTurn.get(id);
     return (
       <div key={id} className="ck-rowwrap" {...peek.rowProps(id)}>
         <AgentRowButton
@@ -576,13 +592,14 @@ export function Sidebar({
             const fromKeyboard = e.clientX === 0 && e.clientY === 0;
             setRowMenu({ id, x: fromKeyboard ? r.left + 24 : e.clientX, y: fromKeyboard ? r.bottom - 4 : e.clientY });
           }}
-          rowTip={lastTurn.get(id)?.sentence}
+          rowTip={lastTurn.has(id) ? turnSentence(t, lastTurn.get(id)!.sentence) : undefined}
           tip={
             spinOffOf
               ? t('sidebar.spinOffTip', { name: paneTitle(spinOffOf), ago: formatElapsed(c.now - p.info.created_at) })
               : [...new Set([heading.primary, entry?.label, subline, projectWithCopy(p.info.cwd)])].filter(Boolean).join(' · ')
           }
-          sub={working && p.info.lane === ACP_LANE && !awayFrom ? <RowDoing paneId={id} api={acp} fallback={subline} /> : <span className="ck-row-sub">{subline}</span>}
+          sub={<span className="ck-row-sub">{subline}</span>}
+          live={<RowLive paneId={id} status={p.status} asking={asking} api={p.info.lane === ACP_LANE ? acp : undefined} doneAgoMs={done?.end.kind === 'idle' ? c.now - done.endedAtMs : undefined} stopped={turnStoppedNow(p.status, done)} chat={p.info.lane === ACP_LANE} />}
           below={<PlanLine paneId={id} />}
           extra={
             <>
@@ -967,7 +984,7 @@ export function Sidebar({
             <IconChevronDown />
           </button>
           {menuOpen && layers.wrap(
-            <Menu anchorRef={menuBtn} align="start" className="ck-menu--left ck-menu--wide" label={t('sidebar.quickStartMenu')} onClose={() => setMenuOpen(false)}>
+            <Menu anchorRef={menuBtn} align="start" className={`ck-menu--left ck-menu--wide${menuStarting ? ' is-starting' : ''}`} label={t('sidebar.quickStartMenu')} onClose={() => setMenuOpen(false)}>
               <NewAgentWhere
                 where={
                   devices?.where
@@ -994,7 +1011,7 @@ export function Sidebar({
                         addons,
                         resolve: acp.overlayResolve,
                         onStartTerminal: async (agentId, accountId) => {
-                          if (!project) throw new Error('Pick a project folder first.');
+                          if (!project) throw new Error(t('newAgent.blockFolder'));
                           const paneId = await startTerminalChat(agentId, project.path, accountId);
                           c.select(paneId);
                           requestChatTab(paneId);
@@ -1084,7 +1101,7 @@ export function Sidebar({
         )}
         <button
           type="button"
-          className={`ck-row ck-row--flat${c.selectedId === null && !c.spawn && !openCompanionId && !newAgentOpen && !settingsOpen && !spacesOpen && !connect?.open && !devices?.selectedKey ? ' is-active' : ''}`}
+          className={`ck-row ck-row--flat${c.selectedId === null && !c.spawn && !openCompanionId && !newAgentOpen && !pageOpen && !devices?.selectedKey ? ' is-active' : ''}`}
           onClick={() => {
             c.select(null);
             onOpenInbox?.();

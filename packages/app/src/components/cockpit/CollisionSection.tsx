@@ -1,15 +1,13 @@
 // The Collision Alert cards in the Inbox (SPEC-n33 3.9 item 1).
-// - A loud alert (`clash`, `shared_folder`) is one card: title, place, detail, the file list when there is
+// - A loud alert (`isLoud`: a clash, a shared folder, one file two chats wrote) is one card: title, place, detail, the file list when there is
 //   more than one file, the advice, [Open <pane>] [Open <pane>] [Ignore], and the footer.
-// - A quiet alert (`same_file`) sits under "No clash yet": title, detail, [Ignore], and the footer.
+// - A quiet alert (different places in a file, in separate copies) sits under "No clash yet": title, detail, [Ignore], and the footer.
 // The only actions are "open this pane" and "hide this alert". Nothing here can pause, stop or steer an agent.
 import { useState, useEffect } from 'react';
-import { t } from '../../i18n';
+import { useT } from '../../i18n';
 import { isLoud, tauriCollisionApi, type CollisionApi, type CollisionView } from '../../lib/collision';
+import { collisionText, collisionTitle, sideName } from '../../lib/collisionWords';
 import '../../styles/cockpit-collision.css';
-
-/** The footer of every card. Always the last line. */
-export const COLLISION_FOOTER = 'Nothing was paused. You decide.';
 
 /** The rows to show for a read. An empty read over an empty list keeps the same array, so nothing re-draws. */
 function readRows(prev: CollisionView[], next: unknown): CollisionView[] {
@@ -20,8 +18,7 @@ function readRows(prev: CollisionView[], next: unknown): CollisionView[] {
 /** The glyph in front of a card: loud alerts get one, quiet rows get a dash. */
 function glyph(view: CollisionView): string {
   if (view.level === 'clash') return '!';
-  if (view.level === 'shared_folder') return '~';
-  return '-';
+  return isLoud(view) ? '~' : '-';
 }
 
 function Card({
@@ -35,6 +32,7 @@ function Card({
   hasPane: (paneId: string) => boolean;
   onIgnore: (id: string) => void;
 }) {
+  const t = useT();
   const loud = isLoud(view);
   const cls = loud ? 'ck-inbox-item ck-collision-card' : 'ck-inbox-item ck-collision-card ck-collision-quiet';
   return (
@@ -43,33 +41,33 @@ function Card({
         <span className="ck-collision-glyph" aria-hidden="true">
           {glyph(view)}
         </span>
-        <p className="ck-collision-title">{view.title}</p>
+        <p className="ck-collision-title">{collisionTitle(view)}</p>
       </div>
-      {loud && <p className="ck-collision-place">{view.place}</p>}
-      <p className="ck-collision-detail">{view.detail}</p>
+      {loud && <p className="ck-collision-place">{collisionText(view.place)}</p>}
+      <p className="ck-collision-detail">{collisionText(view.detail)}</p>
       {loud && view.files.length > 1 && (
         <ul className="ck-collision-files" aria-label={t('r9.coll.files')}>
           {view.files.map((f) => (
-            <li key={f.path}>{`${f.path} - ${f.text}`}</li>
+            <li key={f.path}>{`${f.path} - ${collisionText(f.text)}`}</li>
           ))}
-          {view.more > 0 && <li>{`and ${view.more} more`}</li>}
+          {view.more > 0 && <li>{t('r23ui.coll.andMore', { n: view.more })}</li>}
         </ul>
       )}
-      {loud && view.advice && <p className="ck-collision-advice">{view.advice}</p>}
+      {loud && view.advice && <p className="ck-collision-advice">{collisionText(view.advice)}</p>}
       <div className="ck-collision-actions">
         {loud &&
           view.sides.map((side) =>
             hasPane(side.paneId) ? (
               <button key={side.paneId} type="button" className="ck-btn ck-btn--secondary" onClick={() => select(side.paneId)}>
-                {`Open ${side.label}`}
+                {t('r23ui.coll.open', { name: sideName(side.label) })}
               </button>
             ) : null,
           )}
         <button type="button" className="ck-btn ck-btn--plain" onClick={() => onIgnore(view.id)}>
-          Ignore
+          {t('r23ui.coll.ignore')}
         </button>
       </div>
-      <p className="ck-collision-footer">{COLLISION_FOOTER}</p>
+      <p className="ck-collision-footer">{t('r23ui.coll.footer')}</p>
     </li>
   );
 }
@@ -82,12 +80,18 @@ export function CollisionSection({
   select,
   hasPane,
   api = tauriCollisionApi,
+  onLoudCount,
 }: {
   select: (paneId: string) => void;
   hasPane: (paneId: string) => boolean;
   api?: CollisionApi;
+  /** How many cards ask the person to decide (the Inbox counts them, so "Nothing needs you" never sits above one). */
+  onLoudCount?: (n: number) => void;
 }) {
+  const t = useT();
   const [rows, setRows] = useState<CollisionView[]>([]);
+  const loudCount = rows.filter(isLoud).length;
+  useEffect(() => onLoudCount?.(loudCount), [loudCount, onLoudCount]);
 
   useEffect(() => {
     let alive = true;

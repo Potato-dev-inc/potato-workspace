@@ -1,13 +1,11 @@
-// Settings > Agents > Helpers: "Helper agents" (shown / agent chooses / background) and "Keep helpers open when they
+// Settings > Agents > Helpers: "Keep helpers open when they
 // finish" and "Close helpers when their agent closes". All are saved by the app, not by the agent, so an agent cannot talk its way around them.
 import { errorSentence } from '../../../lib/sayError';
 import { useEffect, useState } from 'react';
 import {
-  HELPER_CHOICES,
   MOST_HELPERS_CHOICES,
   tauriHelperAgentsApi,
   type HelperAgentsApi,
-  type HelperVisibility,
 } from '../../../lib/agentRunMode';
 import { useT } from '../../../i18n';
 import { STALL_CHOICES, tauriStallSettingApi, type StallSettingApi } from '../../../lib/stalls';
@@ -29,47 +27,6 @@ function useSaved<T>(load: () => Promise<T>, api: HelperAgentsApi) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api]);
   return { value, setValue, error, setError };
-}
-
-const CHOICE_KEY = { always_show: 'r14ui.helperShow', agent_chooses: 'r14ui.helperChoose', always_background: 'r14ui.helperBg' } as const;
-
-export function HelperAgentsChoice({
-  api = tauriHelperAgentsApi,
-  onSaved,
-}: {
-  api?: HelperAgentsApi;
-  onSaved?: () => void;
-}) {
-  const t = useT();
-  const { value, setValue, error, setError } = useSaved<HelperVisibility>(async () => (await api.get()).mode, api);
-  if (value === null) return null;
-  const save = async (next: HelperVisibility) => {
-    setError(null);
-    try {
-      setValue((await api.set(next)).mode);
-      onSaved?.();
-    } catch (e) {
-      setError(errorSentence(e));
-    }
-  };
-  return (
-    <>
-      <SettingRow label={t('settings.row.helper-agents.label')} description={t('settings.row.helper-agents.hint')}>
-        <Popup aria-label={t('settings.row.helper-agents.label')} value={value} onChange={(event) => void save(event.target.value as HelperVisibility)}>
-          {HELPER_CHOICES.map((choice) => (
-            <option key={choice.value} value={choice.value}>
-              {t(CHOICE_KEY[choice.value])}
-            </option>
-          ))}
-        </Popup>
-      </SettingRow>
-      {error && (
-        <div role="alert" className="text-xs">
-          {error}
-        </div>
-      )}
-    </>
-  );
 }
 
 export function KeepHelpersOpenToggle({

@@ -69,7 +69,7 @@ const show = async (c: CockpitApi) => {
 Object.defineProperty(window, 'innerWidth', { value: 900, configurable: true });
 
 describe('pane header: one row', () => {
-  it('holds the view tabs, Hand off, a ⋯ More button and no second tab bar', async () => {
+  it('holds the view tabs, Pass to another agent, a ⋯ More button and no second tab bar', async () => {
     await show(cockpit());
     const head = host.querySelector('.ck-pane-head')!;
     expect(host.querySelector('.ck-tabs-bar')).toBeNull();
@@ -77,7 +77,7 @@ describe('pane header: one row', () => {
     const more = head.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
     expect(more.getAttribute('aria-label')).toBe('More');
     expect(more.textContent).toBe('\u22ef');
-    expect(head.querySelector('[data-testid="pane-handoff"]')!.textContent).toBe('Hand off');
+    expect(head.querySelector('[data-testid="pane-handoff"]')!.textContent).toBe('Pass to another agent');
     // order: name, tabs, then the actions on the right
     const tabs = head.querySelector('[aria-label="Agent view"]')!;
     expect(head.querySelector('.ck-pane-id')!.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -98,7 +98,7 @@ describe('pane header: narrow', () => {
     };
   };
 
-  it('moves Hand off into the ⋯ menu before anything is cut, and keeps it reachable', async () => {
+  it('moves Pass to another agent into the ⋯ menu before anything is cut, and keeps it reachable', async () => {
     const restore = width(true);
     try {
       await show(cockpit());
@@ -108,7 +108,7 @@ describe('pane header: narrow', () => {
       const menu = document.querySelector('[role="menu"]')!;
       expect(head.contains(menu)).toBe(false);
       const items = [...menu.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent);
-      expect(items).toEqual(expect.arrayContaining(['Transcript', 'Receipt', 'Hand off']));
+      expect(items).toEqual(expect.arrayContaining(['Transcript', 'Receipt', 'Pass to another agent']));
     } finally {
       restore();
     }

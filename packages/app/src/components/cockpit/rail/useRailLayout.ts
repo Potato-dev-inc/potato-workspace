@@ -1,20 +1,22 @@
-// Whether the session rail is shown: the person's choice (remembered), the window being wide enough, and the
-// `]` key. Storage can be blocked (private window), so every read and write is guarded.
+// Whether the session rail is shown: closed until the person opens it (remembered), the window being wide enough,
+// the `]` key, and a click that asks for a view inside it. Storage can be blocked (private window), so every read and write is guarded.
 import { useCallback, useEffect, useState } from 'react';
 import { useLayout } from '../../../lib/panel-widths';
 import { useFocusMode } from '../../../lib/focus-mode';
+import { forgetPanelAsk, isPanelAsked, onPanelAsked } from '../../../lib/task-view';
 
 export const RAIL_KEY = 'pm.sessionRail.open';
 
 function readOpen(): boolean {
   try {
-    return window.localStorage.getItem(RAIL_KEY) !== '0';
+    return window.localStorage.getItem(RAIL_KEY) === '1';
   } catch {
-    return true;
+    return false;
   }
 }
 
 function writeOpen(open: boolean): void {
+  forgetPanelAsk();
   try {
     window.localStorage.setItem(RAIL_KEY, open ? '1' : '0');
   } catch {
@@ -42,7 +44,8 @@ export interface RailLayout {
 }
 
 export function useRailLayout(): RailLayout {
-  const [open, setOpen] = useState(readOpen);
+  const [open, setOpen] = useState(() => isPanelAsked() || readOpen());
+  useEffect(() => onPanelAsked(() => setOpen(true)), []);
   const fits = useLayout().railFits;
   const focus = useFocusMode();
 

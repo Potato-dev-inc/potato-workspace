@@ -142,10 +142,11 @@ describe('onCollisionChanged', () => {
 });
 
 describe('isLoud', () => {
-  it('is true for clash and shared_folder only', () => {
-    expect(isLoud({ level: 'clash' })).toBe(true);
-    expect(isLoud({ level: 'shared_folder' })).toBe(true);
-    expect(isLoud({ level: 'same_file' })).toBe(false);
+  it('is true for clash, shared_folder and a file two chats wrote; different places in copies stay quiet', () => {
+    expect(isLoud({ level: 'clash', relation: 'copies' })).toBe(true);
+    expect(isLoud({ level: 'shared_folder', relation: 'same_folder' })).toBe(true);
+    expect(isLoud({ level: 'same_file', relation: 'same_folder' })).toBe(true);
+    expect(isLoud({ level: 'same_file', relation: 'copies' })).toBe(false);
   });
 });
 

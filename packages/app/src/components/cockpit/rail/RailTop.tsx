@@ -4,17 +4,20 @@
 import { useT } from '../../../i18n';
 import { AgentLogo } from '../../common/AgentLogo';
 
-export type RailState = 'working' | 'needs' | 'done' | 'ready' | 'stopped' | 'away' | 'ended';
+export type RailState = 'working' | 'needs' | 'done' | 'ready' | 'stopped' | 'unfinished' | 'away' | 'ended';
 
-/** The pill's state from the pane's status; `fresh` is a chat with no turns yet. */
-export function railState(status: string, fresh: boolean, ended = false): RailState {
+/** The pill's state from the pane's status. */
+export function railState(status: string, ended = false, turnStopped = false, turnFailed = false): RailState {
   // A far chat that ended while its PC was off: grey "Ended", not a red "Stopped".
   if (ended) return 'ended';
   if (status === 'running') return 'working';
   if (status === 'waiting_input') return 'needs';
   if (status === 'error' || status === 'exited') return 'stopped';
   if (status === 'away') return 'away';
-  return fresh ? 'ready' : 'done';
+  if (turnStopped) return 'stopped';
+  if (turnFailed) return 'unfinished';
+  // One word for a chat at rest, the same as the header and the sidebar say: a chat with no turn yet is "Done" there too.
+  return 'done';
 }
 
 export function RailTop({

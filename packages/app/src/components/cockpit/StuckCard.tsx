@@ -2,7 +2,7 @@ import type { CockpitApi } from '../../hooks/useCockpit';
 import { useT } from '../../i18n';
 import { projectWithCopy } from './shell-labels';
 import { stuckTitle, useLoopGuard, type LoopSignal } from '../../lib/loop-guard';
-import { tauriStallApi, useStall, type StallApi } from '../../lib/stalls';
+import { dismissStall, tauriStallApi, useStall, type StallApi } from '../../lib/stalls';
 import { useStallActions, type StallAction } from './useStallActions';
 import '../../styles/loop-guard.css';
 import { CardButton, InboxCard } from './InboxCard';
@@ -152,7 +152,10 @@ export function PaneStuckCard({ c, paneId, dock = true, stallApi }: { c: Cockpit
       }}
       onInterrupt={() => void c.interrupt(paneId)}
       onAsk={() => window.dispatchEvent(new CustomEvent(OPEN_NEW_MENU))}
-      onDismiss={() => dismiss(paneId)}
+      onDismiss={() => {
+        dismiss(paneId);
+        dismissStall(paneId);
+      }}
     />
   );
   return dock ? <div className="ib-dock">{card}</div> : card;

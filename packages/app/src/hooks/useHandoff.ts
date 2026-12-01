@@ -2,9 +2,10 @@
 // one starter and one "one at a time". The cockpit holds it once and passes it down.
 import { useEffect, useRef, useState } from 'react';
 import { listen } from '../lib/events';
-import { DEFAULT_OPTIONS, realHandoffDeps, runHandoff, type HandoffDeps, type HandoffMode, type HandoffOptions, type HandoffStatus } from '../lib/handoff';
+import { DEFAULT_OPTIONS, realHandoffDeps, runHandoff, type HandoffDeps, type HandoffMode, type HandoffOptions, type HandoffStatus, type HandoffTarget } from '../lib/handoff';
 import { t } from '../i18n';
 import { loadSettings } from '../lib/settings';
+import type { Host } from '../lib/host/host';
 import type { CockpitApi } from './useCockpit';
 
 export interface HandoffControl {
@@ -18,6 +19,10 @@ export interface HandoffControl {
   allowed: (paneId: string) => boolean;
   /** `with`: the calls of another place (a chat of another PC hands off through that PC's host); absent: this PC's own. */
   start: (paneId: string, withDeps?: HandoffDeps) => void;
+  /** Another agent's model was picked in this chat: opens a linked chat of that agent; this one stays as it is. */
+  switchTo: (paneId: string, to: Pick<HandoffTarget, 'agentId' | 'model'>, withDeps?: HandoffDeps) => void;
+  /** Why `switchTo` is unavailable for this pane right now, in one sentence; null when it is available. */
+  otherOff: (paneId: string, host?: Pick<Host, 'can' | 'notYet'>) => string | null;
   dismiss: () => void;
 }
 
@@ -64,7 +69,7 @@ export function useHandoff(c: CockpitApi, deps?: HandoffDeps, readOptions: () =>
   const busy = status?.kind === 'writing' || status?.kind === 'opening';
   const cRef = useRef(c);
   cRef.current = c;
-  const start = (paneId: string, withDeps?: HandoffDeps) => {
+  const run = (paneId: string, withDeps?: HandoffDeps, target?: HandoffTarget) => {
     if (busy) return;
     const real =
       withDeps ??
@@ -78,12 +83,23 @@ export function useHandoff(c: CockpitApi, deps?: HandoffDeps, readOptions: () =>
         select: (id) => cRef.current.select(id),
         titleOf: (id) => cRef.current.names.get(id),
       });
-    setStatus({ kind: 'writing', text: t('state.handoff.writing') });
-    void readOptions().then((options) => runHandoff(paneId, real, setStatus, options));
+    setStatus({ kind: 'writing', text: target ? t('state.handoff.switch.writing', { agent: target.name }) : t('state.handoff.writing') });
+    void readOptions().then((options) => runHandoff(paneId, real, setStatus, options, target));
   };
+  const start = (paneId: string, withDeps?: HandoffDeps) => run(paneId, withDeps);
   const allowed = (id: string): boolean => {
     const type = c.registry.panes.get(id)?.info.agent_type;
     return !!type && !c.launchEntries.find((e) => e.type === type)?.shell;
   };
-  return { status, busy, mode, allowed, start, dismiss: () => setStatus(null) };
+  // `allowed` here knows this PC's panes only, so a chat of another PC reads as unavailable.
+  const otherOff: HandoffControl['otherOff'] = (id, host) => {
+    if (host?.can?.('handoff_quick_prepare') === false) return host.notYet ?? t('state.handoff.switch.notHere');
+    if (!allowed(id)) return t('state.handoff.switch.notHere');
+    return busy ? t('state.handoff.switch.running') : null;
+  };
+  const switchTo: HandoffControl['switchTo'] = (paneId, to, withDeps) => {
+    if (!withDeps && !allowed(paneId)) return;
+    run(paneId, withDeps, { ...to, name: c.launchEntries.find((e) => e.type === to.agentId)?.label ?? to.agentId });
+  };
+  return { status, busy, mode, allowed, start, switchTo, otherOff, dismiss: () => setStatus(null) };
 }

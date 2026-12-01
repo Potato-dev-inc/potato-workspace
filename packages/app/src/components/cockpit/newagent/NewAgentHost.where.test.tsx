@@ -94,6 +94,9 @@ async function open(where: WhereProps | undefined, project: { path: string; name
   await settle(6);
 }
 
+/** Run in, Chat | Terminal, the copy switch, Workflow and the shortcut button sit behind "...": open it (once). */
+const openMore = () => act(async () => document.querySelector<HTMLButtonElement>('[data-testid="na-more"][aria-expanded="false"]')?.click());
+
 describe('New agent page: Where', () => {
   const usageOf = (usedPct: number): UsageApi => ({
     snapshot: async () => ({ refreshed_at_ms: 1, rows: [{ agent_id: 'claude', label: 'Claude', account_id: null, account_label: null, state: 'ok' as const, reason: null, windows: [{ name: '5-hour', used_percent: usedPct, reset_since: false }], plan: null, observed_at_ms: 1, limited_until_ms: null, page: null }] }),
@@ -122,16 +125,35 @@ describe('New agent page: Where', () => {
     expect(q('[data-testid="room-suggest"]')).toBeNull();
   });
 
-  it('draws the pill in the composer row, before the project pill, listing This PC, the devices and the SSH machines', async () => {
+  it('draws the Run in pill behind "..." in the composer row, listing This PC, the devices and the SSH machines', async () => {
     await open(whereOf(new DevicesFake({ enabled: true, devices: [MAC_MINI, WORK_LAPTOP] })));
-    const row = q('.ck-na-row')!;
-    const pill = row.querySelector('[data-testid="where-pill"]')!;
-    const project = row.querySelector('[data-testid="na-folder"]')!;
+    expect(q('[data-testid="where-pill"]')).toBeNull();
+    // The bar: +, project, agent, (model,) "...".
+    const bar = [...document.querySelectorAll('.ck-na-row [data-testid]')].map((e) => e.getAttribute('data-testid')).filter((id) => id !== 'na-model');
+    expect(bar).toEqual(['na-plus', 'na-folder', 'na-agent', 'na-more']);
+    await openMore();
+    const pill = q('.ck-na-menu [data-testid="where-pill"]')!;
     expect(pill.textContent).toBe('Run in: Desk-PC · This PC ▾');
-    expect(pill.compareDocumentPosition(project) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // Not also drawn above the page.
     expect(document.querySelectorAll('[data-testid="where-pill"]')).toHaveLength(1);
     await click(pill);
+    await settle(4);
+    // A press and the focus inside the pill's own menu leave "..." open; Escape closes that menu first, then "...".
+    const row0 = q('.dev-where-menu [role="menuitem"]')!;
+    await act(async () => {
+      row0.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      row0.focus();
+    });
+    expect(q('.dev-where-menu')).not.toBeNull();
+    expect(q('[data-testid="na-more"]')!.getAttribute('aria-expanded')).toBe('true');
+    const escape = () => act(async () => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    await escape();
+    expect(q('.dev-where-menu')).toBeNull();
+    expect(q('[data-testid="na-more"]')!.getAttribute('aria-expanded')).toBe('true');
+    await escape();
+    expect(q('[data-testid="na-more"]')!.getAttribute('aria-expanded')).toBe('false');
+    await openMore();
+    await click(q('[data-testid="where-pill"]'));
     await settle(4);
     expect([...q('.dev-where-menu')!.querySelectorAll('.dev-where-row > span:not(.dis-reason)')].map((s) => s.textContent)).toEqual(['Desk-PC · This PC', 'WSL · Ubuntu-Test', 'Mac mini', 'Build box']);
     // An online PC of the account is listed by its own name; the one that is off is not (it is greyed in the project picker); no "Add a PC" either.
@@ -147,6 +169,7 @@ describe('New agent page: Where', () => {
     await open({ ...whereOf(new DevicesFake({ enabled: true, devices: [] }), { wsl, onStartedHere }) }, { path: 'D:\\work\\shop', name: 'shop' });
     const shape = () => ({ field: !!q('textarea.ck-na-input'), send: !!q('button.ck-na-send'), folder: q('[data-testid="na-folder"]')?.textContent, agent: !!q('[data-testid="na-agent"]') });
     const local = shape();
+    await openMore();
     await click(q('[data-testid="where-pill"]'));
     await settle(4);
     await click(q('[data-testid="where-wsl:Ubuntu-Test"]'));
@@ -156,6 +179,8 @@ describe('New agent page: Where', () => {
     expect(q('[data-testid="place-folder"]')).toBeNull();
     expect(q('[data-testid="place-start"]')).toBeNull();
     expect(shape()).toEqual(local);
+    expect(q('[data-testid="na-on-place"]')!.textContent).toBe('on Ubuntu-Test');
+    await openMore();
     expect(q('[data-testid="where-pill"]')!.textContent).toContain('Run in: WSL · Ubuntu-Test');
     // An agent that cannot run in this distro is greyed with a short reason, not hidden.
     await click(q('[data-testid="na-agent"]'));
@@ -165,8 +190,12 @@ describe('New agent page: Where', () => {
     expect(codex.textContent).toContain("Can't run in Linux yet.");
     await click(q('[data-testid="na-agent"]'));
     // Options a Linux start cannot honour are not offered (nothing is dropped silently).
-    expect(q('[data-testid="na-plus"]')).toBeNull();
+    await click(q('[data-testid="na-plus"]'));
+    expect(document.body.textContent).not.toContain('Add files');
+    expect(q('[data-testid="bring-chats-link"]')).not.toBeNull();
+    await openMore();
     expect(q('[data-testid="na-workflow"]')).toBeNull();
+    expect(q('#na-copy-label')).toBeNull();
     await typeInto(q<HTMLTextAreaElement>('textarea.ck-na-input')!, 'Fix the build');
     await click(q('button.ck-na-send'));
     await settle(8);
@@ -186,6 +215,8 @@ describe('New agent page: Where', () => {
   it('without Linux places, SSH machines or another PC that is online there is no Run in pill at all', async () => {
     const w = { ...whereOf(new DevicesFake({ enabled: true, devices: [WORK_LAPTOP] })), ssh: new SshFake({ hosts: [] }), wsl: { ...fakeWsl(), status: async () => ({ state: 'ready' as const, distros: [] }) } as unknown as WslApi };
     await open(w);
+    await openMore();
+    expect(q('[data-testid="na-pin"]')).not.toBeNull();
     expect(q('[data-testid="where-pill"]')).toBeNull();
     expect(q('[data-testid="na-folder"]')).not.toBeNull();
   });
@@ -201,9 +232,9 @@ describe('New agent page: Where', () => {
     expect(q('[data-testid="phone-new-chat"]')).toBeNull();
     expect(q('section.ck-na')).not.toBeNull();
     expect(q('[data-testid="na-on-device"]')!.textContent).toBe('on Mac mini');
-    const row = q('.ck-na-row')!;
     // The Run in pill stays on another PC's page, on that PC, so the person can go back.
-    expect(row.querySelector('[data-testid="where-pill"]')!.textContent).toContain('Run in: Mac mini');
+    await openMore();
+    expect(q('.ck-na-menu [data-testid="where-pill"]')!.textContent).toContain('Run in: Mac mini');
     expect(fake.requests.some((r) => r.node === NODE_MAC && r.path === '/pclink/agents')).toBe(true);
     // The Mac's own project is the folder; the agent chip is the first of the Mac's agents.
     expect(q('[data-testid="na-folder"]')!.textContent).toContain('app');
@@ -220,6 +251,7 @@ describe('New agent page: Where', () => {
     expect(onStarted.mock.calls[0]![0]).toMatchObject({ node: NODE_MAC });
     expect(onStarted.mock.calls[0]![2]).toBe(true);
     // The agent opens on its PC; the picker is back on This PC.
+    await openMore();
     expect(q('[data-testid="where-pill"]')!.textContent).toContain('Desk-PC · This PC');
     expect(q('[data-testid="na-on-device"]')).toBeNull();
   });
@@ -230,6 +262,7 @@ describe('New agent page: Where', () => {
     await settle(8);
     expect(q('[data-testid="na-on-device"]')!.textContent).toBe('on Mac mini');
     expect(q('[data-testid="na-folder"]')!.textContent).toContain('app');
+    await openMore();
     await click(q('[data-testid="where-pill"]'));
     await settle(4);
     expect([...q('.dev-where-menu')!.querySelectorAll('.dev-where-row > span:not(.dis-reason)')].map((s) => s.textContent)).toEqual(['Desk-PC · This PC', 'WSL · Ubuntu-Test', 'Mac mini', 'Build box']);
@@ -259,7 +292,10 @@ describe('New agent page: Where', () => {
     expect(q('[data-testid="na-plus"]')).not.toBeNull();
     await pickDevice();
     await settle(8);
-    // The + menu stays for "Work on a copy" on a far PC (P4b); it never offers this PC's file dialog there.
+    // The + menu (this PC's files and chats) goes; "Work on a safe copy" stays behind "..." (P4b).
+    expect(q('[data-testid="na-plus"]')).toBeNull();
+    await openMore();
+    expect(q('#na-copy-label')).not.toBeNull();
     await click(q('[data-testid="na-folder"]'));
     // The picker is grouped by device now: This PC's Add project and the PC's own, and no one-off system folder dialog.
     expect(q(`[data-testid="na-group-${NODE_MAC}"]`)!.textContent).not.toContain('other folder');
@@ -382,8 +418,9 @@ describe('New agent page: Where', () => {
     await click(document.querySelector<HTMLElement>('.ck-na-menu [role="menuitem"]'));
     expect(window.localStorage.getItem('pm.newagent.lastProject')).toBeNull();
     // "Bring my chats" is about this PC: not offered on another PC's page.
-    expect(q('[data-testid="na-starters"]')).not.toBeNull();
-    expect(q('[data-testid="na-starters"]')!.textContent).not.toContain('Bring my chats');
+    expect(q('[data-testid="na-plus"]')).toBeNull();
+    expect(q('[data-testid="bring-chats-link"]')).toBeNull();
+    expect(q('[data-testid="na-recent"]')).toBeNull();
     // The Mac answers nothing for models here: the picker is not drawn from this PC list.
     expect(document.body.textContent).not.toContain('Local only');
   });
@@ -457,11 +494,13 @@ describe('New agent page: Where', () => {
     await click([...document.querySelectorAll('[data-testid="na-group-this"] .ck-na-item')].find((e) => e.textContent!.includes('mine')));
     await settle(8);
     expect(q('[data-testid="na-on-device"]')).toBeNull();
-    expect(q('.ck-na-row [data-testid="where-pill"]')!.textContent).toContain('Desk-PC · This PC');
+    await openMore();
+    expect(q('.ck-na-menu [data-testid="where-pill"]')!.textContent).toContain('Desk-PC · This PC');
   });
 
   it('an SSH machine gets the terminal-only body with the pill kept first', async () => {
     await open(whereOf(new DevicesFake({ enabled: true, devices: [MAC_MINI] })));
+    await openMore();
     await click(q('[data-testid="where-pill"]'));
     await click(q('[data-testid="where-ssh:' + BUILD_BOX.id + '"]'));
     await settle(6);
@@ -476,6 +515,7 @@ describe('New agent page: Where', () => {
     const fake = new DevicesFake({ enabled: true, devices: [MAC_MINI] });
     const w = whereOf(fake);
     await open(w, { path: '/work/alpha', name: 'alpha' });
+    await openMore();
     await click(q('[data-testid="where-pill"]'));
     await click(q('[data-testid="where-ssh:' + BUILD_BOX.id + '"]'));
     await settle(6);
@@ -487,14 +527,16 @@ describe('New agent page: Where', () => {
     await act(async () => root.render(<NewAgentHost c={fakeApi()} where={w} project={{ path: '/work/beta', name: 'beta' }} />));
     await settle(6);
     expect(q('[data-testid="ssh-panel"]')).toBeNull();
-    expect(q('.ck-na-row [data-testid="where-pill"]')!.textContent).toContain('Desk-PC · This PC');
+    await openMore();
+    expect(q('.ck-na-menu [data-testid="where-pill"]')!.textContent).toContain('Desk-PC · This PC');
   });
 
   it('a remembered device that is offline now falls back to This PC', async () => {
     window.localStorage.setItem('pm.newAgent.where', JSON.stringify({ '': WORK_LAPTOP.node }));
     await open(whereOf(new DevicesFake({ enabled: true, devices: [MAC_MINI, WORK_LAPTOP] })));
     expect(q('[data-testid="na-on-device"]')).toBeNull();
-    expect(q('.ck-na-row [data-testid="where-pill"]')!.textContent).toContain('Desk-PC · This PC');
+    await openMore();
+    expect(q('.ck-na-menu [data-testid="where-pill"]')!.textContent).toContain('Desk-PC · This PC');
   });
 
   it('is not drawn while the Labs switch is off, or without devices at all', async () => {

@@ -47,7 +47,7 @@ function fakeApi() {
       calls.push(`create(${JSON.stringify(input)})`);
       return teamConfig({ joins: [], members: teamConfig().members.slice(0, 1) });
     },
-    invite: async () => ({ link: 'pm://team/join?t=Acme&k=abc123', code: 'KQ7M-4XPD', expiresAtMs: Date.now() + 600_000 }),
+    invite: async () => ({ link: 'https://relay.acme.dev/join#v=1&t=Acme&k=abc123', code: 'KQ7M-4XPD', expiresAtMs: Date.now() + 600_000 }),
     deployRelay: async () => {
       calls.push('deployRelay');
       return { status: 'done', url: WORKER };
@@ -202,6 +202,37 @@ describe('Start a team with one relay', () => {
     await settle(5);
     expect(hasText(host, 'did not answer')).toBe(false);
     expect(calls).toBe(2);
+  });
+
+  it('with my own domain: a refusal is said, then Create starts the relay and uses that address; "Set up a relay" opens the team sheet only', async () => {
+    const address = 'https://team.maya.dev';
+    let tries = 0;
+    const api = Object.assign(fakeApi(), {
+      myDomain: async () => ({ address, host: 'team.maya.dev' }),
+      myDomainEnable: async () => {
+        if (++tries === 1) throw new Error('Your address did not answer.');
+        return { address, host: 'team.maya.dev' };
+      },
+    });
+    const tunnel = fakeTunnel(null);
+    await act(async () => root.render(<TeamPage api={api} onSaved={vi.fn()} workers={{ savedLink: async () => null, check: async () => OK, tunnel }} />));
+    await settle(5);
+    await click(host.querySelector('button'));
+    await settle(5);
+    await click(buttonByText(host, 'Set up a relay'));
+    expect(document.querySelector('.st-relay')).toBeNull(); // no team name yet
+    await typeInto(field('Team name'), 'Acme');
+    await click(buttonByText(host, 'Set up a relay'));
+    expect(document.querySelector('.st-relay')).not.toBeNull();
+    await click(buttonByText(document.querySelector<HTMLElement>('.st-relay')!, 'Cancel'));
+    const create = () => buttonByText(host.querySelector('[data-testid="relay-domain"]')!, 'Create team');
+    await click(create());
+    await settle(5);
+    expect(hasText(host, 'Your address did not answer.')).toBe(true);
+    await click(create());
+    await settle(5);
+    expect(api.calls).toContain(`create({"teamName":"Acme","name":"Pat","relay":"${address}","folder":""})`);
+    expect(tunnel.saved).toEqual([]);
   });
 
   it('speaks Traditional Chinese, both states', async () => {

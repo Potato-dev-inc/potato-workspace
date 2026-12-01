@@ -73,6 +73,13 @@ describe('MiniBar', () => {
 });
 
 describe('MiniBarApp (the real window content)', () => {
+  it('names a chip by the chat title, as the sidebar does', async () => {
+    api.panes = [{ ...pane('a1', 'claude', '/x/shop'), title: 'Round the cart total' }];
+    act(() => root.render(createElement(MiniBarApp)));
+    await flush();
+    expect(host.querySelector('.mb-chip-name')?.textContent).toBe('Round the cart total');
+  });
+
   it('shows a chip per live agent (agent + project); a click focuses that pane; companions are left out', async () => {
     api.panes = [pane('a1', 'claude', 'C:\\work\\shop', 'running'), pane('b2', 'codex', '/x/api'), pane('companion-mochi', 'claude', '/x')];
     act(() => root.render(createElement(MiniBarApp)));

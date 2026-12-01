@@ -112,6 +112,15 @@ pub struct ConversationRecord {
     /// The separate copy this chat works in ("Work on a copy"); `None`: it works in the project itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copy: Option<CopyLink>,
+    /// Settings the person changed in this chat (model, effort): put back when the chat starts again after an app restart.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub desired_config: std::collections::BTreeMap<String, serde_json::Value>,
+    /// The chat's title (from the first request, or the person's own), kept across an app restart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// The person named it: nothing derived replaces it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub title_user: bool,
     pub created_ms: u64,
     pub updated_ms: u64,
 }
@@ -229,7 +238,7 @@ mod tests {
             started_as: None,
             as_reason: None,
             account: None,
-            lane_note: None, copy: None,
+            lane_note: None, copy: None, desired_config: Default::default(), title: None, title_user: false,
             created_ms: 1,
             updated_ms: 1,
         }
@@ -362,7 +371,7 @@ mod journal_sweep_tests {
     fn rec(id: &str, state: LastState) -> ConversationRecord {
         ConversationRecord {
             id: id.into(), agent: "codex".into(), session_id: None, cwd: "D:/w".into(), lane: RunLane::Acp,
-            last_known_state: state, terminal_pane: None, notices: Vec::new(), config_options: Vec::new(), started_by: None, parent_pane_id: None, started_as: None, as_reason: None, account: None, lane_note: None, copy: None, created_ms: 1, updated_ms: 1,
+            last_known_state: state, terminal_pane: None, notices: Vec::new(), config_options: Vec::new(), started_by: None, parent_pane_id: None, started_as: None, as_reason: None, account: None, lane_note: None, copy: None, desired_config: Default::default(), title: None, title_user: false, created_ms: 1, updated_ms: 1,
         }
     }
 
@@ -419,5 +428,28 @@ mod journal_sweep_tests {
             assert!(std::fs::symlink_metadata(&link).is_ok(), "the link is left alone");
         }
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_title_is_kept_in_the_record_and_old_records_still_load() {
+        let mut r = rec("c1", LastState::Live);
+        (r.title, r.title_user) = (Some("fix login".into()), true);
+        let back: ConversationRecord = serde_json::from_str(&serde_json::to_string(&r).unwrap()).unwrap();
+        assert_eq!((back.title.as_deref(), back.title_user), (Some("fix login"), true));
+        let old = serde_json::to_value(rec("c2", LastState::Live)).unwrap();
+        assert!(old.get("title").is_none() && old.get("title_user").is_none());
+        let old = serde_json::from_value::<ConversationRecord>(old).unwrap();
+        assert_eq!((old.title, old.title_user), (None, false));
+    }
+
+    #[test]
+    fn a_picked_model_is_kept_in_the_record_and_old_records_still_load() {
+        let mut r = rec("c1", LastState::Live);
+        r.desired_config.insert("model".into(), serde_json::json!("haiku"));
+        let back: ConversationRecord = serde_json::from_str(&serde_json::to_string(&r).unwrap()).unwrap();
+        assert_eq!(back.desired_config.get("model"), Some(&serde_json::json!("haiku")));
+        let mut old = serde_json::to_value(rec("c2", LastState::Live)).unwrap();
+        old.as_object_mut().unwrap().remove("desired_config");
+        assert!(serde_json::from_value::<ConversationRecord>(old).unwrap().desired_config.is_empty());
     }
 }

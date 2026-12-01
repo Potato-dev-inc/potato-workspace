@@ -7,7 +7,7 @@ export const crewChip: Partial<Record<EnglishKey, string>> = {
   'crew.kind.minion': '小代理',
   'crew.state.working': '執行中',
   'crew.state.needsYou': '需要你',
-  'crew.state.done': '已完成',
+  'crew.state.done': '完成',
   'crew.state.failed': '失敗',
   'crew.chip.one': '{kind}：{title} · {state}',
   'crew.n.spinOffs_one': '{count} 個分支對話',

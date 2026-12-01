@@ -1,4 +1,4 @@
-// Reading a pasted invite. People paste the whole message ("Join my team: pm://team/join?… code KQ7M-4XPD"),
+// Reading a pasted invite. People paste the whole message ("Join my team: https://…/join#… code KQ7M-4XPD"),
 // so the link and the code are picked out of any text around them. Pure, so it is tested without a page.
 
 /** What was found in pasted text. `link` and `code` are each null when the text has none. */
@@ -7,7 +7,9 @@ export interface PastedInvite {
   code: string | null;
 }
 
-const LINK = /pm:\/\/team\/join\?[^\s"'<>]+/i;
+// `<relay>/join#v=1&…`, or `potato-workspace://join#v=1&…` (a shared folder). Only the characters the app
+// writes after `#`, so text typed right behind a link (Chinese has no space there) is not swallowed.
+const LINK = /(?:https?:\/\/[^\s"'<>#]+\/join\/?|potato-workspace:\/\/join\/?)#v=1&[A-Za-z0-9%&=._~+-]+/i;
 // The code alphabet leaves out 0, 1, I, L, O and U (see src-tauri/src/team/invite.rs), so ordinary words rarely match.
 const CODE_ALPHABET = 'A-HJ-NP-TV-Z2-9';
 const DASHED_CODE = new RegExp(`(?<![A-Z0-9])([${CODE_ALPHABET}]{4})[-\s]([${CODE_ALPHABET}]{4})(?![A-Z0-9])`, 'i');
@@ -21,6 +23,9 @@ export function formatCode(text: string): string {
     .slice(0, 8);
   return raw.length > 4 ? `${raw.slice(0, 4)}-${raw.slice(4)}` : raw;
 }
+
+/** An invite link from 1.2.1 or older, which can no longer be used. */
+export const isOldInvite = (text: string): boolean => /pm:\/\/team\/join/i.test(text);
 
 /** Find the invite link and, when it is there too, the one-time code in text that was pasted. */
 export function parsePastedInvite(text: string): PastedInvite {

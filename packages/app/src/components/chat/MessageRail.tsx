@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import { useT } from '../../i18n';
 import { useMessageRail } from '../../lib/messageRail';
+import { pageZoom } from '../common/Floating';
 import '../../styles/cockpit-chat-mrail.css';
 import { neighbourOwn, railMatches, railSlots, RAIL_MIN_MESSAGES, slotAt, slotOfEntry, type RailEntry } from './messageRailModel';
 
@@ -15,6 +16,8 @@ const FLASH_MS = 1200;
 const CARD_CHARS = 280;
 /** The height assumed before the rail has been measured (and in a test with no layout). */
 const FALLBACK_HEIGHT = 240;
+/** How far above the first dash and below the last one the pointer still counts as on them. */
+const DASH_REACH = 8;
 /** The reading line, in pixels from the top of the chat's box: a message whose top is above it is the one being read. */
 const READING_LINE = 24;
 
@@ -186,8 +189,12 @@ export function MessageRail({ entries, scrollRef, rootRef, findQuery }: MessageR
 
   if (!show) return null;
 
-  const yOf = (event: PointerEvent) => event.clientY - (railRef.current?.getBoundingClientRect().top ?? 0);
+  // The pointer and the box are in window pixels, the dashes in CSS pixels: Text size makes them differ.
+  const yOf = (event: PointerEvent) => (event.clientY - (railRef.current?.getBoundingClientRect().top ?? 0)) / pageZoom();
+  // The rail is as tall as the chat, the dashes only a short stack in it: the empty rest does nothing.
+  const onDashes = (y: number) => y >= slots[0].top - DASH_REACH && y <= slots[slots.length - 1].top + DASH_REACH;
   const aim = (event: PointerEvent) => {
+    if (!dragging.current && !onDashes(yOf(event))) return setHover(null);
     const slot = slotAt(slots, yOf(event));
     setHover({ slot, y: yOf(event), touch: event.pointerType === 'touch' });
     if (dragging.current && slot !== lastSlot.current) {
@@ -196,7 +203,7 @@ export function MessageRail({ entries, scrollRef, rootRef, findQuery }: MessageR
     }
   };
   const onPointerDown = (event: PointerEvent) => {
-    if (event.button > 0) return;
+    if (event.button > 0 || !onDashes(yOf(event))) return;
     dragging.current = true;
     try {
       railRef.current?.setPointerCapture?.(event.pointerId);

@@ -6,11 +6,13 @@
 // (`blob`). When the agent edits the file again its id changes, so a Keep goes back to "left" and a tick turns into
 // "Changed since you looked".
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import type { Host } from './host/host';
 import { forHost } from './host/hostApi';
 import { useHost } from './host/context';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { errorSentence } from './sayError';
+import { errorSentence, rawText } from './sayError';
+import { finishUndo } from './undo-bar';
 
 export interface ReviewFile {
   path: string;
@@ -23,6 +25,10 @@ export interface ReviewFile {
   lineEndingsOnly?: boolean;
   /** The file's content id at the end of the turn; empty for a deleted file. */
   blob: string;
+  /** The disk holds the file as it was before the turn: the turn's change is not there. Absent from an older far PC. */
+  putBack?: boolean;
+  /** The disk holds neither the turn's start nor its end: someone changed the file afterwards. Absent from an older far PC. */
+  changedSince?: boolean;
 }
 
 export interface TurnReviewData {
@@ -32,6 +38,8 @@ export interface TurnReviewData {
   afterId: string;
   files: ReviewFile[];
   truncated: boolean;
+  /** The turn was undone and none of its work is on disk (`files` is then empty). Absent otherwise, and from an older far PC. */
+  undoneAtMs?: number;
 }
 
 export interface PutBackReport {
@@ -44,19 +52,23 @@ export interface PutBackReport {
 export interface TurnReviewApi {
   review(paneId: string): Promise<TurnReviewData | null>;
   patch(paneId: string, fromId: string, toId: string, path: string): Promise<string>;
-  putBack(paneId: string, beforeId: string, path: string): Promise<PutBackReport>;
+  /** Refused with `CHANGED_SINCE` when the file holds newer text, unless `force` (the person said to replace it). */
+  putBack(paneId: string, beforeId: string, path: string, force?: boolean): Promise<PutBackReport>;
 }
+
+/** The backend refused because newer text would be lost: ask first. (The code can arrive wrapped, from another PC.) */
+export const isChangedSince = (e: unknown): boolean => rawText(e).includes('CHANGED_SINCE:');
 
 export const turnReviewApi: TurnReviewApi = {
   review: (paneId) => invoke<TurnReviewData | null>('checkpoint_turn_review', { paneId }),
   patch: (paneId, fromId, toId, path) => invoke<string>('checkpoint_file_patch', { paneId, fromId, toId, path }),
-  putBack: (paneId, beforeId, path) => invoke<PutBackReport>('checkpoint_put_back', { paneId, beforeId, path }),
+  putBack: (paneId, beforeId, path, force) => invoke<PutBackReport>('checkpoint_put_back', { paneId, beforeId, path, ...(force && { force }) }),
 };
 
 const farTurnReviewApi = (host: Host): TurnReviewApi => ({
   review: (paneId) => host.invoke<TurnReviewData | null>('checkpoint_turn_review', { paneId }),
   patch: (paneId, fromId, toId, path) => host.invoke<string>('checkpoint_file_patch', { paneId, fromId, toId, path }),
-  putBack: (paneId, beforeId, path) => host.invoke<PutBackReport>('checkpoint_put_back', { paneId, beforeId, path }),
+  putBack: (paneId, beforeId, path, force) => host.invoke<PutBackReport>('checkpoint_put_back', { paneId, beforeId, path, ...(force && { force }) }),
 });
 
 export const turnReviewApiFor = (host: Host): TurnReviewApi => forHost(host, turnReviewApi, farTurnReviewApi);
@@ -85,6 +97,8 @@ interface Mark {
   lookedBlob?: string;
   /** The save point to bring a put-back file back from (its Undo). */
   safetyId?: string | null;
+  /** The undo bar that offers to take this put back back: it ends when the decision does. */
+  barId?: number;
 }
 
 const marks = new Map<string, Map<string, Mark>>();
@@ -116,8 +130,20 @@ export function paneFilesTouched(paneId: string): void {
   emit();
 }
 
+let hearing = false;
+
+/** A restore made anywhere (another window, the phone page) reads again here. One listener for the app's whole life. */
+function hearRestores(): void {
+  if (hearing || !('__TAURI_INTERNALS__' in window)) return;
+  hearing = true;
+  listen<{ paneId: string }>('checkpoints://restored', (e) => paneFilesTouched(e.payload.paneId)).catch(() => {
+    hearing = false;
+  });
+}
+
 /** Re-renders when any decision or tick changes. */
 export function useReviewMarks(): number {
+  useEffect(hearRestores, []);
   return useSyncExternalStore(
     (cb) => {
       listeners.add(cb);
@@ -135,16 +161,28 @@ export function usePaneFilesVersion(paneId: string): number {
 }
 
 export function keepFile(paneId: string, file: ReviewFile): void {
+  // A put back file's change is not on disk: only its Undo brings it back, a Keep would be a lie.
+  // Nor can a file someone changed after the turn: what is on disk is not only the agent's work.
+  if (file.changedSince || stateOf(paneId, file).decision === 'back') return;
   patchMark(paneId, file.path, { decision: 'kept', decidedBlob: file.blob, safetyId: null });
 }
 
-export function putBackMark(paneId: string, file: ReviewFile, safetyId: string | null): void {
+/** Marks the file put back; the returned function takes the mark back (a put back that failed). */
+export function putBackMark(paneId: string, file: ReviewFile, safetyId: string | null): () => void {
+  const { decision, decidedBlob, safetyId: was } = markOf(paneId, file.path);
   patchMark(paneId, file.path, { decision: 'back', decidedBlob: file.blob, safetyId });
+  return () => patchMark(paneId, file.path, { decision, decidedBlob, safetyId: was });
+}
+
+export function noteUndoBar(paneId: string, path: string, barId: number): void {
+  patchMark(paneId, path, { barId });
 }
 
 /** Take a decision back (the Undo of a put back). */
 export function clearDecision(paneId: string, path: string): void {
-  patchMark(paneId, path, { decision: undefined, decidedBlob: undefined, safetyId: null });
+  const { barId } = markOf(paneId, path);
+  if (barId !== undefined) finishUndo(barId);
+  patchMark(paneId, path, { decision: undefined, decidedBlob: undefined, safetyId: null, barId: undefined });
 }
 
 /** "Undo last turn" (or a restore) put these files back: they are no longer changes or outputs of the chat, and the chat's past write events still name them. */
@@ -177,6 +215,16 @@ export const isPutBack = (paneId: string, path: string, wroteAt?: string | null)
   }
   return false;
 };
+
+/** What the disk says wins over what is remembered here (a reload forgets, another window or the person can change the file). */
+function syncPutBack(paneId: string, files: readonly ReviewFile[]): void {
+  for (const f of files) {
+    const m = markOf(paneId, f.path);
+    const marked = m.decision === 'back' && m.decidedBlob === f.blob;
+    if (f.putBack === true && !marked) putBackMark(paneId, f, null);
+    else if ((f.putBack === false && m.decision === 'back') || (f.changedSince && m.decision === 'kept')) clearDecision(paneId, f.path);
+  }
+}
 
 /** A later turn changed a file again: its old Keep / Put back no longer applies. */
 export function dropStaleDecisions(paneId: string, files: readonly ReviewFile[]): void {
@@ -269,6 +317,7 @@ export function useTurnReview(paneId: string, status: string, given?: TurnReview
           if (cancelled) return;
           // A far PC answers "no review" with an empty object (pclink turns null into {}): only a real file list counts.
           const ready = !!review && Array.isArray(review.files);
+          if (ready) syncPutBack(paneId, review.files);
           setLoad(ready ? { state: 'ready', review } : { state: 'none' });
           const now = ready ? review.afterId : '';
           seen.current = now;

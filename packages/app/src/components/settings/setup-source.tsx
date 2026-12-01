@@ -6,9 +6,11 @@
 // background only when that answer is older than ten minutes, or when the person presses "Check again". While they
 // run, every check reports on its own: fast ones show first, a slow one has a spinner on its row.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { getLanguage } from '../../i18n';
+import { getLanguage, useT } from '../../i18n';
 import type { CheckGroupId, CheckRow, GroupResult, RunOptions } from '../../lib/setup-checks';
+import { inLanguage } from '../../lib/setup-checks/words';
 import { errorSentence } from '../../lib/sayError';
+import { ownLoginApi, watchOwnLogins } from './agents/ownSignIn';
 import type { SetupCheckActions } from './SetupCheckPage';
 
 export type SetupChecksState = { state: 'loading' } | { state: 'failed'; why: string } | { state: 'ready'; rows: CheckRow[] };
@@ -74,10 +76,23 @@ export function useRunSetupChecks(run: (options: RunOptions) => Promise<CheckRow
   const [tick, setTick] = useState(0);
   const runRef = useRef(run);
   runRef.current = run;
+  useEffect(() => (enabled ? watchOwnLogins(() => setTick((n) => n + 1)) : undefined), [enabled]);
   useEffect(() => {
     if (!enabled) return;
-    if (tick === 0 && saved && Date.now() - saved.at < FRESH_MS) return;
     let alive = true;
+    if (tick === 0 && saved && Date.now() - saved.at < FRESH_MS) {
+      // A saved "signed in" is not shown on for a sign-in that has run out since.
+      Promise.resolve()
+        .then(() => ownLoginApi.states())
+        .then((logins) => {
+          const ok = new Set(rowsOf(saved.groups).filter((r) => r.status === 'ok').map((r) => r.id));
+          if (alive && logins.some((l) => l.expired && ok.has(`agent-${l.agent_id}`))) setTick((n) => n + 1);
+        })
+        .catch(() => undefined);
+      return () => {
+        alive = false;
+      };
+    }
     const started = Date.now();
     // The sentences are written in the language that is on when the checks START: a run that begins before the saved language is
     // applied would otherwise be saved (and shown) as English under a Chinese label.
@@ -134,7 +149,17 @@ export function useRunSetupChecks(run: (options: RunOptions) => Promise<CheckRow
     };
   }, [tick, enabled, saved]);
   const refresh = useCallback(() => setTick((t) => t + 1), []);
-  return useMemo(() => ({ result, refresh, checkedAt, groups }), [result, refresh, checkedAt, groups]);
+  const t = useT();
+  // The rows are said in the language on screen now, whichever one was on when they were read.
+  return useMemo(
+    () => ({
+      result: result.state === 'ready' ? { ...result, rows: result.rows.map(inLanguage) } : result,
+      refresh,
+      checkedAt,
+      groups: groups.map((g) => ({ ...g, rows: g.rows?.map(inLanguage) ?? null })),
+    }),
+    [result, refresh, checkedAt, groups, t],
+  );
 }
 
 /** `enabled` false: nothing runs and nothing is provided (only the Overview page needs the checks). */

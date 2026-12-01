@@ -144,53 +144,6 @@ fn the_choice_is_saved_per_agent_and_choosing_the_default_removes_it() {
 // ---- what the choice does to a run ---------------------------------------------------------------
 
 #[test]
-fn helper_agents_defaults_to_always_show_and_survives_a_restart() {
-    let dir = std::env::temp_dir().join(format!("pm-run-mode-{}-helpers", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let target = dir.join(store::file_name());
-    // No file, a broken file and an unknown value all mean the default.
-    assert_eq!(store::visibility_at(&target), HelperVisibility::AlwaysShow);
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(&target, "{ not json").unwrap();
-    assert_eq!(store::visibility_at(&target), HelperVisibility::AlwaysShow);
-    std::fs::write(&target, r#"{"helper_visibility":"from_the_future"}"#).unwrap();
-    assert_eq!(store::visibility_at(&target), HelperVisibility::AlwaysShow);
-    for mode in [HelperVisibility::AlwaysBackground, HelperVisibility::AgentChooses, HelperVisibility::AlwaysShow] {
-        store::save_visibility_at(&target, mode).unwrap();
-        assert_eq!(store::visibility_at(&target), mode, "read back from disk");
-    }
-    // Saving the helper choice keeps the per-agent choices, and the other way round.
-    store::save_at(&target, "alpha", RunMode::OneTask).unwrap();
-    store::save_visibility_at(&target, HelperVisibility::AlwaysBackground).unwrap();
-    store::save_at(&target, "beta", RunMode::OneTask).unwrap();
-    let file = store::read_file(&target);
-    assert_eq!(store::mode_in(&file, "alpha"), RunMode::OneTask);
-    assert_eq!(store::visibility_at(&target), HelperVisibility::AlwaysBackground);
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn the_older_allow_hidden_helpers_switch_carries_over_as_agent_chooses() {
-    let dir = std::env::temp_dir().join(format!("pm-run-mode-{}-legacy", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let target = dir.join(store::file_name());
-    std::fs::write(&target, r#"{"version":1,"agents":{},"allow_hidden_helpers":true}"#).unwrap();
-    assert_eq!(store::visibility_at(&target), HelperVisibility::AgentChooses);
-    // Saving something else does not lose it.
-    store::save_at(&target, "alpha", RunMode::OneTask).unwrap();
-    assert_eq!(store::visibility_at(&target), HelperVisibility::AgentChooses);
-    // The new value wins and the old key is not written again.
-    store::save_visibility_at(&target, HelperVisibility::AlwaysShow).unwrap();
-    assert_eq!(store::visibility_at(&target), HelperVisibility::AlwaysShow);
-    assert!(!std::fs::read_to_string(&target).unwrap().contains("allow_hidden_helpers"));
-    // "off" in the older file was already the default.
-    std::fs::write(&target, r#"{"allow_hidden_helpers":false}"#).unwrap();
-    assert_eq!(store::visibility_at(&target), HelperVisibility::AlwaysShow);
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
 fn keep_helpers_open_defaults_on_and_survives_a_restart() {
     let dir = std::env::temp_dir().join(format!("pm-run-mode-{}-keep", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -198,11 +151,11 @@ fn keep_helpers_open_defaults_on_and_survives_a_restart() {
     assert!(store::keep_open_at(&target), "no file: on");
     store::save_keep_open_at(&target, false).unwrap();
     assert!(!store::keep_open_at(&target));
-    store::save_visibility_at(&target, HelperVisibility::AlwaysBackground).unwrap();
+    store::save_close_with_agent_at(&target, false).unwrap();
     assert!(!store::keep_open_at(&target), "the other settings do not reset it");
     store::save_keep_open_at(&target, true).unwrap();
     assert!(store::keep_open_at(&target));
-    assert_eq!(store::visibility_at(&target), HelperVisibility::AlwaysBackground);
+    assert!(!store::close_with_agent_at(&target));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -289,54 +242,14 @@ fn stall_minutes_read_the_test_environment() {
 
 // ---- what a started agent is (minion / spin-off) -------------------------------------------------
 
+// shortcut: the app is fixed at Two types (store.rs); a test environment still starts at One type so the decision
+// table of both modes stays covered. Delete One type when its code goes.
 #[test]
-fn started_agent_settings_default_to_one_type_and_let_it_choose() {
+fn a_test_environment_starts_with_one_type_and_let_it_choose() {
     store::with_test_env(TestEnv::default(), || {
         assert_eq!(started_agent_types(), StartedAgentTypes::One);
         assert_eq!(started_agent_kind(), StartedAgentKind::AgentChooses);
     });
-}
-
-#[test]
-fn started_agent_settings_survive_a_restart_and_leave_the_rest_alone() {
-    let dir = std::env::temp_dir().join(format!("pm-run-mode-{}-started", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let target = dir.join(store::file_name());
-    store::save_at(&target, "alpha", RunMode::OneTask).unwrap();
-    assert_eq!(store::started_at(&target), (StartedAgentKind::AgentChooses, StartedAgentTypes::One));
-    store::save_started_at(&target, Some(StartedAgentKind::SpinOff), Some(StartedAgentTypes::Two)).unwrap();
-    assert_eq!(store::started_at(&target), (StartedAgentKind::SpinOff, StartedAgentTypes::Two));
-    // Saving one choice leaves the other; neither touches the agents' own run modes.
-    store::save_started_at(&target, Some(StartedAgentKind::Minion), None).unwrap();
-    assert_eq!(store::started_at(&target), (StartedAgentKind::Minion, StartedAgentTypes::Two));
-    assert_eq!(store::mode_in(&store::read_file(&target), "alpha"), RunMode::OneTask);
-    // An unknown value (a newer build) means the default instead of discarding the file.
-    std::fs::write(&target, r#"{"started_agent_kind":"wizard","started_agent_types":"three"}"#).unwrap();
-    assert_eq!(store::started_at(&target), (StartedAgentKind::AgentChooses, StartedAgentTypes::One));
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn the_older_helper_agents_choice_carries_over_to_the_new_kind() {
-    let dir = std::env::temp_dir().join(format!("pm-run-mode-{}-started-migrate", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let target = dir.join(store::file_name());
-    for (old, kind) in [
-        ("always_background", StartedAgentKind::Minion),
-        ("always_show", StartedAgentKind::AgentChooses),
-        ("agent_chooses", StartedAgentKind::AgentChooses),
-    ] {
-        std::fs::write(&target, format!(r#"{{"helper_visibility":"{old}"}}"#)).unwrap();
-        assert_eq!(store::started_at(&target).0, kind, "{old}");
-    }
-    // The new value wins once the person has set it, and the old one stays in the file.
-    std::fs::write(&target, r#"{"helper_visibility":"always_background"}"#).unwrap();
-    store::save_started_at(&target, Some(StartedAgentKind::SpinOff), None).unwrap();
-    assert_eq!(store::started_at(&target).0, StartedAgentKind::SpinOff);
-    assert!(std::fs::read_to_string(&target).unwrap().contains("always_background"));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

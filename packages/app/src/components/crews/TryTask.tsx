@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { useT } from '../../i18n';
 import { crewErrorText, type Crew, type CrewRoutePreview, type CrewsApi } from '../../lib/crews-api';
 import { findRole, keyOf, pathFor } from './model';
+import { backendText } from '../../lib/backendWords';
 
 export function TryTask({
   crew,
@@ -80,7 +81,7 @@ export function TryTask({
               <li key={id}>{nameOf(id)}</li>
             ))}
           </ol>
-          {!chosen ? <p>{preview.route.why}</p> : null}
+          {!chosen ? <p>{backendText(preview.route.why)}</p> : null}
           {preview.needs_you.length > 0 ? <p className="crewc-warn">{t('crewcanvas.try.youFirst', { words: preview.needs_you.join(', ') })}</p> : null}
           <label className="crewc-field">
             <span>{t('crewcanvas.try.other')}</span>

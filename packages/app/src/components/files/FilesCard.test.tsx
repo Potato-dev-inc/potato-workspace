@@ -4,7 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FilesCard, absolutePath } from './FilesCard';
 import { fakeApi } from './fakes';
-import { resetFileTabs, usePaneFiles } from '../../lib/file-tabs';
+import { resetFileTabs } from '../../lib/file-tabs';
+import { resetTaskViews, useTaskView } from '../../lib/task-view';
 import { resetComposerInserts, takeComposerInserts } from '../../lib/composer-insert';
 import { useEnglish } from '../../i18n/test-utils';
 import { HostProvider } from '../../lib/host/context';
@@ -22,6 +23,7 @@ let root: Root;
 beforeEach(() => {
   useEnglish();
   resetFileTabs();
+  resetTaskViews();
   resetComposerInserts();
   host = document.createElement('div');
   host.className = 'cockpit';
@@ -40,7 +42,8 @@ const names = () => [...host.querySelectorAll('[role="treeitem"] .ck-ftree-name'
 const row = (path: string) => host.querySelector<HTMLButtonElement>(`[data-path="${path}"]`)!;
 
 function OpenFiles({ paneId }: { paneId: string }) {
-  return <output data-testid="open">{usePaneFiles(paneId).files.join(',')}</output>;
+  const file = useTaskView(paneId)?.view;
+  return <output data-testid="open">{file?.kind === 'file' ? file.path : ''}</output>;
 }
 
 async function show(api = fakeApi(), search = vi.fn(async () => [] as never[])) {
@@ -101,7 +104,7 @@ describe('Files card', () => {
     expect(row('docs').querySelector('.ck-ftree-dot')).toBeNull();
   });
 
-  it('opens a file in a tab when it is clicked', async () => {
+  it('opens a file in the dock when it is clicked', async () => {
     await show();
     await act(async () => row('src').click());
     await flush();

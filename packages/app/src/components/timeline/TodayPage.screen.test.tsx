@@ -32,7 +32,7 @@ afterEach(() => {
 
 interface Rig {
   api: TimelineApi;
-  state: { day: TimelineDay; back: NowDiff | Error };
+  state: { day: TimelineDay; back: NowDiff | Error; changed?: boolean };
   calls: { goBack: PointRef[]; nowDiff: PointRef[]; pointDiff: PointRef[]; patch: { ref: PointRef; path: string; side?: string }[] };
   notes: { text: string; action?: ToastAction }[];
 }
@@ -55,8 +55,9 @@ function rig(over: Partial<Rig['state']> = {}): Rig {
       calls.patch.push({ ref: p, path, side });
       return { patch: SAMPLE_PATCH, truncated: false };
     }),
-    goBack: vi.fn(async (p) => {
+    goBack: vi.fn(async (p, force) => {
       calls.goBack.push(p);
+      if (state.changed && !force) throw new Error('CHANGED_SINCE: Nothing was changed. Newer edits would be lost in: notes.txt | b.txt');
       const report: GoBackReport = { safetyId: '9', written: 3, removed: 1, failed: [] };
       // The go back is itself a mark on the line, at "now".
       const lanes = state.day.lanes.map((l) =>
@@ -208,6 +209,25 @@ describe('Today page: Go back to here', () => {
     await act(async () => {});
     expect(r.calls.goBack.at(-1)).toEqual({ project: PM, key: 'day', id: '9' });
     expect(r.notes.at(-1)!.text).toBe('Undone. Your files are back as they were.');
+  });
+
+  it('newer edits are asked about: nothing changes, the toast names the files, and only Replace goes back (to the same point)', async () => {
+    const r = rig({ changed: true });
+    await show(r);
+    const mark = marks().find((m) => m.dataset.faded !== 'true' && m.dataset.shape === 'turn' && m.dataset.branch !== 'true')!;
+    await click(mark);
+    await click(goBack());
+    await click([...sheet()!.querySelectorAll('button')].find((b) => b.textContent === 'Go back')!);
+    const ask = r.notes.at(-1)!;
+    expect(ask.text).toContain('Replace them? Nothing changes until you choose.');
+    expect(ask.text).toContain('notes.txt, b.txt');
+    expect(ask.action?.label).toBe('Replace them');
+    expect(r.api.goBack).toHaveBeenLastCalledWith(expect.anything(), undefined);
+
+    await act(async () => ask.action!.run());
+    await act(async () => {});
+    expect(r.api.goBack).toHaveBeenLastCalledWith(expect.objectContaining({ key: mark.dataset.markId!.split('|')[1] }), true);
+    expect(r.notes.at(-1)!.text).toMatch(/^Went back to /);
   });
 
   it('names the other chats that share the folder', async () => {

@@ -73,7 +73,12 @@ async function mount(props: Partial<NewAgentPageProps> = {}) {
   await act(async () => {});
   return { onStart };
 }
-const switchGroup = () => document.querySelector('[role="radiogroup"]');
+const switchGroup = () => document.querySelector('[role="radiogroup"][aria-label="Run as"]');
+/** Run in, Chat | Terminal, the copy switch, Workflow and the shortcut button sit behind "...": open it (once). */
+async function openMore() {
+  await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="na-more"][aria-expanded="false"]')?.click());
+  expect(document.querySelector('[data-testid="na-more"]')?.getAttribute('aria-expanded')).toBe('true');
+}
 const agentButton = () => document.querySelector<HTMLButtonElement>('button[aria-label^="Agent:"]')!;
 async function openAgents() {
   await act(async () => agentButton().click());
@@ -84,6 +89,7 @@ describe('the New agent page with terminals hidden', () => {
   it('draws no Chat | Terminal switch, lists only agents that can chat, and says how many need terminals', async () => {
     forceShowTerminals(false);
     await mount();
+    await openMore();
     expect(switchGroup()).toBeNull();
     await openAgents();
     const labels = menuLabels();
@@ -124,6 +130,7 @@ describe('the New agent page with terminals hidden', () => {
   it('with terminals shown the page is as before: the switch, and every agent', async () => {
     forceShowTerminals(true);
     await mount();
+    await openMore();
     expect(switchGroup()).not.toBeNull();
     await openAgents();
     expect(menuLabels().some((l) => l.includes('Aider'))).toBe(true);
@@ -134,6 +141,7 @@ describe('the New agent page with terminals hidden', () => {
     forceShowTerminals(true);
     const missing: AcpAddonApi = { ...addonApi, list: async () => ({ labsEnabled: true, addons: [{ ...installed('claude'), state: 'not_installed' }] }) };
     await mount({ addonApi: missing });
+    await openMore();
     const chat = [...document.querySelectorAll<HTMLButtonElement>('[role=radio]')].find((b) => b.textContent === 'Chat')!;
     expect(chat.getAttribute('aria-checked')).toBe('true');
   });
@@ -142,16 +150,21 @@ describe('the New agent page with terminals hidden', () => {
     it('shows the switch when this PC and that PC both show terminals', async () => {
       forceShowTerminals(true);
       await mount({ remote: far(true) });
+      await openMore();
       expect(switchGroup()).not.toBeNull();
     });
     it('draws no switch when this PC hides terminals, and starts a chat', async () => {
       forceShowTerminals(false);
       await mount({ remote: far(true) });
+      // Nothing to put behind "..." here, so there is no "..." either.
+      expect(document.querySelector('[data-testid="na-more"]')).toBeNull();
       expect(switchGroup()).toBeNull();
     });
     it('draws no switch when that PC hides terminals', async () => {
       forceShowTerminals(true);
       await mount({ remote: far(false) });
+      // Nothing to put behind "..." here, so there is no "..." either.
+      expect(document.querySelector('[data-testid="na-more"]')).toBeNull();
       expect(switchGroup()).toBeNull();
     });
   });

@@ -371,3 +371,79 @@ describe('Palette: filters in Search all chats', () => {
     expect(search).toHaveBeenLastCalledWith('deploy', undefined, {});
   });
 });
+
+describe('Palette: opening a closed chat from a search hit', () => {
+  const chat = { id: 'gone', agent: 'codex', label: 'Codex', cwd: 'C:\\work\\shop', updated_ms: 1, title: null };
+  /** Like the app: the list is read over IPC, and a chat closed a moment ago is only in it once the backend says so. */
+  function api(late = false) {
+    let rows = late ? [] : [chat];
+    let changed = () => {};
+    return {
+      list: vi.fn(() => new Promise<(typeof chat)[]>((r) => setTimeout(() => r(rows), 50))),
+      reopen: vi.fn((id: string) => new Promise<string>((r) => setTimeout(() => r(id), 50))),
+      remove: vi.fn(async () => {}),
+      removeAll: vi.fn(async () => 0),
+      watch: vi.fn(async (cb: () => void) => ((changed = cb), () => {})),
+      recordClosed: () => ((rows = [chat]), changed()),
+    };
+  }
+  async function openHit(closed: ReturnType<typeof api>) {
+    vi.spyOn(chatSearch, 'searchChats').mockResolvedValue(answer([hit({ paneId: 'gone' })]));
+    const c = cockpit();
+    const onClose = vi.fn();
+    act(() => root.render(<Palette c={c} onClose={onClose} initialMode="chats" closedChatsApi={closed} />));
+    type('deploy');
+    await settle();
+    press('Enter');
+    await settle();
+    return { c, onClose };
+  }
+  const openButton = () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Open chat');
+
+  it('offers "Open chat", and Enter reopens it once', async () => {
+    const closed = api();
+    const { c, onClose } = await openHit(closed);
+    expect(openButton()).toBeTruthy();
+    expect(host.textContent).not.toContain('this is all that was kept');
+    press('Enter');
+    press('Enter');
+    await settle();
+    expect(closed.reopen).toHaveBeenCalledTimes(1);
+    expect(closed.reopen).toHaveBeenCalledWith('gone');
+    expect(c.select).toHaveBeenCalledWith('gone');
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('offers it as soon as the backend has recorded the close', async () => {
+    const closed = api(true);
+    await openHit(closed);
+    expect(openButton()).toBeFalsy();
+    act(() => closed.recordClosed());
+    await settle();
+    expect(openButton()).toBeTruthy();
+  });
+
+  it('says why when the chat cannot be opened', async () => {
+    const closed = api();
+    closed.reopen.mockImplementation(() => Promise.reject('The agent for this conversation is not available any more.'));
+    const { c, onClose } = await openHit(closed);
+    act(() => openButton()!.click());
+    await settle();
+    expect(c.notify).toHaveBeenCalledWith(expect.stringContaining('not available any more'));
+    expect(c.select).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe('Palette: undo with no chat open', () => {
+  it('typing "undo" says to open a chat first, and Enter does only that', () => {
+    const c = cockpit();
+    const undo = vi.fn();
+    act(() => root.render(<Palette c={c} onClose={vi.fn()} onUndoLastTurn={undo} />));
+    type('undo');
+    expect(options().map((o) => o.textContent)).toEqual(['Undo last turnOpen a chat first, then undo its last turn.']);
+    press('Enter');
+    expect(c.notify).toHaveBeenCalledWith('Open a chat first, then undo its last turn.');
+    expect(undo).not.toHaveBeenCalled();
+  });
+});

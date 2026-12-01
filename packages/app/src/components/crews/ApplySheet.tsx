@@ -10,6 +10,7 @@ import type { ShipApi } from '../../lib/ship-api';
 import { useSheetKeys } from '../cockpit/Sheet';
 import { openStartCrew } from '../../lib/startCrewEvent';
 import { standbyTotal } from './model';
+import { backendText } from '../../lib/backendWords';
 
 export function ApplySheet({
   crew,
@@ -67,7 +68,7 @@ export function ApplySheet({
     setError(null);
     try {
       const out = await api.apply(crew, folder, raise);
-      if (out.problems.length > 0) setError(out.problems[0].message);
+      if (out.problems.length > 0) setError(backendText(out.problems[0].message));
       else setResult(out);
     } catch (err) {
       setError(crewErrorText(err) || t('crewcanvas.sheet.failed'));
@@ -108,7 +109,7 @@ export function ApplySheet({
             ))}
             {result.already > 0 ? <li>{t('crewcanvas.sheet.already', { count: result.already })}</li> : null}
             {result.skipped.map((s) => (
-              <li key={s.role}>{t('crewcanvas.sheet.skipped', { role: s.role, why: s.why })}</li>
+              <li key={s.role}>{t('crewcanvas.sheet.skipped', { role: s.role, why: backendText(s.why) })}</li>
             ))}
           </ul>
         ) : null}

@@ -114,7 +114,7 @@ impl Drop for EndGuard {
             }
             (snapshot(queue), restart.then_some(delay))
         };
-        self.inner.host.publish(&self.pane, &list);
+        self.inner.publish(&self.pane, &list);
         if let Some(delay) = restart {
             spawn_after(self.inner.clone(), &self.pane, delay);
         }
@@ -166,7 +166,7 @@ fn spawn_after(inner: Arc<Inner>, pane_id: &str, delay: Duration) {
             }
             snapshot(queue)
         };
-        inner.host.publish(pane_id, &list);
+        inner.publish(pane_id, &list);
     }
 }
 
@@ -216,7 +216,7 @@ fn housekeeping(inner: &Inner, pane_id: &str) -> Housekeeping {
         panes.remove(pane_id);
         drop(panes);
         if changed {
-            inner.host.publish(pane_id, &[]);
+            inner.publish(pane_id, &[]);
         }
         return Housekeeping::Empty;
     }
@@ -230,7 +230,7 @@ fn housekeeping(inner: &Inner, pane_id: &str) -> Housekeeping {
     let list = changed.then(|| snapshot(queue));
     drop(panes);
     if let Some(list) = list {
-        inner.host.publish(pane_id, &list);
+        inner.publish(pane_id, &list);
     }
     match head {
         Some((id, text, attachments)) => Housekeeping::Head(id, text, attachments),
@@ -267,7 +267,7 @@ fn watch_answers(inner: &Inner, pane_id: &str) {
     }
     drop(panes);
     if let Some(list) = list {
-        inner.host.publish(pane_id, &list);
+        inner.publish(pane_id, &list);
     }
 }
 
@@ -311,6 +311,11 @@ fn tick(inner: &Arc<Inner>, pane_id: &str) -> bool {
             other => other,
         },
     };
+    // The pulse is only asked for when the words depend on it.
+    let step = match step {
+        Step::Wait(WAIT_BUSY) if inner.host.pulse(pane_id).is_some_and(|p| p.waking) => Step::Wait(WAIT_WAKING),
+        other => other,
+    };
     let reason = match &step {
         Step::Deliver => "deliver".to_string(),
         Step::Wait(why) => format!("wait: {why}"),
@@ -341,7 +346,7 @@ fn settle_waiting(inner: &Inner, pane_id: &str, change: impl Fn(&mut Entry, bool
     let list = snapshot(queue);
     drop(panes);
     if list != before {
-        inner.host.publish(pane_id, &list);
+        inner.publish(pane_id, &list);
     }
 }
 
@@ -362,7 +367,7 @@ fn deliver(inner: &Inner, pane_id: &str, id: &str, text: &str, attachments: &[Ch
         from = entry.message.from.clone();
         let list = snapshot(queue);
         drop(panes);
-        inner.host.publish(pane_id, &list);
+        inner.publish(pane_id, &list);
     }
     let baseline = inner.host.pulse(pane_id).map(|pulse| pulse.replies);
     inner.host.note_sender(pane_id, from.as_deref());
@@ -389,5 +394,5 @@ fn deliver(inner: &Inner, pane_id: &str, id: &str, text: &str, attachments: &[Ch
     }
     let list = snapshot(queue);
     drop(panes);
-    inner.host.publish(pane_id, &list);
+    inner.publish(pane_id, &list);
 }

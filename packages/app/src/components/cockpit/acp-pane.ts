@@ -3,15 +3,15 @@
 import type { TurnSummary } from '../../lib/cockpit-api';
 import { t } from '../../i18n';
 
-/** The status words of a chat pane: working / waiting for you / done. */
-export function acpStatusWords(status: string): string {
+/** The status words of a chat pane: working / waiting for you / done. `stopped`: its last turn was stopped, so idle is not "Done". */
+export function acpStatusWords(status: string, stopped = false, failed = false): string {
   switch (status) {
     case 'running':
       return t('state.working');
     case 'waiting_input':
       return t('state.waitingForYou');
     case 'idle':
-      return t('state.done');
+      return stopped ? t('state.stopped') : failed ? t('pending.notFinished') : t('state.done');
     case 'error':
       return t('state.error');
     case 'away':

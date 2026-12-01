@@ -44,8 +44,10 @@ export function localizeSections(sections: SectionDef[]): SectionDef[] {
       const label = rowLabel(row);
       const hint = rowHint(row);
       const group = row.group ? groupTitle(row.group) : undefined;
-      if (label === row.label && hint === row.hint && group === row.group) return row;
-      return { ...row, label, hint, keywords: `${withEnglishKeywords(row, row.group)} ${group ?? ''}` };
+      // The early features are listed only inside the Labs row, so their translated names are searched there.
+      const listed = (row.labIds ?? []).flatMap((id) => [translateOr(`labs.${id}.name`, ''), translateOr(`settings.row.${id}.label`, '')]).join(' ');
+      if (label === row.label && hint === row.hint && group === row.group && !listed.trim()) return row;
+      return { ...row, label, hint, keywords: `${withEnglishKeywords(row, row.group)} ${group ?? ''} ${listed}` };
     }),
   }));
 }
@@ -57,6 +59,9 @@ export function localizeSections(sections: SectionDef[]): SectionDef[] {
 export function searchLocalized(english: SectionDef[], localized: SectionDef[], query: string): SearchResult {
   const result = searchAll(localized, query);
   if (english === localized) return result;
+  // A row's group stays English as data, so the heading on screen is matched through groupTitle.
+  const shownNames = searchNames(localized, query, groupTitle);
+  result.names = [...shownNames, ...result.names.filter((m) => !shownNames.some((n) => n.page.id === m.page.id))];
   const extra = searchNames(english, query)
     .filter((n) => !result.names.some((m) => m.page.id === n.page.id && m.group === n.group))
     .map((n) => ({ ...n, page: localized.find((s) => s.id === n.page.id) ?? n.page }));

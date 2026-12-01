@@ -1,7 +1,8 @@
 // Settings > General > About: what changed in this release, in a few plain lines. Each line jumps to the setting
 // it talks about (the panel's `openRow`), so the list is also a short tour.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT, type MessageKey } from '../../../i18n';
+import { overSettings } from '../../../lib/sheet-host';
 import { openTour, requestGuide, whatsNewVersion } from '../../../whatsnew/store';
 import type { SettingsEnv } from '../model';
 import { Btn, SettingBlock } from '../settings-ui';
@@ -23,12 +24,24 @@ export function WhatsNew({ env }: { env: SettingsEnv }) {
   const t = useT();
   // The diagnostic line opens the review-and-save sheet right here (its Settings row is a developer row, hidden unless those are shown).
   const [diagnostic, setDiagnostic] = useState(false);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!diagnostic) return;
+    sheetRef.current?.focus();
+    return () => openerRef.current?.focus();
+  }, [diagnostic]);
   return (
     <SettingBlock label={t('overview.whatsNew.label')} description={t('overview.whatsNew.hint')}>
       <ul className="st-labs-list">
         {ITEMS.map((item) => (
           <li key={item.to}>
-            <button type="button" className="st-labs-item" onClick={() => (item.to === 'diagnostic-file' ? setDiagnostic(true) : env.openRow?.(item.to))}>
+            <button type="button" className="st-labs-item" onClick={(e) => {
+                if (item.to !== 'diagnostic-file') return env.openRow?.(item.to);
+                openerRef.current = e.currentTarget;
+                setDiagnostic(true);
+              }}
+            >
               <span className="st-labs-about">{t(item.key)}</span>
             </button>
           </li>
@@ -42,16 +55,37 @@ export function WhatsNew({ env }: { env: SettingsEnv }) {
           {t('whatsnew.openGuide')}
         </button>
       </div>
-      {diagnostic && (
-        <div className="st-scrim" onMouseDown={(e) => e.target === e.currentTarget && setDiagnostic(false)} onKeyDown={(e) => e.key === 'Escape' && setDiagnostic(false)}>
-          <div className="st-sheet" role="dialog" aria-modal="true" aria-label={t('settings.row.diagnostic-file.label')} data-testid="diagnostic-sheet">
-            <DiagnosticFile onSaved={env.markSaved} />
-            <Btn small onClick={() => setDiagnostic(false)}>
-              {t('sidebar.close')}
-            </Btn>
-          </div>
-        </div>
-      )}
+      {diagnostic &&
+        overSettings(
+          <div
+            className="st-scrim st-diag-scrim"
+            onMouseDown={(e) => e.target === e.currentTarget && setDiagnostic(false)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape') return;
+              e.stopPropagation();
+              setDiagnostic(false);
+            }}
+          >
+            <div
+              className="st-sheet st-diag-outer"
+              role="dialog"
+              aria-modal="true"
+              aria-label={t('settings.row.diagnostic-file.label')}
+              data-testid="diagnostic-sheet"
+              tabIndex={-1}
+              ref={sheetRef}
+            >
+              <div className="st-diag-body">
+                <DiagnosticFile onSaved={env.markSaved} />
+              </div>
+              <div className="st-diag-actions">
+                <Btn small onClick={() => setDiagnostic(false)}>
+                  {t('sidebar.close')}
+                </Btn>
+              </div>
+            </div>
+          </div>,
+        )}
     </SettingBlock>
   );
 }

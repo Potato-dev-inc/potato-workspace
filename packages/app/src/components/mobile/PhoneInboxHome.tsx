@@ -140,6 +140,7 @@ export function PhoneInboxHome({
                       <span className="ph-ibx-tx">
                         <span className="ph-ibx-tt">{title}</span>
                         <span className="ph-ibx-sb">
+                          {r.stopped && `${t('state.stopped')} · `}
                           {r.files.count > 0 ? (
                             <>
                               {t('inbox.doneFiles', { count: r.files.count })} <span className="ph-ibx-add">+{num(r.files.added)}</span>{' '}

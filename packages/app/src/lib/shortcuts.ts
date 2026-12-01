@@ -495,7 +495,7 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
     {
       id: 'ask-aside',
       group: 'Chat',
-      label: 'Ask aside: a side question that does not write into the chat',
+      label: 'Side question: a side question that does not write into the chat',
       handlers: [handler('src/components/chat/useSideQuestion.tsx', "matchesAction(event, 'ask-aside')")],
     },
     'Mod+;',

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Force yes in the pane header, on the real PaneView: a chat shows the chip (quiet while off, "Force yes on" while on, and the
+// Always allow in the pane header, on the real PaneView: a chat shows the chip (quiet while off, "Always allow on" while on, and the
 // click asks first), and a terminal pane shows it too and reads its state from the app.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -112,12 +112,12 @@ const flush = () => act(async () => { await new Promise((r) => setImmediate(r));
 const chip = () => host.querySelector<HTMLButtonElement>('[data-testid="force-yes-chip"]');
 const calls = (cmd: string) => invoke.mock.calls.filter((c) => c[0] === cmd);
 
-describe('Force yes chip in the pane header', () => {
+describe('Always allow chip in the pane header', () => {
   it('a chat shows it quiet while off and asks before it turns on', async () => {
     const setForceYes = vi.fn(async () => state({ forceYes: true }));
     await act(async () => root.render(<PaneView c={cockpit().c} paneId="p1" acp={fakeAcpApi({ state: async () => state({ forceYes: false }), setForceYes })} />));
     await flush();
-    expect(chip()?.textContent).toBe('Force yes');
+    expect(chip()?.textContent).toBe('Always allow: off');
     await act(async () => chip()!.click());
     expect(host.querySelector('[data-testid="force-yes-warning"]')).not.toBeNull();
     expect(setForceYes).not.toHaveBeenCalled();
@@ -126,10 +126,10 @@ describe('Force yes chip in the pane header', () => {
     expect(setForceYes).toHaveBeenCalledWith('p1', true);
   });
 
-  it('a chat with Force yes on shows the chip as on', async () => {
+  it('a chat with Always allow on shows the chip as on', async () => {
     await act(async () => root.render(<PaneView c={cockpit().c} paneId="p1" acp={fakeAcpApi({ state: async () => state({ forceYes: true }), setForceYes: vi.fn() })} />));
     await flush();
-    expect(chip()?.textContent).toBe('Force yes on');
+    expect(chip()?.textContent).toBe('Always allow on');
     expect(chip()?.dataset.on).toBe('true');
   });
 
@@ -139,18 +139,18 @@ describe('Force yes chip in the pane header', () => {
     await flush();
     expect(calls('pane_force_yes')).toHaveLength(1);
     expect((calls('pane_force_yes')[0] as unknown[])[1]).toEqual(expect.objectContaining({ paneId: 'p1', agent: 'codex' }));
-    expect(chip()?.textContent).toBe('Force yes on');
+    expect(chip()?.textContent).toBe('Always allow on');
   });
 });
 
-describe('Force yes and the session card in the chat header', () => {
+describe('Always allow and the session card in the chat header', () => {
   const card = () => host.querySelector('[data-testid="session-rail"]');
   const panelButton = () => host.querySelector<HTMLButtonElement>('.ck-pane-head button[aria-label="Hide chat details"], .ck-pane-head button[aria-label="Show chat details"]');
 
-  beforeEach(() => window.localStorage.removeItem('pm.sessionRail.open'));
+  beforeEach(() => window.localStorage.setItem('pm.sessionRail.open', '1'));
   afterEach(() => window.localStorage.removeItem('pm.sessionRail.open'));
 
-  it('clicking Force yes asks first and does not open or move the session card', async () => {
+  it('clicking Always allow asks first and does not open or move the session card', async () => {
     const setForceYes = vi.fn(async () => state({ forceYes: true }));
     await act(async () => root.render(<PaneView c={cockpit().c} paneId="p1" acp={fakeAcpApi({ state: async () => state({ forceYes: false }), setForceYes })} />));
     await flush();
@@ -177,7 +177,7 @@ describe('Force yes and the session card in the chat header', () => {
     await act(async () => root.render(<PaneView c={cockpit().c} paneId="p1" acp={fakeAcpApi({ state: async () => state({ forceYes: false }), setForceYes: vi.fn() })} />));
     await flush();
     expect(card()).not.toBeNull();
-    // The status word beside Force yes does nothing when pressed.
+    // The status word beside Always allow does nothing when pressed.
     await act(async () => host.querySelector<HTMLElement>('.ck-pane-state')!.click());
     expect(host.querySelector('[data-testid="force-yes-warning"]')).toBeNull();
     expect(card()).not.toBeNull();

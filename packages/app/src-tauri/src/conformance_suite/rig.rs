@@ -220,6 +220,7 @@ pub(crate) struct Recorder {
     pub(crate) question_changes: AtomicUsize,
     pub(crate) pane_changes: AtomicUsize,
     pub(crate) states: AtomicUsize,
+    pub(crate) conversation_changes: AtomicUsize,
 }
 
 impl ChatHost for Recorder {
@@ -234,6 +235,9 @@ impl ChatHost for Recorder {
     }
     fn panes_changed(&self) {
         self.pane_changes.fetch_add(1, Ordering::SeqCst);
+    }
+    fn conversations_changed(&self) {
+        self.conversation_changes.fetch_add(1, Ordering::SeqCst);
     }
 }
 

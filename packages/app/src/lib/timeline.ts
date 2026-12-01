@@ -4,6 +4,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useState } from 'react';
 import type { BridgeClient } from './bridge-types';
+import { listen } from './events';
 import { bridgeRefusalText } from './paneOutbox-bridge';
 import { loadSettings } from './settings';
 
@@ -17,14 +18,24 @@ export function useTimelineEnabled(): boolean {
   const [on, setOn] = useState(false);
   useEffect(() => {
     let live = true;
-    void loadSettings().then(
-      (settings) => {
-        if (live) setOn(timelineEnabled(settings));
-      },
-      () => {},
-    );
+    let off: (() => void) | undefined;
+    const read = () =>
+      void loadSettings().then(
+        (settings) => {
+          if (live) setOn(timelineEnabled(settings));
+        },
+        () => {},
+      );
+    read();
+    // The Labs switch shows and hides the entry at once.
+    if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
+      listen('settings://changed', read)
+        .then((un) => (live ? (off = un) : un()))
+        .catch(() => undefined);
+    }
     return () => {
       live = false;
+      off?.();
     };
   }, []);
   return on;
@@ -114,7 +125,8 @@ export interface TimelineApi {
   nowDiff: (p: PointRef) => Promise<NowDiff>;
   /** `side` `"now"`: what going back would do to the file; else what the turn did. */
   filePatch: (p: PointRef, path: string, side?: 'now' | 'turn') => Promise<{ patch: string; truncated: boolean }>;
-  goBack: (p: PointRef) => Promise<GoBackReport>;
+  /** Refused with `CHANGED_SINCE` when newer edits would be lost, unless `force` (the person said to replace them). */
+  goBack: (p: PointRef, force?: boolean) => Promise<GoBackReport>;
 }
 
 export const timelineApi: TimelineApi = {
@@ -125,7 +137,7 @@ export const timelineApi: TimelineApi = {
     const [patch, truncated] = await invoke<[string, boolean]>('timeline_file_patch', { ...p, path, side });
     return { patch, truncated };
   },
-  goBack: (p) => invoke<GoBackReport>('timeline_go_back', { ...p }),
+  goBack: (p, force) => invoke<GoBackReport>('timeline_go_back', { ...p, ...(force && { force }) }),
 };
 
 /** Local `YYYY-MM-DD` for a time. Matches the date Rust names the day file with. */

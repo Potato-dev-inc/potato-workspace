@@ -5,7 +5,9 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CollisionApi, CollisionView } from '../../lib/collision';
-import { COLLISION_FOOTER, CollisionSection } from './CollisionSection';
+import { setLanguagePref } from '../../i18n';
+import { useEnglish } from '../../i18n/test-utils';
+import { CollisionSection } from './CollisionSection';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -21,7 +23,7 @@ function view(over: Partial<CollisionView> = {}): CollisionView {
     detail: 'Lines 40-80 overlap.',
     advice: 'Finish fake_a first. It started first. Merge it first. Then fake_b can build on it.',
     place: 'In separate copies.',
-    footer: COLLISION_FOOTER,
+    footer: 'Nothing was paused. You decide.',
     sides: [
       { paneId: 'pane-a', label: 'fake_a', working: true },
       { paneId: 'pane-b', label: 'fake_b', working: true },
@@ -174,6 +176,26 @@ describe('CollisionSection', () => {
     // The heading comes after the loud cards.
     const loud = card(ID)!;
     expect(loud.compareDocumentPosition(heading!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('treats one file written by two chats as a real warning, with Open buttons', async () => {
+    const wrote = view({ level: 'same_file', relation: 'same_folder', advice: null, place: 'Both wrote the same file.', detail: 'They can overwrite each other.' });
+    const { api } = fakeApi([wrote]);
+    await mount(api);
+    expect(host.textContent).not.toContain('No clash yet');
+    const li = card(ID)!;
+    expect(li.className).not.toContain('ck-collision-quiet');
+    expect(li.querySelector('.ck-collision-glyph')?.textContent).toBe('~');
+    expect(buttons(li)).toEqual(['Open fake_a', 'Open fake_b', 'Ignore']);
+  });
+
+  it('has no English of its own in zh-TW', async () => {
+    setLanguagePref('zh-TW', false);
+    const { api } = fakeApi([view({ level: 'same_file', relation: 'same_folder', advice: null, place: 'Both wrote the same file.', detail: 'They can overwrite each other. Changed recently: x.txt.', files: [{ path: 'x.txt', text: 'Changed recently' }] })]);
+    await mount(api);
+    const text = ['fake_a', 'fake_b', 'x.txt'].reduce((s, k) => s.split(k).join(''), card(ID)!.textContent ?? '');
+    expect(text.match(/[A-Za-z]{2,}/g)).toBeNull();
+    useEnglish();
   });
 
   it('lists up to five files and says how many more there are', async () => {

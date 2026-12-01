@@ -265,6 +265,7 @@ mod tests {
             keep: Keep::No { why: "fixture".to_string() },
             throw: Throw::No { why: "fixture".to_string() },
             fix: Err("fixture".to_string()),
+            also_changed: Vec::new(),
         }
     }
 

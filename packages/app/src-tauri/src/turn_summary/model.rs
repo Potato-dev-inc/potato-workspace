@@ -49,7 +49,7 @@ pub struct Approval {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EndState {
-    /// `idle`, `waiting_input` or `error`.
+    /// `idle`, `waiting_input`, `error` or `stopped`.
     pub kind: String,
     /// What the agent is asking, when it is waiting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -127,7 +127,7 @@ pub struct Facts {
 /// Turn the recorded facts into a summary (with its sentence).
 pub fn assemble(facts: Facts) -> TurnSummary {
     let kind = match facts.end_status.as_str() {
-        "waiting_input" | "error" => facts.end_status.clone(),
+        "waiting_input" | "error" | "stopped" => facts.end_status.clone(),
         _ => "idle".to_string(),
     };
     let prompt = if kind == "waiting_input" {
@@ -241,6 +241,7 @@ pub fn render_sentence(s: &TurnSummary) -> String {
         ("waiting_input", Some(p)) => format!("now waiting: {p}"),
         ("waiting_input", None) => "now waiting for you".into(),
         ("error", _) => "ended with an error".into(),
+        ("stopped", _) => "stopped".into(),
         _ => "now idle".into(),
     });
     let mut line = parts.join(", ");

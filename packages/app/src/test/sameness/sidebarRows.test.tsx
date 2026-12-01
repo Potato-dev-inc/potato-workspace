@@ -83,7 +83,7 @@ function outline(project: Element): string[] {
   const out: string[] = [];
   for (const el of project.querySelectorAll<HTMLElement>('[data-pane-row], [data-testid="workflow-row"], .ck-helper-chip')) {
     const depth = (() => { let d = 0; for (let n = el.parentElement; n && n !== project; n = n.parentElement) if (n.classList.contains('ck-helpers')) d++; return d; })();
-    const text = el.matches('.ck-helper-chip') ? `chip ${el.textContent}` : el.matches('[data-testid="workflow-row"]') ? `workflow ${el.textContent}` : `row ${el.querySelector('.ck-row-title')?.textContent} | ${el.querySelector('.ck-row-sub')?.textContent}${el.querySelector('[data-testid="row-spinoff-mark"]') ? ' | spin-off' : ''}${el.querySelector('.ck-row-pill--error') ? ' | error' : ''}`;
+    const text = el.matches('.ck-helper-chip') ? `chip ${el.textContent}` : el.matches('[data-testid="workflow-row"]') ? `workflow ${el.textContent}` : `row ${el.querySelector('.ck-row-title')?.textContent} | ${el.querySelector('.ck-row-sub')?.textContent} | ${el.querySelector('[data-testid="row-live"]')?.textContent}${el.querySelector('[data-testid="row-spinoff-mark"]') ? ' | spin-off' : ''}${el.querySelector('.ck-row-live--error') ? ' | error' : ''}`;
     out.push(`${'  '.repeat(depth)}${text}`);
   }
   return out;

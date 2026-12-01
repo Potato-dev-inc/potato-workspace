@@ -79,6 +79,7 @@ fn item_of(run: &NightRun, task: &Task, outcome: &Outcome, copy: &CopyRef, key: 
         keep: Keep::NightKeep { task_id: task.spec.id.clone(), into: CURRENT_BRANCH.to_string() },
         throw: Throw::NightThrow { task_id: task.spec.id.clone() },
         fix: copy.pane_id.clone().ok_or_else(|| PANE_CLOSED.to_string()),
+        also_changed: Vec::new(),
     }
 }
 

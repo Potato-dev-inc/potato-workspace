@@ -12,6 +12,9 @@ const invoke = vi.fn();
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...args: unknown[]) => invoke(...args) }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(() => Promise.resolve(() => {})) }));
 
+const picked = vi.hoisted(() => ({ path: null as string | null }));
+vi.mock('../../../lib/attachFiles', () => ({ pickFolder: async () => (picked.path ? [picked.path] : []) }));
+
 const morning: WorkflowView = {
   id: 'rt-00000001',
   name: 'Morning check',
@@ -137,6 +140,20 @@ describe('RoutinesPage', () => {
     click('Yes, delete');
     await flush();
     expect(invoke).toHaveBeenCalledWith('routines_delete', { id: 'rt-00000001' });
+  });
+
+  it('Browse puts the picked folder in the box; cancelling keeps what was typed', async () => {
+    await open();
+    click('New routine');
+    const form = host.querySelector('form[aria-label="New routine"]')!;
+    const box = () => form.querySelector<HTMLInputElement>('input[placeholder="Paste or type a folder"]')!;
+    const before = box().value;
+    picked.path = null;
+    await act(async () => void form.querySelector<HTMLButtonElement>('[data-testid="routine-browse"]')!.click());
+    expect(box().value).toBe(before);
+    picked.path = 'C:/work/other';
+    await act(async () => void form.querySelector<HTMLButtonElement>('[data-testid="routine-browse"]')!.click());
+    expect(box().value).toBe('C:/work/other');
   });
 
   it('the new routine form saves a schedule with steps: start the agent, wait, tell me', async () => {

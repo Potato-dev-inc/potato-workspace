@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { Preview } from '../agent-rules-preview';
 import type { HarnessScenario } from '../types';
 
-// Force yes chip (off with its warning, and on), the pinned line of the New agent page, and the Rules for agents block of Settings.
+// Always allow chip (off with its warning, and on), the pinned line of the New agent page, and the Rules for agents block of Settings.
 const s: HarnessScenario = {
   name: 'agent-rules-dark',
   route: 'cockpit',

@@ -5,14 +5,25 @@ import { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { type UnlistenFn } from '@tauri-apps/api/event';
 import { listen } from './events';
-import { getLanguage, t } from '../i18n';
+import { getLanguage, t, type MessageKey } from '../i18n';
 import { loadSettings } from './settings';
+
+const USAGE_REASONS: [string, MessageKey][] = [
+  ['Not read yet.', 'r24.pal.uNotRead'],
+  ['No recent session under this sign-in', 'r24.pal.uNoRecent'],
+  ['The sign-in has expired. Press', 'r24.pal.uExpired'],
+  ['The sign-in has expired;', 'r24.pal.uExpiredOld'],
+  ['The agent reported no limit windows.', 'r24.pal.uNoWindows'],
+  ['Reading usage with your login is off', 'r24.pal.uLoginOff'],
+  ['The lender does not share usage numbers.', 'r24.pal.uLender'],
+];
 
 /** A limit window's name (the PC names it in English: "5-hour", "Weekly", "Monthly"...) in the app's language. An unknown name is shown as it came. */
 /** A reason the desktop sends in English (a profile's usage.toml): shown in the app language when it is a known one. */
 export function reasonText(reason: string): string {
   if (reason === 'No OpenCode usage found yet.') return t('state.usage.reason.opencode');
   if (reason.startsWith("Cursor's agent CLI has no usage command.")) return t('state.usage.reason.cursor');
+  for (const [prefix, key] of USAGE_REASONS) if (reason.startsWith(prefix)) return t(key);
   return reason;
 }
 

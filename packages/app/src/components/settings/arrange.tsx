@@ -84,7 +84,7 @@ export const LAYOUT: Record<SectionId, LayoutGroup[]> = {
     { group: 'Your own agents', rows: ['definitions'] },
   ],
   helpers: [
-    { group: 'How helpers run', rows: ['started-agents', 'helper-agents', 'helpers-in-sidebar', 'helper-default-models', 'keep-helpers-open', 'close-helpers-with-agent'] },
+    { group: 'How helpers run', rows: ['helper-default-models', 'keep-helpers-open', 'close-helpers-with-agent'] },
     { group: 'Limits', rows: ['most-helpers-at-once', 'stuck-helper-minutes'] },
     { group: 'Crews', rows: ['crews-page'] },
     { group: 'Let agents ask each other', rows: ['agent-pack'] },
@@ -160,6 +160,7 @@ function labsIndexRow(labs: RowDef[]): RowDef | null {
     hint: 'Turn each early feature on or off, and read what it does.',
     // A search for any early feature's name or words lands on this page, since the features are listed only here.
     keywords: ['labs early experimental preview beta features', ...labs.map((row) => `${row.label} ${row.keywords ?? ''}`)].join(' '),
+    labIds: labs.map((row) => row.id),
     render: (env) => <LabsPage env={env} labs={labs} />,
   };
 }
@@ -227,7 +228,6 @@ export function arrangeSections(base: BaseSectionDef[], layout: Partial<Record<S
     let closedGroups: string[] | undefined;
     let leadGroups: string[] | undefined;
     if (page.id === 'advanced') closedGroups = ADVANCED_CLOSED_GROUPS;
-    if (page.id === 'labs') closedGroups = [LABS_MORE_GROUP];
     if (page.id === 'agents') {
       leadGroups = AGENTS_LEAD_GROUPS;
       closedGroups = [...new Set(rows.map((r) => r.group).filter((g): g is string => Boolean(g) && !AGENTS_LEAD_GROUPS.includes(g as string)))];

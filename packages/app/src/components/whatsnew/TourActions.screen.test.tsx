@@ -100,7 +100,7 @@ const tryCard = async (id: string) => {
 const missing = () => notify.mock.calls.some((c) => String(c[0]).includes('not ready'));
 
 async function mountAll(opts: { rail?: boolean } = {}) {
-  if (opts.rail === false) window.localStorage.setItem('pm.sessionRail.open', '0');
+  window.localStorage.setItem('pm.sessionRail.open', opts.rail === false ? '0' : '1');
   await act(async () =>
     root.render(
       <>

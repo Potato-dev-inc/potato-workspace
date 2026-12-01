@@ -26,4 +26,10 @@ describe('the live step list words', () => {
     expect(doneSummary(steps)).toBe('Done in 14s · 2 steps');
     expect(doneSummary([tool('1', 'Read')])).toBe('Done · 1 step');
   });
+
+  it('never says Done for steps that failed', () => {
+    const failed: ToolStep = { ...timed('1', '2026-10-28T01:00:00Z', '2026-10-28T01:00:00.4Z'), status: 'error' };
+    expect(doneSummary([failed])).toBe('<1s · 1 step (1 failed)');
+    expect(doneSummary([{ ...tool('2', 'Edit'), status: 'error' }])).toBe('1 step (1 failed)');
+  });
 });

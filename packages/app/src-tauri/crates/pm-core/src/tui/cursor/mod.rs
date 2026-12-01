@@ -143,6 +143,11 @@ impl TuiProfile for CursorAgent {
         Some(source)
     }
 
+    fn sign_out_command(&self) -> Option<VersionCommand> {
+        let (program, args) = binary::probe_launch(&binary::installed()?, &["logout".to_string()]);
+        Some(VersionCommand { program, args })
+    }
+
     fn version_command(&self) -> Option<VersionCommand> {
         let cli = binary::installed()?;
         let (program, args) = binary::probe_launch(&cli, &["--version".to_string()]);

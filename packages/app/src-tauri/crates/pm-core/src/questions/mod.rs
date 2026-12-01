@@ -18,8 +18,8 @@ use parking_lot::{Condvar, Mutex};
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-pub const DEFAULT_TIMEOUT_S: u64 = 600;
-pub const MAX_TIMEOUT_S: u64 = 3600;
+pub const DEFAULT_TIMEOUT_S: u64 = 24 * 3600;
+pub const MAX_TIMEOUT_S: u64 = 24 * 3600;
 /// A pause card waits as long as the run does: the run stays paused until someone decides.
 pub const MAX_BUDGET_TIMEOUT_S: u64 = 24 * 3600;
 /// Kinds of the cards about a GitHub issue (`issue_intake`): start work on an issue, open a draft PR.
@@ -49,7 +49,11 @@ pub const MAX_QUESTION_CHARS: usize = 2000;
 pub const MAX_CONTEXT_CHARS: usize = 1000;
 pub const MAX_LABEL_CHARS: usize = 100;
 pub const MAX_ANSWER_TEXT_CHARS: usize = 4000;
+#[cfg(not(any(test, feature = "test-util")))]
 pub const MAX_PENDING: usize = 50;
+/// Test builds share one process-wide store across thousands of tests that leave cards open, so the cap is far higher there.
+#[cfg(any(test, feature = "test-util"))]
+pub const MAX_PENDING: usize = 5000;
 /// Resolved questions stay readable (idempotent re-answers, late shim polls) for this long.
 const RESOLVED_KEEP_MS: u64 = 10 * 60 * 1000;
 const RESOLVED_KEEP_MAX: usize = 100;
@@ -304,7 +308,7 @@ impl QuestionStore {
             }
             choices.push(Choice { id, label });
         }
-        let allow_free_text = new.allow_free_text.unwrap_or(choices.is_empty());
+        let allow_free_text = new.allow_free_text.unwrap_or(true);
         if choices.is_empty() && !allow_free_text {
             return Err(QuestionError::new(
                 "INVALID_ARGUMENT",

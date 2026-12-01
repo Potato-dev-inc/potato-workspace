@@ -138,6 +138,7 @@ impl Starter for LiveStarter {
             crate::pty::pane_parent::set_parent(&self.registry, &pane_id, parent);
         }
         crate::ambient::store::set_user_title(&pane_id, &step.role.name);
+        crate::ambient::announce_title_change(&self.app, &pane_id);
         crate::bridge::notify_panes_changed();
         Ok(pane_id)
     }

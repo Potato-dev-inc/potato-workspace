@@ -8,7 +8,6 @@ import { agentHealthApi, agentHealthApiFor, type AgentHealth, type AgentHealthAp
 import { useAgentRegistry } from '../../../lib/agentRegistry';
 import { agentReadiness, type AgentReadiness } from '../../../lib/agentReadiness';
 import { rememberTest, type TestMemory } from '../../../lib/setup-checks/test-memory';
-import type { UsageRow } from '../../../lib/usage';
 import type { OwnLogin } from './ownSignIn';
 
 export interface AgentRow {
@@ -42,10 +41,10 @@ export const defaultRowsApi: AgentRowsApi = {
 };
 
 /** How a row stands, from the one place that says it (`agentReadiness`): the same words on the card, its page, the Overview and the rest. */
-export function rowReadiness(row: Pick<AgentRow, 'id' | 'label' | 'installed' | 'state' | 'reason' | 'canTest' | 'checking'>, logins: readonly OwnLogin[] | null, tests: TestMemory, usage?: readonly UsageRow[]): AgentReadiness {
+export function rowReadiness(row: Pick<AgentRow, 'id' | 'label' | 'installed' | 'state' | 'reason' | 'canTest' | 'checking'>, logins: readonly OwnLogin[] | null, tests: TestMemory): AgentReadiness {
   if (row.checking) return { state: 'not_checked', label: t('agentPage.checking'), detail: null };
   const health = { id: row.id, label: row.label, installed: row.installed, state: row.state, reason: row.reason ?? '', can_test: row.canTest };
-  return agentReadiness(row.id, { health: [health], logins, tests, usage });
+  return agentReadiness(row.id, { health: [health], logins, tests });
 }
 
 export type NextStep = { label: 'Sign in' | 'Install' | 'Check'; kind: 'signin' | 'install' | 'check' };
@@ -115,14 +114,15 @@ export function useAgentRows(given?: AgentRowsApi): { rows: AgentRow[]; refreshC
   };
 
   const rows = registry.agents
-    .filter((a) => a.kind !== 'shell')
+    // `cursor` is the same CLI as `cursor_agent`: one card, called "Cursor". The old id stays registered for saved chats.
+    .filter((a) => a.kind !== 'shell' && a.id !== 'cursor')
     .map<AgentRow>((a) => {
       const quick = health.find((x) => x.id === a.id);
       // A deep check made in this window stands in for the quick one; what an older Test said is read by `agentReadiness`.
       const h = !quick || quick.state === 'unchecked' ? (lastChecked.get(a.id) ?? quick) : quick;
       return {
         id: a.id,
-        label: a.label,
+        label: a.id === 'cursor_agent' ? 'Cursor' : a.label,
         icon: a.icon,
         installed: a.installed,
         state: h?.state ?? 'unchecked',

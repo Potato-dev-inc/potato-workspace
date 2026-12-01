@@ -751,6 +751,10 @@ fn run_prompt_inner(shared: &Arc<Shared>, id: &Value, params: &Value) {
             }
             let option = answer.pointer("/result/outcome/optionId").and_then(Value::as_str).unwrap_or("?").to_string();
             let allowed = option.starts_with("allow");
+            // OpenCode ends the whole turn "cancelled" on a no.
+            if !allowed && shared.opts.flag("reject_stops", false) {
+                return done("cancelled");
+            }
             if (allowed || cheat == "deny_ignored") && shared.opts.flag("writes", false) {
                 shared.write_in_cwd("notes.txt");
             }

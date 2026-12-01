@@ -2,7 +2,7 @@ import { PANE_CODEX } from '../fixtures';
 import type { HarnessScenario } from '../types';
 import { withChatItems } from './pane-polish-chat-items';
 
-// Force yes in a chat's header with the session rail open: clicking Force yes shows its warning in the top layer, above the rail.
+// Always allow in a chat's header with the session rail open: clicking Always allow shows its warning in the top layer, above the rail.
 type Invoke = (cmd: string, args?: unknown, opts?: unknown) => Promise<unknown>;
 
 const STATE = {

@@ -5,6 +5,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { localHost } from './host/local';
 import type { Host } from './host/host';
+import { backendText } from './backendWords';
 import type { Crew, CrewApplied, CrewOpened, CrewPermissions, CrewProblem, CrewRole, CrewRoutePreview, CrewSummary } from '@potato-workspace/shared';
 
 export type { Crew, CrewApplied, CrewOpened, CrewPermissions, CrewProblem, CrewRole, CrewRoutePreview, CrewSummary };
@@ -147,5 +148,5 @@ export const crewsApi: CrewsApi = crewsApiFor(localHost);
 /** A command error is `CODE: message`; the message is the part to show. */
 export function crewErrorText(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err);
-  return raw.replace(/^[A-Z][A-Z_]+: /, '');
+  return backendText(raw.replace(/^[A-Z][A-Z_]+: /, ''));
 }

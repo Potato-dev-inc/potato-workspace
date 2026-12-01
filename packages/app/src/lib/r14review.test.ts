@@ -56,7 +56,7 @@ describe('context meter', () => {
   });
 });
 
-describe('Hand off', () => {
+describe('Pass to another agent', () => {
   it('knows its own long message', () => {
     expect(isHandoffPrompt('Please write a handoff for the next agent to this exact file: x')).toBe(true);
     expect(isHandoffPrompt('please fix the bug')).toBe(false);

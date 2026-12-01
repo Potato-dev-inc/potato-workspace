@@ -58,12 +58,21 @@ export function useCrewMarks(): string | null {
   return raw;
 }
 
+/** What the app was last told. Every chat that opens asks to mirror; only a change is sent (R22-7). */
+let told: string | null | undefined;
+
 /** Tells the app which chats are workflow fronts and crew boxes (it keeps them in memory; the window is where they are made and saved). */
 export function mirrorCrewMarks(): void {
+  const raw = rawMarks();
+  if (raw === told) return;
+  told = raw;
+  const retry = () => {
+    if (told === raw) told = undefined;
+  };
   try {
-    invoke('crew_marks_sync', { marks: read() }).catch(() => undefined);
+    invoke('crew_marks_sync', { marks: read() }).catch(retry);
   } catch {
-    /* no app behind the page (a browser or a test): nothing to tell */
+    retry(); // no app behind the page (a browser or a test)
   }
 }
 

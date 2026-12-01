@@ -23,6 +23,7 @@
 //!   merge is aborted so the origin is never left mid-merge.
 
 pub use pm_core::worktrees::git;
+pub use pm_core::worktrees::origin_of_cwd;
 pub mod folder;
 pub use pm_core::worktrees::harden;
 pub use pm_core::worktrees::holders;
@@ -970,21 +971,6 @@ pub(crate) fn update_meta(reference: &WorktreeRef) -> Result<(), OperationError>
 /// Remove the checkout and branch of a worktree whose branch was merged by [`merge_keep`].
 pub fn cleanup_merged(reference: &WorktreeRef) -> Result<(), OperationError> {
     remove_checkout(reference, true)
-}
-
-/// The origin project a working directory belongs to, when it lies inside
-/// `<project>/.potato-workspace/worktrees/<name>/...`.
-pub fn origin_of_cwd(cwd: &str) -> Option<String> {
-    let normalized = cwd.replace('\\', "/");
-    let marker = "/.potato-workspace/worktrees/";
-    let at = normalized.find(marker)?;
-    let origin = &normalized[..at];
-    if origin.is_empty() {
-        None
-    } else {
-        // keep the platform spelling the caller used for the prefix
-        Some(cwd[..at].to_string())
-    }
 }
 
 /// Throw the worktree and its branch away. Explicit user/orchestrator action only.

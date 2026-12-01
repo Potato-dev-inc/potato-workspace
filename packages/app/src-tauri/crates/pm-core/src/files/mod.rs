@@ -266,10 +266,16 @@ pub fn open_default(root: &str, rel: &str) -> Result<(), String> {
     if !OPENABLE.contains(&ext.as_str()) {
         return Err("FILES_NOT_OPENABLE: That kind of file is not opened from here.".to_string());
     }
+    start_default(&path)
+}
+
+/// Hands a path the caller already checked to the program the system chose for it.
+fn start_default(path: &Path) -> Result<(), String> {
     #[cfg(windows)]
     {
-        let plain = path.to_string_lossy().trim_start_matches(r"\\?\").to_string();
-        crate::proc_util::hidden_command("explorer").arg(plain).spawn().map(|_| ()).map_err(|e| format!("FILES_IO: Could not open the file: {e}."))
+        use std::os::windows::process::CommandExt;
+        // Quoted by hand: Explorer splits an unquoted path at a comma.
+        crate::proc_util::hidden_command("explorer").raw_arg(format!("\"{}\"", plain(path))).spawn().map(|_| ()).map_err(|e| format!("FILES_IO: Could not open the file: {e}."))
     }
     #[cfg(not(windows))]
     {
@@ -277,7 +283,16 @@ pub fn open_default(root: &str, rel: &str) -> Result<(), String> {
         let program = "open";
         #[cfg(not(target_os = "macos"))]
         let program = "xdg-open";
-        crate::proc_util::hidden_command(program).arg(&path).spawn().map(|_| ()).map_err(|e| format!("FILES_IO: Could not open the file: {e}."))
+        crate::proc_util::hidden_command(program).arg(path).spawn().map(|_| ()).map_err(|e| format!("FILES_IO: Could not open the file: {e}."))
+    }
+}
+
+/// A canonical path without Windows' `\\?\` prefix, which Explorer does not take.
+fn plain(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    match text.strip_prefix(r"\\?\UNC\") {
+        Some(share) => format!(r"\\{share}"),
+        None => text.trim_start_matches(r"\\?\").to_string(),
     }
 }
 
@@ -357,12 +372,14 @@ pub fn diff(root: &str, rel: &str) -> Result<String, String> {
 
 /// Shows a file (or folder) in the system file manager, selected when the system can.
 pub fn reveal(root: &str, rel: &str) -> Result<(), String> {
-    let (_, path) = resolve_in_root(root, rel)?;
+    show_in_manager(&resolve_in_root(root, rel)?.1)
+}
+
+fn show_in_manager(path: &Path) -> Result<(), String> {
     #[cfg(windows)]
     {
-        // `explorer /select,` wants no `\\?\` prefix.
-        let plain = path.to_string_lossy().trim_start_matches(r"\\?\").to_string();
-        crate::proc_util::hidden_command("explorer").arg(format!("/select,{plain}")).spawn().map(|_| ()).map_err(|e| format!("FILES_IO: Could not open Explorer: {e}."))
+        use std::os::windows::process::CommandExt;
+        crate::proc_util::hidden_command("explorer").raw_arg(format!("/select,\"{}\"", plain(path))).spawn().map(|_| ()).map_err(|e| format!("FILES_IO: Could not open Explorer: {e}."))
     }
     #[cfg(not(windows))]
     {
@@ -370,15 +387,17 @@ pub fn reveal(root: &str, rel: &str) -> Result<(), String> {
         let program = "open";
         #[cfg(not(target_os = "macos"))]
         let program = "xdg-open";
-        let target = if path.is_dir() { path.clone() } else { path.parent().map(Path::to_path_buf).unwrap_or(path.clone()) };
+        let target = if path.is_dir() { path } else { path.parent().unwrap_or(path) };
         crate::proc_util::hidden_command(program).arg(target).spawn().map(|_| ()).map_err(|e| format!("FILES_IO: Could not open the file manager: {e}."))
     }
 }
 
 pub mod git;
+mod mentioned;
 mod search;
 mod stream;
 mod write;
+pub use mentioned::{find_mentioned, open_mentioned, reveal_mentioned, Mentioned};
 pub use search::{begin_search, cancel_search, end_search, search_contents, ContentSearch};
 pub use stream::{open_info, preflight, serve, split_request_path, FileStreamInfo, StreamReply};
 pub use write::{write_file, FileSaved};

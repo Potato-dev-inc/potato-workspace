@@ -8,3 +8,8 @@
   box-sizing: border-box;
   max-width: calc(calc(100vw / var(--ui-scale, 1)) - 16px);
 }
+
+/* Kept open for its answer, but not over the starting screen. */
+.fl-layer.is-starting {
+  display: none;
+}

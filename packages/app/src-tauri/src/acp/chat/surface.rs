@@ -35,6 +35,27 @@ use crate::wait_reasons;
 type Reply = Result<Value, OperationError>;
 
 const DEFAULT_WAIT_MS: u64 = 120_000;
+
+/// Told to a chat agent whose helper started without blocking its turn.
+const STARTED_NEXT: &str = "Helper started. Reply to the user now (say what you started) and END YOUR TURN; you will be woken with the result. Do not call wait_agents.";
+
+/// How long run_agent / followup_task wait when the caller names no wait_ms: a Potato chat agent never blocks its own
+/// turn (the person could not write to it meanwhile; the finish-wake note brings it back), anyone else waits as before.
+fn default_wait_ms(session: Option<&str>) -> u64 {
+    if caller_pane_of(session).is_some_and(|pane| super::get(&pane).is_some()) { 0 } else { DEFAULT_WAIT_MS }
+}
+
+/// `STARTED_NEXT` on a view whose run is still going and whose wait the caller did not ask for.
+fn with_started_note(mut shown: Value, value: &Value, session: Option<&str>) -> Value {
+    let asked = value.get("wait_ms").or_else(|| value.get("timeout_ms")).is_some();
+    let over = shown.get("status").and_then(Value::as_str).is_some_and(|s| matches!(s, "completed" | "failed" | "cancelled"));
+    if !asked && !over && default_wait_ms(session) == 0 {
+        if let Some(map) = shown.as_object_mut() {
+            map.insert("next_action".into(), json!(STARTED_NEXT));
+        }
+    }
+    shown
+}
 const MAX_WAIT_MS: u64 = 300_000;
 /// Longest stability window `wait_agents` accepts for `confirm_prompt_ms`.
 const MAX_CONFIRM_PROMPT_MS: u64 = 60_000;
@@ -758,14 +779,14 @@ fn run(body: &[u8], query: &str, deps: &StartDeps, session: Option<&str>, lookup
     let key = text_of(&value, "idempotency_key");
     if let Some(chat) = key.as_deref().and_then(|key| remembered_chat(session, key)) {
         if value.get("background").and_then(Value::as_bool) != Some(true) {
-            match wait_ms_of(&value, DEFAULT_WAIT_MS) {
+            match wait_ms_of(&value, default_wait_ms(session)) {
                 Ok(ms) => {
                     wait_status(&chat, &default_until(), ms);
                 }
                 Err(e) => return (Some(Err(e)), None),
             }
         }
-        return (Some(Ok(view(&chat))), None);
+        return (Some(Ok(with_started_note(view(&chat), &value, session))), None);
     }
     // The caller's own standby seat of this agent type takes the task, whatever lane wording the caller used ("opencode",
     // "opencode_native", lane "terminal"): the seat is a chat, so the run is a chat on the seat's agent.
@@ -921,13 +942,13 @@ fn run(body: &[u8], query: &str, deps: &StartDeps, session: Option<&str>, lookup
     }
     let background = value.get("background").and_then(Value::as_bool).unwrap_or(false);
     if !background {
-        let wait_ms = match wait_ms_of(&value, DEFAULT_WAIT_MS) {
+        let wait_ms = match wait_ms_of(&value, default_wait_ms(session)) {
             Ok(ms) => ms,
             Err(e) => return (Some(Err(e)), None),
         };
         wait_status(&chat, &default_until(), wait_ms);
     }
-    (Some(Ok(view_closing_when_done(&chat, deps))), None)
+    (Some(Ok(with_started_note(view_closing_when_done(&chat, deps), &value, session))), None)
 }
 
 /// A new run closes its pane when done: the request says `keep_pane: false`, it is not a spin-off (the person's own chat) and it
@@ -1176,7 +1197,7 @@ fn followup(chat: &std::sync::Arc<AcpChat>, value: &Value, session: Option<&str>
             Err(SendError::Busy) => return Err(send_failure(SendError::Busy)),
             Err(other) => return Err(send_failure(other)),
         }
-        let wait_ms = wait_ms_of(value, DEFAULT_WAIT_MS)?;
+        let wait_ms = wait_ms_of(value, default_wait_ms(session))?;
         if value.get("background").and_then(Value::as_bool) != Some(true) {
             wait_status(chat, &default_until(), wait_ms);
         }
@@ -1190,7 +1211,7 @@ fn followup(chat: &std::sync::Arc<AcpChat>, value: &Value, session: Option<&str>
             None => return Err(err("STEER_UNSUPPORTED", "This agent cannot take a message while it works. Wait for the turn to end, then followup_task.", true)),
         }
     }
-    Ok(view(chat))
+    Ok(if next_turn { with_started_note(view(chat), value, session) } else { view(chat) })
 }
 
 fn answer(chat: &AcpChat, value: &Value, session: Option<&str>) -> Reply {

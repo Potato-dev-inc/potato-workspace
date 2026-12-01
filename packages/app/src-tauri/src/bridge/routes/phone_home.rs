@@ -56,6 +56,7 @@ pub fn done_body(summaries: Vec<TurnSummary>, since: u64, now: u64) -> Value {
                 "files": files,
                 "checks": checks,
                 "sentence": s.sentence,
+                "stopped": s.end.kind == "stopped",
             })
         })
         .collect();

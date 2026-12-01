@@ -74,6 +74,11 @@ pub trait TuiProfile: Send + Sync {
 
     /// Command that prints the CLI's version, for the agent doctor. `None` when there is nothing
     /// to run (not installed, or no CLI).
+    /// The agent's own one-step sign-out (asks nothing); `None`: it has none this app can run.
+    fn sign_out_command(&self) -> Option<VersionCommand> {
+        None
+    }
+
     fn version_command(&self) -> Option<VersionCommand> {
         None
     }

@@ -151,9 +151,9 @@ pub fn file_patch(rt: &Runtime, project: &str, key: &str, id: &str, path: &str, 
 }
 
 /// Put one folder back to a point. Refused while any chat in the folder works.
-pub fn go_back(rt: &Runtime, project: &str, key: &str, id: &str) -> Result<RestoreReport, TimelineError> {
+pub fn go_back(rt: &Runtime, project: &str, key: &str, id: &str, force: bool) -> Result<RestoreReport, TimelineError> {
     let project = on_line(rt, project)?;
-    Ok(rt.go_back(Path::new(&project), key, id)?)
+    Ok(rt.go_back_with(Path::new(&project), key, id, force)?)
 }
 
 /// A mission or "What broke it" save point is on the line too (as a helper's own step). Best effort.

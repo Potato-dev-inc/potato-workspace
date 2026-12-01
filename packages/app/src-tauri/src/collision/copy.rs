@@ -67,7 +67,7 @@ pub fn file_text(how: &How) -> String {
         How::Binary => "Not a text file".to_string(),
         How::Apart => "Different places".to_string(),
         How::DifferentStart => "Different starting versions".to_string(),
-        How::Shared => "Changed while both worked".to_string(),
+        How::Shared => "Changed recently".to_string(),
     }
 }
 
@@ -98,7 +98,7 @@ fn shared_sentence(paths: &[String]) -> String {
     if paths.is_empty() {
         return "They can overwrite each other.".to_string();
     }
-    format!("They can overwrite each other. Changed while both worked: {}.", paths.join(", "))
+    format!("They can overwrite each other. Changed recently: {}.", paths.join(", "))
 }
 
 #[cfg(test)]
@@ -173,7 +173,7 @@ mod tests {
         );
         assert_eq!(
             detail(&How::Shared, NAMES, &paths(&["src/a.ts", "src/b.ts"])),
-            "They can overwrite each other. Changed while both worked: src/a.ts, src/b.ts."
+            "They can overwrite each other. Changed recently: src/a.ts, src/b.ts."
         );
         assert_eq!(detail(&How::Shared, NAMES, &none), "They can overwrite each other.");
     }
@@ -217,7 +217,7 @@ mod tests {
         assert_eq!(file_text(&How::Binary), "Not a text file");
         assert_eq!(file_text(&How::Apart), "Different places");
         assert_eq!(file_text(&How::DifferentStart), "Different starting versions");
-        assert_eq!(file_text(&How::Shared), "Changed while both worked");
+        assert_eq!(file_text(&How::Shared), "Changed recently");
     }
 
     #[test]

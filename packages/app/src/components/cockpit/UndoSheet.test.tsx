@@ -38,11 +38,11 @@ afterEach(() => {
   host.remove();
 });
 
-async function mount(api: ReturnType<typeof mockApi>, sharedWith: string[] = []) {
+async function mount(api: ReturnType<typeof mockApi>, sharedWith: string[] = [], chat?: string) {
   const notify = vi.fn();
   const onClose = vi.fn();
   await act(async () => {
-    root.render(<UndoSheet paneId="p1" sharedWith={sharedWith} notify={notify} onClose={onClose} api={api} />);
+    root.render(<UndoSheet paneId="p1" chat={chat} sharedWith={sharedWith} notify={notify} onClose={onClose} api={api} />);
   });
   return { notify, onClose };
 }
@@ -76,6 +76,16 @@ describe('UndoSheet (palette: Undo last turn)', () => {
     expect(api.checkpointRestore).toHaveBeenCalledExactlyOnceWith('p1', '3');
     expect(notify).toHaveBeenCalledWith('Files restored to "Before turn 2".', expect.objectContaining({ label: 'Undo' }));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('names the chat and up to 3 of the files the undo will change, then counts the rest', async () => {
+    const api = mockApi() as ReturnType<typeof mockApi> & { checkpointDiff: ReturnType<typeof vi.fn> };
+    api.checkpointDiff = vi.fn(async () => ['a.ts', 'b.ts', 'c.ts', 'd.ts', 'e.ts'].map((path) => ({ path, status: 'M', added: 1, deleted: 0, binary: false })));
+    await mount(api, [], 'Fix the login');
+    const text = host.querySelector('[role="alertdialog"]')!.textContent!;
+    expect(text).toContain('Chat: Fix the login');
+    expect(text).toContain('These files will change: a.ts, b.ts, c.ts and 2 more');
+    expect(api.checkpointDiff).toHaveBeenCalledWith('p1', '4');
   });
 
   it('Cancel restores nothing', async () => {

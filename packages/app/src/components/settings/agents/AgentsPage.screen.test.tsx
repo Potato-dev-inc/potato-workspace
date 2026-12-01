@@ -205,9 +205,11 @@ describe('Settings > Agents', () => {
     await mount();
     expect(q('[data-testid="card-account-claude"]')?.textContent).toBe('Work · Signed in');
     expect(q('[data-testid="card-usage-claude"]')?.textContent).toBe('Weekly: 42% used');
-    // Kimi has no extra account: it uses its own sign-in and Sign out is off.
+    // One button: a signed-in account shows Sign out only; Kimi (own sign-in, not known to be signed in) shows Sign in only.
+    expect(q('[data-testid="card-signin-claude"]')).toBeNull();
     expect(q('[data-testid="card-account-kimi"]')?.textContent).toBe('Its own sign-in');
-    expect((q('[data-testid="card-signout-kimi"]') as HTMLButtonElement).disabled).toBe(true);
+    expect(q('[data-testid="card-signout-kimi"]')).toBeNull();
+    expect(q('[data-testid="card-signin-kimi"]')).not.toBeNull();
     await click(q('[data-testid="card-signout-claude"]'));
     expect(mocks.signOut).not.toHaveBeenCalled();
     await click(q('[data-testid="card-signout-yes-claude"]'));
@@ -294,8 +296,9 @@ describe('Settings > Agents', () => {
     await m.unmount();
     await mount();
     expect(card().textContent).toContain('Not signed in');
-    // An agent with only its own sign-in says so on the card, not only in a tooltip.
-    expect(q('[data-testid="card-why-claude"]')?.textContent).toContain('own sign-in');
+    // Signed out: Sign in only, and no note about Sign out being unavailable.
+    expect(q('[data-testid="card-signout-claude"]')).toBeNull();
+    expect(q('[data-testid="card-why-claude"]')).toBeNull();
   });
 
   it('clicking an agent opens its page', async () => {

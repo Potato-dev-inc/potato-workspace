@@ -48,7 +48,8 @@
   color: var(--label-3);
 }
 .cockpit .ck-chat-body {
-  padding: 12px 20px 24px;
+  /* Horizontal: the centred column. It must be here too, or this rule overrides the one in cockpit-chat-activity.css. */
+  padding: 12px max(20px, calc((100% - 740px) / 2)) 24px;
 }
 .cockpit .ck-chat-bubble {
   padding: 8px 12px;
@@ -115,6 +116,8 @@
   flex: none;
   background: var(--bg);
   border-top: 1px solid var(--sep);
+  /* The same centred column as the messages and the message box. */
+  padding-inline: max(20px, calc((100% - 740px) / 2));
 }
 .cockpit .ck-chat-dock:empty {
   display: none;
@@ -127,7 +130,11 @@
   box-shadow: none;
 }
 .cockpit .ck-chat-dock .ck-dock-bar {
-  margin: 8px 20px;
+  margin: 8px 0;
+}
+/* The column's gutter replaces the cards' own side margins. */
+.cockpit .ck-chat-dock .ck-dock :is(.ib-dock, .ck-dock-more) {
+  margin-inline: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -184,7 +191,7 @@
 }
 .cockpit .ck-chat-composer {
   flex: none;
-  padding: 8px 20px 16px;
+  padding: 8px max(20px, calc((100% - 740px) / 2)) 16px;
   background: var(--bg);
 }
 /* One rounded card (see chat-input-card.css for the menus): attached files, the text, then a footer line with the
@@ -601,6 +608,10 @@
 }
 .cockpit .ck-chat-mode:focus-visible {
   box-shadow: var(--focus);
+}
+/* The note over the chat starts where the centred column starts. */
+.cockpit .ck-chat-note {
+  padding-inline: max(20px, calc((100% - 740px) / 2));
 }
 .cockpit .ck-chat-mode-note {
   margin-top: 2px;
@@ -1096,6 +1107,16 @@
 .cockpit .ck-chat-ending-action {
   white-space: nowrap;
 }
+/* Narrow or large text: the sentence keeps a readable width (never wider than its words); the lines and Branch wrap
+   around it instead of squeezing it to one word per line. */
+.cockpit .ck-chat-end:has(> .ck-chat-ending) {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.cockpit .ck-chat-end > .ck-chat-ending {
+  flex: 100 1 16em;
+  max-width: max-content;
+}
 .cockpit .ck-chat-ending .ck-chat-link:disabled {
   opacity: 0.6;
   text-decoration: none;
@@ -1137,6 +1158,22 @@
   padding-right: 4px;
 }
 
+/* A message the app closing cut off before the agent read it: the words, then Copy and Send again as quiet links. */
+.cockpit .ck-chat-lost-btn {
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent, var(--label-2));
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.cockpit .ck-chat-lost-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 /* The View menu's chat-look switches (ChatLookSwitches): a hairline above, then one row per switch, label left and the
    app's own switch (.ck-switch) on the right. */
 .cockpit .ck-chat-look {
@@ -1163,5 +1200,24 @@
 
 /* The pane's tab row (Chat, Terminal, Changes) keeps its pressed segment without the orange line under it. */
 .cockpit .ck-pane-head .ck-seg-pill::after {
+  display: none;
+}
+
+/* "Working… 12s" at the end of the chat. Hidden while a tool line above already says what runs. */
+.cockpit .ck-livestatus {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 2px;
+  color: var(--label-2);
+}
+.cockpit .ck-livestatus .ck-chat-status {
+  margin-left: 0;
+}
+.cockpit .ck-livestatus-time {
+  font-size: 12px;
+  color: var(--label-3);
+}
+.cockpit *:has(.ck-chat-activity[data-live]) > .ck-livestatus:not([data-stopping]) {
   display: none;
 }

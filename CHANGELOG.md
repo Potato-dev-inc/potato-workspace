@@ -1,5 +1,41 @@
 # Changelog
 
+## 1.3.0
+
+This is a beta.
+
+- Agent browser, browser in the side panel, Project guide, Crews and Workflows are now always on. Their switches in Settings > Labs are gone, so agents can use the agent browser to open, read and click web pages.
+- Agents now choose how the helpers they start run: quick helpers that report back, or separate chats you can talk to. The settings for this choice and the "Show helpers in the sidebar" switch are gone.
+- Team invites are now web links, with a page that opens the app. Invite links made by older versions no longer work, so make a new one. Everyone who is joining needs 1.3.0, and a team admin with their own relay should press Update Worker once.
+- The right panel stays closed until you open it.
+- Force yes is now called Always allow.
+- Chat has one picker for agent, model and effort. Picking another agent's model asks for a summary and opens a linked chat. Your model choice is kept after a restart.
+- A new level, Yolo, can answer risky questions too, for one chat. It warns you first. Questions about passwords, keys, logins and protected files still come to you.
+- Questions from agents show as cards in the chat. You can type your own answer, and agents can wait up to a day for it.
+- File changes read as one line with counts and open to a red and green view. Files an agent mentions are blue links with Show in Explorer, Open, Open in editor and Copy path. A file clicked in the right panel opens beside the chat.
+- Chats get a title from your first request, keep it after a restart, and show what they are doing in the sidebar.
+- The New agent page is simpler and shows recent chats.
+- You can run your Team through your own domain.
+- Settings > Agents can sign out Claude, Codex and Cursor.
+- Closed chats can be found by title and opened from search.
+- The update notice has a Later button.
+- Undo, Restore, Put back and Throw away now ask before replacing edits made after the agent finished. The confirmation names the chat and the files.
+- Every finished turn is recorded, so Review no longer shows an older turn as the latest.
+- Undo no longer brings back a change you had already undone.
+- Stopped or closed work reads Stopped instead of Done, and a failed step says why.
+- Waiting messages say what they are waiting for, and a sent message no longer comes back into the box.
+- Two chats changing the same file now raises a clear warning.
+- An agent sign-in that is only idle is no longer called expired.
+- The phone pairing code and link start only after you press Show code.
+- Removing a crew asks first.
+- Many layout fixes for narrow windows and large text, and much more of the app in Traditional Chinese.
+- Messages still waiting to be sent, and what you were typing, are saved. After a crash or quit they come back held, and are only sent if you press Send.
+- A message sent while an agent is working says Queued. If the work stops first, it says it may not have been read and offers Send again.
+- Saying no to a permission question now reads as a normal stop, not an error, and the question shows the proposed change.
+- A project's daily turn limit counts all of today's turns, including turns run before the limit was set and turns in separate copies.
+- Review Desk says when another chat in the same folder also changed the listed files.
+- Turns that changed no files no longer push older save points out.
+
 ## 1.2.1
 
 This is a beta.

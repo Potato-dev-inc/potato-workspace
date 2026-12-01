@@ -132,6 +132,18 @@ pub fn workspace_covers(supplied: &Path, worker: &Path) -> bool {
 
 pub use pm_core::project_path::resolve_spawn_cwd;
 
+/// The folder `set_project_path` accepts: a full path to a folder that exists. Plain words for each way it can fail.
+pub fn checked_project_folder(raw: &str) -> Result<PathBuf, String> {
+    let normalized = normalize_project_path(Path::new(raw))?;
+    if !normalized.is_absolute() {
+        return Err(format!("The project folder must be a full path (like C:/work/app), not `{}`", raw.trim()));
+    }
+    if !normalized.is_dir() {
+        return Err("That folder is not there any more. Pick another folder, then try again.".into());
+    }
+    Ok(normalized)
+}
+
 /// Make `raw` the active project folder AND save it as the `project_path` setting.
 ///
 /// The registry (what new panes use) and `settings.json` (what Settings, the "+" menu and the
@@ -204,6 +216,22 @@ mod tests {
             assert!(message.contains("full path"), "{raw}: {message}");
             assert!(!saved, "{raw} must not be saved");
         }
+    }
+
+    #[test]
+    fn a_project_folder_must_be_a_full_path_to_a_folder_that_exists() {
+        let base = std::env::temp_dir().join(format!("pm-check-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&base).unwrap();
+        assert!(checked_project_folder(&base.to_string_lossy()).is_ok());
+        for raw in ["relative/dir", "garbage ::: path", ""] {
+            assert!(checked_project_folder(raw).is_err(), "{raw}");
+        }
+        let gone = checked_project_folder(&base.join("missing").to_string_lossy()).unwrap_err();
+        assert!(gone.contains("not there any more"), "{gone}");
+        let file = base.join("f.txt");
+        std::fs::write(&file, "x").unwrap();
+        assert!(checked_project_folder(&file.to_string_lossy()).is_err());
+        let _ = std::fs::remove_dir_all(base);
     }
 
     fn long_folder(under: &Path, len: usize) -> PathBuf {

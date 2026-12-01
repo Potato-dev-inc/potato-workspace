@@ -29,7 +29,7 @@ describe('decision card rules', () => {
     expect(parseVerdict('Answered: Plan B · ls').tone).toBe('note');
   });
 
-  it('reads why Force yes left a question to the person from the card context', () => {
+  it('reads why Always allow left a question to the person from the card context', () => {
     const q = (context?: string) => ({ context }) as Question;
     expect(forceYesLeft(q('Kind of action: execute\nThe agent waits.\nForce yes asked: risky'))).toBe('risky');
     expect(forceYesLeft(q('Kind of action: execute'))).toBeNull();

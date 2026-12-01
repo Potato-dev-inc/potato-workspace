@@ -1,6 +1,6 @@
 // The Labs page (Advanced > Early features): every early feature in one place, grouped by area, with a search box.
-// A plain on/off feature gets its switch here. It saves through the same `patch` as its own row. The rest get an
-// Open button that jumps to their row. In a development build every switch reads as on (`lib/dev-labs.ts`).
+// A plain on/off feature gets its switch here. It saves through the same `patch` as its own row. The rest have their
+// own rows on the same page; a search lists them with an Open button that jumps there. In a development build every switch reads as on (`lib/dev-labs.ts`).
 import { useState } from 'react';
 import type { SettingsPatch } from '../../lib/settings';
 import { t, type MessageKey } from '../../i18n';
@@ -44,7 +44,8 @@ export function LabsPage({ env, labs }: { env: SettingsEnv; labs: RowDef[] }) {
     area: labsAreaOf(row.id),
   }));
   const needle = query.trim().toLowerCase();
-  const shown = needle ? items.filter((item) => `${item.name} ${item.line} ${item.row.keywords ?? ''}`.toLowerCase().includes(needle)) : items;
+  // A feature with its own settings already has its row on this page: the list names it only when a search asks, to jump there.
+  const shown = needle ? items.filter((item) => `${item.name} ${item.line} ${item.row.keywords ?? ''}`.toLowerCase().includes(needle)) : items.filter((item) => LABS_SWITCH_KEYS[item.row.id]);
 
   return (
     <SettingBlock label={t('settings.row.labs-index.label')} description={t('settings.row.labs-index.hint')}>

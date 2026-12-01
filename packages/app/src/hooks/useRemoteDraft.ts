@@ -15,6 +15,8 @@ export const REMOTE_DRAFT_MS = 800;
 export function useRemoteDraft(remote: RemoteDraft | null | undefined, text: string, setText: (text: string) => void, paneKey?: string): void {
   const textRef = useRef(text);
   textRef.current = text;
+  /** What the box held when it opened (this page's own saved draft, which a forced kill can leave stale). */
+  const opened = useRef(text);
   const remoteRef = useRef(remote);
   remoteRef.current = remote;
   const setRef = useRef(setText);
@@ -34,12 +36,14 @@ export function useRemoteDraft(remote: RemoteDraft | null | undefined, text: str
     if (!remote) return;
     let live = true;
     const take = () => {
-      if (document.visibilityState === 'hidden' || textRef.current.trim() !== '') return;
+      // Only a box nobody typed in takes it: an empty one, or a stale saved draft the PC's copy carries on from.
+      const free = () => textRef.current.trim() === '' || textRef.current === opened.current;
+      if (document.visibilityState === 'hidden' || !free()) return;
       remote.read().then(
         (found) => {
           if (!live || !found || found.trim() === '' || found === sent.current || sentWords(found)) return;
           // Typed while the answer was on its way: the box is theirs.
-          if (textRef.current.trim() !== '') return;
+          if (!free() || (textRef.current.trim() !== '' && !found.startsWith(textRef.current))) return;
           sent.current = found;
           setRef.current(found);
         },
@@ -65,15 +69,18 @@ export function useRemoteDraft(remote: RemoteDraft | null | undefined, text: str
       first.current = false;
       return;
     }
+    // Whatever was still waiting is not what the box shows any more: the closing write must never use it.
+    pending.current = null;
     if (text === sent.current) return;
     if (text.trim() === '') {
-      pending.current = null;
       sent.current = '';
       send.write('');
       return;
     }
     pending.current = text;
     const timer = window.setTimeout(() => {
+      // Still being sent (the phone keeps the words in the box meanwhile). Left pending: refused words go when the box is left.
+      if (sentWords(text)) return;
       pending.current = null;
       sent.current = text;
       send.write(text);

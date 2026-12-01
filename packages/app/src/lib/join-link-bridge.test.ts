@@ -33,6 +33,16 @@ describe('join link bridge', () => {
     expect(heard).toEqual([DEEP]);
   });
 
+  it('announces a whole invite, but not one with text around it', async () => {
+    const whole = 'https://team.example.com/join#v=1&t=x';
+    const f = fake();
+    startJoinLinkBridge(f.deps);
+    await tick();
+    f.handlers[0]({ payload: `see ${whole}` });
+    f.handlers[0]({ payload: whole });
+    expect(heard).toEqual([whole]);
+  });
+
   it('drops anything that is not an invite link', async () => {
     const f = fake('potato-workspace://open/x');
     startJoinLinkBridge(f.deps);

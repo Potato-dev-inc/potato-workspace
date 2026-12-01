@@ -63,7 +63,7 @@ export function TeamPage({
     rememberedTab = next;
     setTabState(next);
   };
-  const [invite, setInvite] = useState<(InviteView & { joinUrl: string }) | null>(null);
+  const [invite, setInvite] = useState<(InviteView & { moved?: boolean }) | null>(null);
   // Only a team whose relay is gone needs to know which relay still works (the one Connect > Devices uses).
   const gone = state.linkDetail?.problem === 'relay_gone';
   const goneHost = state.linkDetail?.host ?? null;
@@ -84,6 +84,8 @@ export function TeamPage({
   const counts = tabCounts(state, config, lend.state, waitingCount(tasks.view), shelf.state?.waiting ?? 0);
   // The header's Invite, and the "Invite a teammate" button in the People and Shelf empty blocks: one action.
   const openInvite = () => void inviteSlot({ api, show: setInvite, openSetup: () => setTab('setup') });
+  // After a move the old invites are dead: show a new one right away (Setup has it too, if it cannot be made now).
+  const openMovedInvite = () => void api.invite().then((v) => setInvite({ ...v, moved: true }), () => setTab('setup'));
   // This PC was taken off the team: no member list or invite to act on; one line says so, with Leave (clears the team here) and the facts behind it.
   const removed = state.removed === true || config.why?.removed === true;
   if (removed) {
@@ -126,7 +128,7 @@ export function TeamPage({
                   {link.reason}
                 </span>
               )}
-              <TeamLinkFix api={api} status={link} admin={config.admin} onRefresh={onRefresh} />
+              <TeamLinkFix api={api} status={link} admin={config.admin} onRefresh={onRefresh} onMoved={openMovedInvite} />
             </div>
           </div>
           <p className="tpg-sub">{t('teamHub.head.counts', { count: people.length, here: hereCount(people) })}</p>
@@ -146,7 +148,7 @@ export function TeamPage({
         )}
       </header>
       {passFor !== undefined && <PassTaskSheet people={people} initialMember={passFor} tasks={tasks.view} lend={lend.state} api={tasksApi} pick={pick} onClose={() => setPassFor(undefined)} onSent={tasks.refresh} />}
-      {invite && <InviteSheet invite={invite} api={api} onNew={setInvite} onClose={() => setInvite(null)} />}
+      {invite && <InviteSheet invite={invite} api={api} onNew={(next) => setInvite({ ...next, moved: invite.moved })} onClose={() => setInvite(null)} />}
       <div className="tpg-tabs" role="tablist" aria-label={t('teamHub.tabs')}>
         {TABS.map((id) => (
           <button key={id} type="button" role="tab" id={`tpg-tab-${id}`} aria-selected={tab === id} aria-controls="tpg-panel" className="tpg-tab" data-testid={`tab-${id}`} onClick={() => setTab(id)}>
@@ -161,7 +163,7 @@ export function TeamPage({
         {tab === 'tasks' && <TasksTab state={state} api={api} tasksApi={tasksApi} tasks={tasks.view} now={now} onDone={onRefresh} onTasksChanged={tasks.refresh} pick={pick} />}
         {tab === 'shelf' && <ShelfTab shelf={shelf} api={shelfClient} onInvite={config.admin ? openInvite : undefined} />}
         {tab === 'feed' && <FeedTab state={state} api={api} now={now} paneNames={paneNames} onDone={onRefresh} />}
-        {tab === 'setup' && <SetupTab api={api} lendApi={lendClient} displayName={displayName} />}
+        {tab === 'setup' && <SetupTab api={api} lendApi={lendClient} displayName={displayName} config={config} link={link} onRefresh={onRefresh} onMoved={openMovedInvite} />}
       </div>
     </div>
   );

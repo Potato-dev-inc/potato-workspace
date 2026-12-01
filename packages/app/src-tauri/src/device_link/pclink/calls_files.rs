@@ -165,7 +165,8 @@ mod real {
             },
             "checkpoint_put_back" => match (text_arg(args, "beforeId"), clean_path(args)) {
                 (Some(before), Ok(path)) => {
-                    let out = checkpoints.put_back(&pane, &before, &path).map_err(|e| e.to_string());
+                    let force = args.get("force").and_then(Value::as_bool) == Some(true);
+                    let out = checkpoints.put_back(&pane, &before, &path, force).map_err(|e| e.to_string());
                     if out.is_ok() {
                         audit(node, cmd, &pane, Some(&path));
                     }
@@ -176,7 +177,8 @@ mod real {
             },
             "checkpoint_restore" => match text_arg(args, "id") {
                 Some(id) => {
-                    let out = checkpoints.restore(&pane, &id).map_err(|e| e.to_string());
+                    let force = args.get("force").and_then(Value::as_bool) == Some(true);
+                    let out = checkpoints.restore_with(&pane, &id, force).map_err(|e| e.to_string());
                     if out.is_ok() {
                         audit(node, cmd, &pane, None);
                     }

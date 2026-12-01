@@ -13,7 +13,7 @@ import { useLend } from "../../lend/useLend";
 import QRCode from "qrcode";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { formatCode, parsePastedInvite } from "../../../lib/team-invite";
+import { formatCode, isOldInvite, parsePastedInvite } from "../../../lib/team-invite";
 import { findJoinLink } from "../../../lib/join-link";
 import { savedLinkWorker, workersDevAddress, type WorkerHealth } from "../../../lib/worker";
 import type { UpdateApi } from "../../../lib/workerUpdate";
@@ -33,7 +33,7 @@ import {
 import { ConfirmSheet, Switch } from "../controls";
 import { Btn, FieldInput, Note } from "../settings-ui";
 import { SETTINGS_WINDOW } from "../../../lib/sheet-host";
-import { ExternalLink, RelaySheet } from "./RelaySheet";
+import { ExternalLink, HostedRelaySheet } from "./RelaySheet";
 import { RelayChoice } from "./RelayChoice";
 import type { TunnelApi } from "../TunnelSection";
 import { useTeamPings } from "./useTeamPings";
@@ -62,13 +62,17 @@ function githubText(login: string | null, confirmed: boolean): string | null {
 }
 
 /** The team's name inside an invite link (`n=`), or null. Shown so the person sees what they are about to join. */
+const inviteParams = (link: string) => new URLSearchParams(link.slice(link.indexOf("#") + 1));
+
 function inviteTeamName(link: string): string | null {
-  try {
-    const n = new URLSearchParams(link.slice(link.indexOf("?") + 1)).get("n");
-    return n && n.trim() ? n.trim() : null;
-  } catch {
-    return null;
-  }
+  return inviteParams(link).get("n")?.trim() || null;
+}
+
+/** Where joining would connect: the relay's host, or the shared folder. */
+function inviteWhere(link: string): string | null {
+  const params = inviteParams(link);
+  const relay = params.get("r");
+  return relay ? hostOf(relay) : params.get("f");
 }
 
 function hostOf(address: string): string {
@@ -901,6 +905,8 @@ export function StartForm({
       </label>
 
       <RelayChoice
+        api={api}
+        onDeploy={() => setDeploying(true)}
         address={linkWorker}
         disabled={busy || !named}
         onUse={(address) => create({ relay: address })}
@@ -1004,16 +1010,14 @@ export function StartForm({
         </div>
       )}
       {deploying && (
-        <Sheet>
-          <RelaySheet
-            api={api}
-            onClose={() => setDeploying(false)}
-            onDone={(url) => {
-              setDeploying(false);
-              create({ relay: url });
-            }}
-          />
-        </Sheet>
+        <HostedRelaySheet
+          api={api}
+          onClose={() => setDeploying(false)}
+          onDone={(url) => {
+            setDeploying(false);
+            create({ relay: url });
+          }}
+        />
       )}
     </div>
   );
@@ -1028,8 +1032,11 @@ export function JoinForm({
   onBack,
   onJoin,
   onJoinedByLink,
+  initialText = "",
 }: {
-  api: TeamApi;
+  api: Pick<TeamApi, "inviteLookup" | "inviteAccept">;
+  /** A link the OS opened: filled in, never sent by itself. */
+  initialText?: string;
   busy: boolean;
   guess: string;
   onBack: () => void;
@@ -1037,8 +1044,8 @@ export function JoinForm({
   onJoinedByLink: () => void;
 }) {
   const t = useT();
-  const [text, setText] = useState("");
-  // Only for an old invite whose code did not come in the pasted text.
+  const [text, setText] = useState(initialText);
+  // Only for an invite whose code did not come in the pasted text.
   const [typedCode, setTypedCode] = useState("");
   const [name, setName] = useState("");
   const [nameEdited, setNameEdited] = useState(false);
@@ -1049,10 +1056,11 @@ export function JoinForm({
   const [popup, setPopup] = useState(false);
   const shownName = nameEdited ? name : guess;
   const teamName = found.link ? inviteTeamName(found.link) : null;
-  // An old invite (pm://...) still works: its code is read out of the same text, and asked for only when it is missing.
+  // A whole invite (`…/join#…`): its code is read out of the same text, and asked for only when it is missing.
   const code = found.code ?? typedCode;
-  const oldInvite = !workerLink && !!found.link;
-  const ready = oldInvite && code.replace("-", "").length === 8 && !!shownName.trim();
+  const invite = !workerLink && !!found.link;
+  const where = found.link ? inviteWhere(found.link) : null;
+  const ready = invite && code.replace("-", "").length === 8 && !!shownName.trim();
 
   return (
     <div className="tp-form">
@@ -1068,7 +1076,7 @@ export function JoinForm({
           className="st-field is-mono"
           rows={3}
           aria-label={t("teamPage.linkAria")}
-          placeholder="https://…/join/…" // i18n-ok: example
+          placeholder="https://…/join…" // i18n-ok: example
           spellCheck={false}
           autoFocus
           value={text}
@@ -1083,7 +1091,7 @@ export function JoinForm({
         />
       </label>
       {text.trim() && !found.link && !workerLink && (
-        <Note role="alert">{t("teamPage.notInvite")}</Note>
+        <Note role="alert">{t(isOldInvite(text) ? "teamPage.oldInvite" : "teamPage.notInvite")}</Note>
       )}
       {workerLink && !popup && (
         <div className="tp-found" role="status" data-testid="join-link-found">
@@ -1104,12 +1112,13 @@ export function JoinForm({
           />
         </Sheet>
       )}
-      {oldInvite && (
+      {invite && (
         <p className="tp-found" role="status">
           {teamName ? t("teamPage.inviteFoundFor", { team: teamName }) : t("teamPage.inviteFound")}
         </p>
       )}
-      {oldInvite && (
+      {invite && where && <p className="tp-sub">{t("teamPage.inviteVia", { where })}</p>}
+      {invite && (
         <>
         {!found.code && (
           <label className="st-team-row">

@@ -113,6 +113,9 @@ pub struct PermissionWait {
     pub command: Option<String>,
     #[serde(skip)]
     pub paths: Vec<String>,
+    /// What the call would change, when the question itself says (`ask_facts::change_of`).
+    #[serde(skip)]
+    pub change: Option<super::ask_facts::Change>,
 }
 
 /// A background task the agent reports (`async_task_*`): it can outlive the turn that started it.
@@ -239,6 +242,8 @@ pub struct TurnSummary {
     pub error: Option<String>,
     /// The JSON-RPC code when the agent refused the request (-32000 = sign in first).
     pub error_code: Option<i64>,
+    /// The agent stopped because the person said no to a question (set by the session).
+    pub said_no: bool,
 }
 
 /// How a turn ended, as the session learned it.
@@ -454,6 +459,7 @@ impl SessionState {
             empty: !self.output_seen && matches!(stop, StopKind::EndTurn),
             error,
             error_code,
+            said_no: false,
         };
         self.turn_active = false;
         let w = &mut self.working;
@@ -623,6 +629,7 @@ impl SessionState {
             // The title here is the agent's own words, not the 300 characters the card keeps: a script in a title is judged whole.
             command: super::ask_facts::command_of(call).or_else(|| call.title.as_deref().and_then(|t| super::ask_facts::title_command(call.kind.as_deref(), t))),
             paths: super::ask_facts::paths_of(call),
+            change: super::ask_facts::change_of(call.kind.as_deref(), call.content.as_deref().unwrap_or_default(), call.raw_input.as_ref()),
         };
         let w = &mut self.working;
         if w.permission_waits.len() >= MAX_PERMISSION_WAITS {

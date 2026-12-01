@@ -175,6 +175,7 @@ export function SplitView({
       )}
       {rail.visible && fp && (
         <SessionRail
+          fileTabs={false}
           paneId={focusedId}
           status={fp.status}
           agentType={fp.info.agent_type}

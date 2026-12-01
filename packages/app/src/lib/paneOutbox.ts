@@ -21,6 +21,8 @@ export interface OutboxMessage {
   error: string | null;
   /** Sent, but the chat showed nothing new for a while (a hint only; it goes away when a reply shows). */
   noAnswer?: boolean;
+  /** Files and pictures sent with the message (left out when there are none). */
+  attachments?: ChatAttachment[];
 }
 
 /** Payload of the `pane-outbox` event: the pane's whole list. */

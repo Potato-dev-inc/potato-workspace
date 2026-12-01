@@ -74,6 +74,7 @@ fn item_of(run: &IssueRun) -> Option<Item> {
         keep,
         throw: Throw::IssueThrow { run_id: run.id.clone() },
         fix: Err(PANE_CLOSED.to_string()),
+        also_changed: Vec::new(),
     })
 }
 

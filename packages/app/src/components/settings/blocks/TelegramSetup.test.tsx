@@ -345,7 +345,7 @@ describe('TelegramSetup', () => {
   it('keeps the footer: the bot is silent when the PC sleeps', async () => {
     await mount(fakeApi());
     expect(text()).toContain(TELEGRAM_FOOTER);
-    expect(text()).toContain('See Telegram actions in Security > Audit.');
+    expect(text()).toContain('To see Telegram actions, open Agents > Rules for all agents > Recent approvals and control changes.');
   });
 
   it('shows a refusal from the API as it is', async () => {

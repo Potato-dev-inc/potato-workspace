@@ -1,7 +1,7 @@
 // Colour tokens, read from the CSS as text so the test follows the tokens:
 //  - small text in --label-2 and --label-3 (hints, "waiting 9s", "Low risk") reaches WCAG AA, 4.5:1, on every surface it
 //    sits on, in both themes;
-//  - the dark theme has no pure-black surface (charcoal steps that get lighter with elevation);
+//  - the dark theme has no pure-black surface (Carbon: near-black steps that get lighter);
 //  - the accent is readable as text on those surfaces, its fill carries --accent-fg at 4.5:1, and its
 //    1-2 px markers reach 3:1 (non-text contrast).
 import { readFileSync } from 'node:fs';
@@ -24,7 +24,7 @@ export function contrast(a: RGB, b: RGB): number {
 
 /** Token files and the names they use for the grounds (the Settings window calls them --window and --list). */
 const FILES: Record<string, { ground: string[]; float: string }> = {
-  // Listed from the back layer to the front one: the sidebar sits back, the work area is the middle, cards come forward.
+  // Sidebar, work area, cards (in Carbon's dark theme the work area is darker than the sidebar).
   'cockpit.css': { ground: ['--bg-side', '--bg', '--bg-raised'], float: '--bg-float' },
   'phone.css': { ground: ['--bg-side', '--bg', '--bg-raised'], float: '--bg-float' },
   'askbar.css': { ground: ['--bg-side', '--bg', '--bg-raised'], float: '--bg-float' },
@@ -79,11 +79,12 @@ describe.each(Object.keys(FILES))('%s colour tokens', (file) => {
     expect(l3).toBeLessThan(l2);
   });
 
-  it('the dark theme has no pure-black surface and the grounds get lighter with elevation', () => {
+  it('the dark theme has no pure-black surface and the grounds step up from the work area to cards', () => {
     const solid = FILES[file].ground.map((name) => luminance(hex(values(file, name)[0])));
-    // The darkest layer (#161514) is about 0.007; the old #0a0a0b was 0.003. Every ground sits above #121110 (0.006).
-    for (const l of solid) expect(l).toBeGreaterThan(0.006);
-    for (let i = 1; i < solid.length; i++) expect(solid[i]).toBeGreaterThan(solid[i - 1]);
+    // Carbon's darkest ground is #0a0a0a (about 0.003); pure black is 0.
+    for (const l of solid) expect(l).toBeGreaterThan(0.002);
+    const steps = solid.length === 3 ? [solid[1], solid[0], solid[2]] : solid;
+    for (let i = 1; i < steps.length; i++) expect(steps[i]).toBeGreaterThan(steps[i - 1]);
   });
 
   it('the accent: text 4.5:1 on every ground, --accent-fg 4.5:1 on the fill, the marker 3:1', () => {

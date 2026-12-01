@@ -126,6 +126,12 @@ fn start(app: tauri::AppHandle, registry: Registry, dir: PathBuf, keystore: KeyS
     if SERVICE.set(svc.clone()).is_err() {
         return false;
     }
+    // Only for a team that is on and saved on this domain: a switch that was never finished serves nothing.
+    let own_relay_on = {
+        let config = &svc.inner.lock().config;
+        config.own_relay && config.enabled && super::own_relay::is_own(&config.relay)
+    };
+    super::own_relay::start_if_enabled(own_relay_on, &svc.dir);
     svc.restart();
     let runtime = svc.clone();
     let _ = std::thread::Builder::new().name("team-runtime".into()).spawn(move || runtime.runtime_loop());
@@ -219,7 +225,8 @@ fn save_roster(dir: &Path, roster: &Roster) -> Result<(), String> {
 
 fn make_transport(config: &TeamConfig, team: &str, keys: &KeyStore) -> Result<Arc<dyn TeamTransport>, String> {
     if !config.relay.trim().is_empty() {
-        Ok(Arc::new(RelayTransport::new(&config.relay, team, keys.device_sign()?)?))
+        let dial = super::own_relay::dial_for(&config.relay);
+        Ok(Arc::new(RelayTransport::new(&dial, team, keys.device_sign()?)?.shown_as(&config.relay)))
     } else if !config.folder.trim().is_empty() {
         Ok(Arc::new(FolderTransport::new(config.folder.clone())))
     } else {
@@ -1826,13 +1833,41 @@ pub fn reconnect() -> Result<TeamView, String> {
     }
 }
 
+/// The relay on this PC stops once the team is saved on another address.
+fn drop_own_relay_unless_used(next: &mut TeamConfig) {
+    if next.own_relay && !super::own_relay::is_own(&next.relay) {
+        next.own_relay = false;
+        super::own_relay::disable();
+    }
+}
+
+/// Start the relay on this PC for the person's own domain, and keep it on across app starts.
+pub fn my_domain_enable() -> Result<super::own_relay::MyDomain, String> {
+    let svc = service()?;
+    let domain = super::own_relay::my_domain()
+        .ok_or("Set up your own domain first: Connect > Devices > My domain > Direct, then Check.")?;
+    let mut next = svc.inner.lock().config.clone();
+    super::own_relay::enable(&svc.dir)?;
+    if let Err(error) = super::own_relay::check_public(&domain.address) {
+        if !next.own_relay {
+            super::own_relay::disable();
+        }
+        return Err(error);
+    }
+    next.own_relay = true;
+    save_config(svc, next)?;
+    Ok(domain)
+}
+
 /// "Move this team to <relay>" (admin): the team's relay is gone, so the saved address is changed to a relay that answers its health
 /// check, and the team is registered there with the same steps as "set the team up again". Teammates keep the old address until they
 /// get a fresh invite from the new relay (there is no automatic move for them).
 pub fn move_relay(relay: &str) -> Result<TeamView, String> {
     let svc = service()?;
     admin_session(svc)?;
-    let base = super::transport::relay::check_health(relay)?;
+    let base = super::transport::relay::normalize_relay_url(relay)?;
+    // The relay on this PC is asked directly; the saved address stays the public one.
+    super::transport::relay::check_health(&super::own_relay::dial_for(&base))?;
     let mut next = svc.inner.lock().config.clone();
     if next.relay.trim().is_empty() {
         return Err("This team does not use a relay.".into());
@@ -1841,7 +1876,8 @@ pub fn move_relay(relay: &str) -> Result<TeamView, String> {
         return Err("The team is already on that relay.".into());
     }
     next.relay = base;
-    let next = next.normalized()?;
+    let mut next = next.normalized()?;
+    drop_own_relay_unless_used(&mut next);
     save_config(svc, next)?;
     // The new address is in use before the team is set up on it: `reconnect` registers the team on the running transport.
     svc.restart();
@@ -1855,6 +1891,14 @@ pub fn config_set(input: ConfigInput) -> Result<ConfigView, String> {
     next.enabled = input.enabled;
     next.projects = input.projects;
     let next = next.normalized()?;
+    // Team switched off: nothing is served on the person's domain.
+    if next.own_relay {
+        if next.enabled {
+            super::own_relay::enable(&svc.dir)?;
+        } else {
+            super::own_relay::disable();
+        }
+    }
     save_config(svc, next)?;
     svc.restart();
     config_get()
@@ -1909,6 +1953,7 @@ pub fn create(input: CreateInput) -> Result<ConfigView, String> {
         inner.session = Some(Session::new(roster.clone(), svc.keystore.clone()));
         svc.save(&inner);
     }
+    drop_own_relay_unless_used(&mut next);
     save_config(svc, next)?;
     audit::record(Kind::TeamRoleChanged, Who::Desktop, &format!("You created the team {}", roster.name), json!({ "team": roster.team }));
     svc.restart();
@@ -1954,9 +1999,10 @@ pub fn create_invite() -> Result<InviteView, String> {
         join_url: None,
         join_url_note: None,
     };
+    // The relay on this PC makes no one-time links: the pasted invite is the way in.
     // A relay that is a Potato Worker can hold the invite behind one link that works once. The invite then
     // lives as long as the link (24 hours); the owner still approves every join.
-    if !config.relay.trim().is_empty() {
+    if !config.relay.trim().is_empty() && !super::own_relay::is_own(&config.relay) {
         let request = transport::InviteLinkRequest {
             payload: serde_json::json!({ "link": view.link, "code": view.code }).to_string(),
             team_name: link.name.clone(),
@@ -2040,6 +2086,7 @@ pub fn join(input: JoinInput) -> Result<ConfigView, String> {
         inner.last_join_poll_ms = 0;
         svc.save(&inner);
     }
+    drop_own_relay_unless_used(&mut next);
     save_config(svc, next)?;
     svc.restart();
     config_get()
@@ -2059,6 +2106,8 @@ pub fn leave() -> Result<ConfigView, String> {
     next.salt.clear();
     next.join = None;
     next.enabled = false;
+    next.own_relay = false;
+    super::own_relay::disable();
     save_config(svc, next)?;
     svc.keystore.forget_team(&team, epoch);
     for invite in svc.inner.lock().store.invites.iter() {

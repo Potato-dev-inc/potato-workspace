@@ -41,11 +41,11 @@ function median(values: number[]): number {
   return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
-/** The files a list of tool steps changed (`writes`), each once, in order. */
+/** The files a list of tool steps changed (`writes`), each once, in order. A failed step (a refused edit) changed none. */
 export function changedFiles(steps: readonly ToolStep[]): string[] {
   const seen = new Set<string>();
   for (const step of steps) {
-    if (step.call.writes !== true) continue;
+    if (step.call.writes !== true || step.status === 'error') continue;
     for (const path of step.call.paths ?? []) if (typeof path === 'string' && path !== '') seen.add(path);
   }
   return distinctPaths(seen);

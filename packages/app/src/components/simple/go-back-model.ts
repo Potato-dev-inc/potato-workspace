@@ -14,7 +14,7 @@ export interface Version {
 }
 
 export function versionsFrom(
-  items: Pick<Checkpoint, 'id' | 'turn' | 'kind' | 'atMs'>[],
+  items: (Pick<Checkpoint, 'id' | 'turn' | 'kind' | 'atMs'> & Partial<Pick<Checkpoint, 'files'>>)[],
   summaries: Pick<TurnSummary, 'turn' | 'files'>[],
   agent: string,
   working: boolean,
@@ -22,7 +22,8 @@ export function versionsFrom(
   const byTurn = new Map<number, Pick<Checkpoint, 'id' | 'turn' | 'kind' | 'atMs'>>();
   let start: Pick<Checkpoint, 'id' | 'turn' | 'kind' | 'atMs'> | null = null;
   for (const item of items) {
-    if (item.kind === 'after') {
+    // The end of a step that changed nothing is not another version.
+    if (item.kind === 'after' && item.files !== 0) {
       const seen = byTurn.get(item.turn);
       if (!seen || item.atMs > seen.atMs) byTurn.set(item.turn, item);
     } else if (item.kind === 'before') {

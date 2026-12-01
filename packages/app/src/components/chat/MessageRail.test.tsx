@@ -145,6 +145,17 @@ describe('MessageRail', () => {
     expect(card()).toBeNull();
   });
 
+  it('aims at the dash under the pointer with a larger Text size, and does nothing away from the dashes', () => {
+    act(() => root.render(<Harness />));
+    document.documentElement.style.setProperty('--ui-scale', '1.5');
+    // Window pixels are 1.5 times the CSS pixels the dashes are placed in.
+    pointer('pointermove', at(3, 0) * 1.5);
+    expect(dashes()[3].classList.contains('is-hover')).toBe(true);
+    pointer('pointermove', 0);
+    expect(card()).toBeNull();
+    document.documentElement.style.removeProperty('--ui-scale');
+  });
+
   it('a click scrolls to the message of that dash, lights that dash at once and washes the message', () => {
     act(() => root.render(<Harness />));
     pointer('pointerdown', at(2));

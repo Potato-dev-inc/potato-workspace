@@ -5,9 +5,16 @@ use crate::turn_summary::{self, Digest, TurnSummary};
 /// The last turn summaries of a pane, oldest first (at most 100).
 #[tauri::command]
 pub async fn turn_summaries(pane_id: String) -> Result<Vec<TurnSummary>, String> {
-    tauri::async_runtime::spawn_blocking(move || turn_summary::tracker().summaries(&pane_id))
-        .await
-        .map_err(|e| e.to_string())
+    tauri::async_runtime::spawn_blocking(move || {
+        let tracker = turn_summary::tracker();
+        let record = crate::acp::conversations::global().record(&pane_id);
+        if let Some(chat) = record.filter(|r| r.last_known_state == pm_core::acp::record::LastState::Closed) {
+            tracker.load_project(std::path::Path::new(&chat.cwd));
+        }
+        tracker.summaries(&pane_id)
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 /// The cockpit window gained or lost focus (`true` also when it is first opened).

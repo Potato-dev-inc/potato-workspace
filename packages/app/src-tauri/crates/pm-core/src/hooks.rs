@@ -69,6 +69,10 @@ pub trait EngineHooks: Send + Sync {
     fn pane_title_observe_input(&self, _pane_id: &str, _agent: &str, _screen_line: &str, _text: &str, _append_newline: bool) -> bool {
         false
     }
+    /// Gives a pane a title unless it has one: a chat's first request, or the saved one after a restart. True when taken.
+    fn pane_title_offer(&self, _pane_id: &str, _title: String, _user_set: bool) -> bool {
+        false
+    }
     fn pane_title_changed(&self, _pane_id: &str) {}
     /// The standby seat this pane holds, if it is a warm helper.
     fn standby_seat(&self, _pane_id: &str) -> Option<String> {
@@ -139,6 +143,8 @@ pub trait EngineHooks: Send + Sync {
     /// Agent run gates: the canary's startup gate and its signals.
     fn canary_note_not_ready(&self, _agent: &str) {}
     fn canary_note_ambiguous_idle(&self, _agent: &str) {}
+    /// A chat is about to send a prompt: the app saves the folder first. Blocks until the save point exists.
+    fn chat_before_prompt(&self, _pane_id: &str) {}
     /// A chat session has no terminal: input typed at its pane (a line is a message, Ctrl+C / Esc stop the turn).
     /// `None`: this pane is not a chat session.
     fn chat_terminal_input(&self, _pane_id: &str, _text: &str, _append_newline: bool) -> Option<Result<(), String>> {

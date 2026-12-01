@@ -69,7 +69,16 @@ pub fn normalize_code(typed: &str) -> String {
     typed.chars().filter(|c| c.is_ascii_alphanumeric()).map(|c| c.to_ascii_uppercase()).collect()
 }
 
-/// The invite link. `pm://team/join?…`
+/// What an app-only invite starts with: a shared-folder team has no web address, and the web page's button
+/// opens the app with this form.
+pub const APP_LINK: &str = "potato-workspace://join#";
+/// The longest invite link read (a long team name, percent-encoded, is most of it).
+pub const MAX_LINK_LEN: usize = 4096;
+
+const OLD_INVITE: &str = "This invite is from an older Potato Workspace. Ask them to update and send a new link.";
+
+/// The invite link: `<relay>/join#…` (a page the relay serves), or [`APP_LINK`] for a shared folder.
+/// Everything is after the `#`, which a browser never sends to a server.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InviteLink {
@@ -125,7 +134,7 @@ fn dec(value: &str) -> Option<String> {
 impl InviteLink {
     pub fn to_url(&self) -> String {
         let mut url = format!(
-            "pm://team/join?v=1&t={}&n={}&a={}&s={}&k={}&i={}",
+            "v=1&t={}&n={}&a={}&s={}&k={}&i={}",
             enc(&self.team),
             enc(&self.name),
             enc(&self.root),
@@ -139,15 +148,29 @@ impl InviteLink {
         if let Some(folder) = &self.folder {
             url.push_str(&format!("&f={}", enc(folder)));
         }
-        url
+        match &self.relay {
+            Some(relay) => format!("{}/join#{url}", relay.trim_end_matches('/')),
+            None => format!("{APP_LINK}{url}"),
+        }
     }
 
     /// Parse and check a pasted link (untrusted text).
     pub fn parse(text: &str) -> Result<Self, String> {
+        const NOT_INVITE: &str = "That isn't a team invite link. Paste the whole link you were sent.";
         let text = text.trim();
-        let query = text
-            .strip_prefix("pm://team/join?")
-            .ok_or("That isn't a team invite link. It starts with pm://team/join.")?;
+        if text.len() > MAX_LINK_LEN {
+            return Err(NOT_INVITE.into());
+        }
+        // The form up to 1.2.1. The same sentence is matched in `lib/sayError.ts` for its translation.
+        if text.to_ascii_lowercase().starts_with("pm://team/join") {
+            return Err(OLD_INVITE.into());
+        }
+        let (head, query) = text.split_once('#').ok_or(NOT_INVITE)?;
+        let head = head.trim_end_matches('/').to_ascii_lowercase();
+        let from_app = head == "potato-workspace://join";
+        if !from_app && !((head.starts_with("https://") || head.starts_with("http://")) && head.ends_with("/join")) {
+            return Err(NOT_INVITE.into());
+        }
         let mut get = std::collections::HashMap::new();
         for pair in query.split('&') {
             let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
@@ -177,6 +200,12 @@ impl InviteLink {
         }
         if link.relay.is_none() == link.folder.is_none() {
             return Err("The invite link names no way to reach the team.".into());
+        }
+        // A web link must sit on the relay it names, so a trusted-looking address cannot lead elsewhere.
+        // (A browser drops a default port from the address bar.)
+        let plain = |a: &str| a.to_ascii_lowercase().replacen(":443/", "/", 1);
+        if !from_app && !link.relay.as_deref().is_some_and(|r| plain(&format!("{}/join", r.trim_end_matches('/'))) == plain(&head)) {
+            return Err("The invite link doesn't add up (its address and its team relay don't match).".into());
         }
         if link.folder.as_deref().is_some_and(is_network_path) {
             // Joining writes into that folder; on Windows a \\host\share path makes the computer

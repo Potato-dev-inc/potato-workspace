@@ -3,6 +3,8 @@
 // are in flight together, and holds reads in a queue so that at most MAX_INFLIGHT of them are on their way to the desktop at once
 // (Tauri registers a JS callback per call, so a burst of 1,800 calls once cost ~900 MB across the WebView2 processes). Writes never wait.
 
+import { READS } from './ipc-reads';
+
 /** Reads that change nothing: two of them with the same arguments, in flight together, are answered by one call. */
 export const SHARED_READS: ReadonlySet<string> = new Set([
   'pane_git_branch',
@@ -18,6 +20,7 @@ export const SHARED_READS: ReadonlySet<string> = new Set([
   'budget_for_pane',
   'keep_going_lineage',
   'get_pane_remote',
+  'get_app_install_info',
 ]);
 /** Reads whose answer is cheap to keep for a moment (a branch name does not change in a second). Any write drops them all. */
 export const BRIEF_CACHE_MS: Readonly<Record<string, number>> = {
@@ -29,6 +32,7 @@ export const BRIEF_CACHE_MS: Readonly<Record<string, number>> = {
   budget_for_pane: 3000,
   keep_going_lineage: 3000,
   get_pane_remote: 3000,
+  get_app_install_info: 60_000,
 };
 /** The per-chat reads that fire when a chat opens: one still waiting in the queue when its chat is left is dropped, never sent. */
 export const PANE_OPEN_READS: ReadonlySet<string> = new Set([
@@ -49,19 +53,12 @@ const QUEUE_WARN_MS = 20_000;
 const JOIN_AGE_MS = 300;
 const WARN_AT = 500;
 const WARN_AFTER_MS = 5000;
-/** Commands that change something or do what the person just asked: never held behind reads. */
-const WRITE =
-  /(^|_)(send|write|start|stop|kill|close|answer|cancel|set|save|delete|remove|create|add|approve|deny|reject|resume|restart|connect|pair|lend|revoke|return|merge|discard|keep|put_back|undo|restore|install|update|rename|move|apply|reset|patch|clear|toggle|dismiss|edit|accept|submit|hold|open|spawn|run)(_|$)/;
 /** A write that happens all the time and cannot change what a kept read says. */
-const QUIET_WRITE = /^(write_pane_input|resize_pane|plugin:event\|emit)$/;
+const QUIET_WRITE = /^(write_pane_input|resize_pane|plugin:event\|emit|usage_snapshot|acp_chat_warm|report_pane_order|presence_cockpit_focus|crew_marks_sync|dock_browser_rect)$/;
 
-/** Names that read even when a word in them looks like a verb (`lend_state`, `keep_going_lineage`). */
-const READ_NAME = /(_list|_state|_status|_lineage|_get|_for_pane)$/;
-
+/** Only a command listed in `READS` (lib/ipc-reads.ts) is a read; anything unknown is a write. */
 export const isWrite = (cmd: string): boolean =>
-  cmd.startsWith('plugin:')
-    ? cmd !== 'plugin:store|get' && cmd !== 'plugin:event|listen' && cmd !== 'plugin:event|unlisten'
-    : !SHARED_READS.has(cmd) && !READ_NAME.test(cmd) && WRITE.test(cmd);
+  cmd.startsWith('plugin:') ? cmd !== 'plugin:store|get' && cmd !== 'plugin:event|listen' && cmd !== 'plugin:event|unlisten' : !READS.has(cmd);
 
 type Invoke = (cmd: string, args?: unknown, options?: unknown) => Promise<unknown>;
 interface Running {
@@ -134,17 +131,19 @@ function pump(): void {
 }
 
 /** The command and chat a call is about; a far PC's call travels as one `devices_request` and names both in its path and body. */
-function aboutCall(cmd: string, args: unknown): { cmd: string; pane: string | null; far: boolean } {
-  const a = (args ?? {}) as { path?: unknown; body?: unknown; paneId?: unknown };
+function aboutCall(cmd: string, args: unknown): { cmd: string; pane: string | null; far: boolean; write: boolean } {
+  const a = (args ?? {}) as { method?: unknown; path?: unknown; body?: unknown; paneId?: unknown };
   if (cmd === 'devices_request' && typeof a.path === 'string') {
     const m = /^\/pclink\/call\/([^/?]+)/.exec(a.path);
     if (m) {
       const body = (a.body ?? {}) as { paneId?: unknown; pane_id?: unknown };
       const id = body.paneId ?? body.pane_id;
-      return { cmd: m[1]!, pane: typeof id === 'string' ? id : null, far: true };
+      return { cmd: m[1]!, pane: typeof id === 'string' ? id : null, far: true, write: isWrite(m[1]!) };
     }
   }
-  return { cmd, pane: typeof a.paneId === 'string' ? a.paneId : null, far: false };
+  // Every other far route says what it does with its method.
+  const write = cmd === 'devices_request' ? a.method !== 'GET' : isWrite(cmd);
+  return { cmd, pane: typeof a.paneId === 'string' ? a.paneId : null, far: false, write };
 }
 
 const onScreen = (pane: string, far: boolean): boolean => activePane !== null && (far ? activePane.endsWith(`:${pane}`) : activePane === pane);
@@ -225,9 +224,9 @@ export function guardInvoke(inner: Invoke): Invoke {
   };
   return (cmd, args, options) => {
     const about = aboutCall(cmd, args);
-    if (isWrite(about.cmd)) {
+    if (about.write) {
       // Any write makes every kept read answer suspect (a store write, a settings patch, a remote-control change).
-      if (!QUIET_WRITE.test(cmd)) recent.clear();
+      if (!QUIET_WRITE.test(about.cmd)) recent.clear();
       return track(cmd, () => inner(cmd, args, options));
     }
     // `options.signal` is ours (Tauri's own options carry only headers): strip it before the real call.

@@ -32,6 +32,11 @@ describe('the message queue', () => {
     expect(rows.map((r) => r.querySelector('.ck-chat-bubble--pending')!.getAttribute('title'))).toEqual(['first one', 'second one']);
   });
 
+  it('reads a waiting question-card answer as "You answered", not as the sentence the app sends', () => {
+    act(() => root.render(<PendingMessages messages={[message('a', 'My answer to "Which?": Lite')]} onCancel={vi.fn()} onHide={vi.fn()} onSendNow={vi.fn()} />));
+    expect(host.querySelector('.ck-chat-bubble--pending')!.textContent).toBe('You answered: Lite');
+  });
+
   it('keeps Send now and Cancel on every row, each for its own message', async () => {
     const onCancel = vi.fn(async (): Promise<string | null> => null);
     const onSendNow = vi.fn();

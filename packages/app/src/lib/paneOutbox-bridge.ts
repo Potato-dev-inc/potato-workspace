@@ -1,6 +1,7 @@
 // The phone's message box transport: the same OutboxTransport the desktop has, over the PC's bridge. Sends and
 // cancels are the `/panes/{id}/messages` routes. Changes arrive as the `pane-outbox` SSE event (PwaApp hands it to
 // `publishBridgeOutbox`); while the box is on screen the list is also read every few seconds, as a fallback.
+import { t } from '../i18n';
 import { errorSentence } from './sayError';
 import type { BridgeClient } from './bridge-types';
 import type { OutboxMessage, OutboxTransport } from './paneOutbox';
@@ -32,7 +33,9 @@ export function bridgeRefusalText(error: unknown, fallback: string): string {
   if (!at) return REACH_FAILED;
   const body = at[1]!.trim();
   try {
-    const parsed = JSON.parse(body) as { error?: unknown };
+    const parsed = JSON.parse(body) as { error?: unknown; code?: unknown };
+    // A go back that would replace newer edits: the phone cannot ask, so it says why in a sentence.
+    if (parsed.code === 'CHANGED_SINCE' || (typeof parsed.error === 'string' && parsed.error.startsWith('CHANGED_SINCE:'))) return t('risk.restore.changedPhone');
     if (typeof parsed.error === 'string' && parsed.error) return parsed.error;
   } catch {
     if (body && !body.startsWith('{')) return body;

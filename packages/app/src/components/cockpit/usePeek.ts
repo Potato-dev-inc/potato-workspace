@@ -3,6 +3,7 @@
 // row (if the keyboard opened it), on a click, a drag, a context menu or a scroll. It never moves focus.
 import { useCallback, useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { PEEK_DELAY_MS, PEEK_GRACE_MS } from './peek-model';
+import { pageZoom } from '../common/Floating';
 
 export interface PeekOpen {
   id: string;
@@ -89,7 +90,10 @@ export function usePeek(enabled = true): PeekControl {
   // A row with no layout (not drawn yet after a reload, or hidden) has a 0,0 box: a card placed from it would sit in the window's corner.
   const placeFor = (el: HTMLElement) => {
     const box = el.getBoundingClientRect();
-    return box.width === 0 && box.height === 0 ? null : peekPosition(box, { width: window.innerWidth, height: window.innerHeight });
+    if (box.width === 0 && box.height === 0) return null;
+    // Rects are window pixels; the card is placed in the page's own (zoomed by Text size) pixels.
+    const z = pageZoom();
+    return peekPosition({ left: box.left / z, right: box.right / z, top: box.top / z }, { width: window.innerWidth / z, height: window.innerHeight / z });
   };
 
   const rowProps: PeekControl['rowProps'] = (id) => ({

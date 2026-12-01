@@ -163,6 +163,17 @@ pub fn set_data_root_for_e2e(root: PathBuf) {
     let _ = E2E_DATA_ROOT.set(root);
 }
 
+/// Whether this process is the end-to-end harness, which rooted app data in its own folder. The unit-test
+/// stand-ins (`test-util`, which an integration test target gets through the dev-dependency) step aside then:
+/// those tests drive the real settings.
+#[cfg(any(test, feature = "test-util"))]
+pub(crate) fn e2e_rooted() -> bool {
+    #[cfg(feature = "dev-fake-tui")]
+    return E2E_DATA_ROOT.get().is_some();
+    #[cfg(not(feature = "dev-fake-tui"))]
+    false
+}
+
 fn app_data_root() -> PathBuf {
     #[cfg(feature = "dev-fake-tui")]
     if let Some(root) = E2E_DATA_ROOT.get() {

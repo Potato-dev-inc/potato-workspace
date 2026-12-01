@@ -340,7 +340,8 @@
 }
 .cockpit .ck-chat-pending .ck-chat-bubble--pending {
   order: 1;
-  flex: 1 1 0;
+  /* A narrow chat or large text: the words keep some room and the buttons move to their own line. */
+  flex: 1 1 8em;
   min-width: 0;
   max-width: none;
   margin: 0;
@@ -348,9 +349,13 @@
   border: none;
   border-radius: 0;
   background: transparent;
+  /* A queued message may wrap to three lines, then ends in "…"; its full text is in the tooltip. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
   font-size: 12.5px;
   color: var(--label);
 }
@@ -362,8 +367,10 @@
 }
 .cockpit .ck-chat-pending .ck-chat-pending-meta {
   order: 2;
-  flex: none;
-  flex-wrap: nowrap;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 2px;
@@ -377,7 +384,8 @@
   padding: 0 6px;
 }
 .cockpit .ck-chat-pending .ck-chat-link {
-  height: 24px;
+  min-height: 24px;
+  white-space: nowrap;
   padding: 0 8px;
   border-radius: 7px;
   color: var(--label-2);

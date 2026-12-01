@@ -1,5 +1,5 @@
 // The dock: the details column to the right of the right panel (the layout of Claude desktop). It is a stack of panes,
-// top to bottom: the Background tasks page or one minion's read-only view, one command's output, the agent browser.
+// top to bottom: the Background tasks page or one minion's read-only view, a file, one command's output, the agent browser.
 // Panes share the height with draggable splitters (sizes remembered in `lib/panel-widths`), a pane folds to its header,
 // the whole column folds to a thin strip, and "fill" lies over the chat and the panel (both stay mounted underneath) so
 // the column has the whole window beside the sidebar. Its state is `lib/task-view`.
@@ -48,6 +48,10 @@ import { DockSplitter } from './DockSplitter';
 import { TaskHeader } from './TaskHeader';
 import { TaskSideView } from './TaskSideView';
 import { TerminalPane } from './TerminalPane';
+import { FileDock } from '../../files/FileDock';
+import { openFileTab } from '../../../lib/file-tabs';
+import { FileGlyph } from './FileGlyph';
+import { baseName } from './railFormat';
 import { WorkflowLive } from '../../crews/WorkflowLive';
 import type { WorkflowModel } from '../../../lib/workflow-model';
 
@@ -71,6 +75,12 @@ export interface TaskColumnProps {
   onOpenWorkflowHelper?: (helperId: string) => void;
   /** "Open the big view" (the crew canvas's Live tab). */
   onOpenWorkflowBig?: () => void;
+  /** The chat can be told about lines of the dock's file. */
+  canTell?: boolean;
+  /** Changes when the agent may have changed a file: the dock's file is read again. */
+  refreshKey?: string;
+  /** The screen has file tabs (the split view has none, so no "Open as tab" there). */
+  fileTabs?: boolean;
 }
 
 const Glyph = ({ d }: { d: string }) => (
@@ -81,11 +91,12 @@ const Glyph = ({ d }: { d: string }) => (
 const GLYPH: Record<DockSlot, string> = {
   workflow: 'M8 3v5M4 12.5V8h8v4.5',
   view: 'M3 4.5h10M3 8h10M3 11.5h6',
+  file: 'M4 2.5h5l3 3v8H4zM9 2.5v3h3',
   terminal: 'M3 4.5 7 8l-4 3.5M8.5 12H13',
   browser: 'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11ZM2.5 8h11M8 2.5c1.6 1.6 2.4 3.4 2.4 5.5S9.6 11.9 8 13.5C6.4 11.9 5.6 10.1 5.6 8S6.4 4.1 8 2.5Z',
 };
 
-export function TaskColumn({ paneId, agentName, agentType, rows, owners, usage, onOpenPane, onStopHelper, onStopJob, jobsApi, workflow = null, onOpenWorkflowHelper, onOpenWorkflowBig }: TaskColumnProps) {
+export function TaskColumn({ paneId, agentName, agentType, rows, owners, usage, onOpenPane, onStopHelper, onStopJob, jobsApi, workflow = null, onOpenWorkflowHelper, onOpenWorkflowBig, canTell = false, refreshKey = '', fileTabs = true }: TaskColumnProps) {
   const t = useT();
   const state = useTaskView(paneId);
   const { dock: chosenDock, split } = usePanelWidths();
@@ -94,7 +105,7 @@ export function TaskColumn({ paneId, agentName, agentType, rows, owners, usage, 
   const dock = dockShown(chosenDock, winW, layout.sidePx, layout.railPx);
   const browserOn = useDockBrowserEnabled();
   // One ref per slot, so a splitter can measure the two panes beside it.
-  const refs = useMemo<Record<DockSlot, RefObject<HTMLDivElement>>>(() => ({ view: createRef<HTMLDivElement>(), workflow: createRef<HTMLDivElement>(), terminal: createRef<HTMLDivElement>(), browser: createRef<HTMLDivElement>() }), []);
+  const refs = useMemo<Record<DockSlot, RefObject<HTMLDivElement>>>(() => ({ view: createRef<HTMLDivElement>(), file: createRef<HTMLDivElement>(), workflow: createRef<HTMLDivElement>(), terminal: createRef<HTMLDivElement>(), browser: createRef<HTMLDivElement>() }), []);
   if (!state) return null;
   const { panes, full, collapsed, folded } = state;
 
@@ -105,6 +116,7 @@ export function TaskColumn({ paneId, agentName, agentType, rows, owners, usage, 
     if (pane.kind === 'workflow') return workflow?.name ? t('wfdock.title', { name: workflow.name }) : t('wfdock.titleNoName');
     if (pane.kind === 'page') return t('task.pageTitle');
     if (pane.kind === 'terminal') return pane.name;
+    if (pane.kind === 'file') return baseName(pane.path);
     if (pane.kind === 'browser') return t('dock.browser');
     return rows.find((r) => r.id === pane.id)?.title ?? t('rail.bg.minion');
   };
@@ -200,6 +212,22 @@ export function TaskColumn({ paneId, agentName, agentType, rows, owners, usage, 
         />
       );
       body = minion ? <TaskSideView key={minion.id} row={minion} parentName={agentName} onStop={onStopHelper} /> : <p className="tk-empty">{t('task.gone')}</p>;
+    } else if (pane.kind === 'file') {
+      header = (
+        <TaskHeader
+          title={slotName(pane)}
+          logo={<FileGlyph name={pane.path} />}
+          {...common}
+          extra={
+            fileTabs && (
+              <button type="button" className="tk-btn" data-testid="file-side-tab" onClick={() => openFileTab(paneId, pane.path)}>
+                {t('files.openAsTab')}
+              </button>
+            )
+          }
+        />
+      );
+      body = <FileDock paneId={paneId} file={pane} canTell={canTell} refreshKey={refreshKey} />;
     } else if (pane.kind === 'terminal') {
       header = <TaskHeader title={pane.name} logo={<span className="tk-glyph"><Glyph d={GLYPH.terminal} /></span>} onBack={() => closeDockPane(paneId, 'terminal')} {...common} />;
       body = <TerminalPane term={pane} onStop={onStopJob} api={jobsApi} />;

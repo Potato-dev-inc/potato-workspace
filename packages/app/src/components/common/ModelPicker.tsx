@@ -146,13 +146,20 @@ export function ModelPicker({ state, value, onChange, defaultWord: defaultWordPr
   const custom = q !== '' && !models.some((m) => m.toLowerCase() === q.toLowerCase()) && !(live ?? []).some((m) => m.name.toLowerCase() === q.toLowerCase());
 
   useEffect(() => {
-    if (open && searchable) box.current?.focus();
-    if (!open) setQuery('');
-  }, [open, searchable]);
+    if (!open) {
+      setQuery('');
+      return undefined;
+    }
+    // Twice, as in the chat's picker: the menu is measured while still hidden, and a hidden box cannot take the focus.
+    box.current?.focus();
+    const frame = requestAnimationFrame(() => box.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
 
   const choose = (next: string) => {
     onChange(next);
     setOpen(false);
+    chipEl.current?.focus();
   };
 
   const liveName = live ? (value ? live.find((m) => m.value === value)?.name : liveDefault?.name) : undefined;

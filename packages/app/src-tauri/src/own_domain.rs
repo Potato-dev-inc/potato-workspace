@@ -10,6 +10,8 @@ use std::time::{Duration, Instant};
 use crate::mobile_tunnel::{interpret_health, ConnectionTest};
 
 pub(crate) const CHECK_TIMEOUT: Duration = Duration::from_secs(6);
+/// Per address: ureq's overall `timeout` does not bound connecting.
+pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 pub(crate) const BODY_CAP: u64 = 64 * 1024;
 
 /// Turn what a person typed (`phone.example.com`, `https://phone.example.com/anything?x=1`) into `https://host[:port]`.
@@ -134,12 +136,19 @@ pub(crate) struct PublicOnly;
 
 impl ureq::Resolver for PublicOnly {
     fn resolve(&self, netloc: &str) -> std::io::Result<Vec<SocketAddr>> {
-        let kept: Vec<SocketAddr> = netloc.to_socket_addrs()?.filter(|a| is_public_ip(a.ip())).collect();
+        let kept = public_ipv4_first(netloc.to_socket_addrs()?);
         if kept.is_empty() {
             return Err(std::io::Error::other("that name does not point to a public address"));
         }
         Ok(kept)
     }
+}
+
+/// The public addresses only, IPv4 first: a PC with broken IPv6 would otherwise wait out each dead address.
+fn public_ipv4_first(found: impl Iterator<Item = SocketAddr>) -> Vec<SocketAddr> {
+    let mut kept: Vec<SocketAddr> = found.filter(|a| is_public_ip(a.ip())).collect();
+    kept.sort_by_key(SocketAddr::is_ipv6);
+    kept
 }
 
 /// A fresh random nonce for one Check.
@@ -148,6 +157,15 @@ pub(crate) fn fresh_nonce() -> String {
     let mut bytes = [0_u8; 16];
     rand::rngs::OsRng.fill_bytes(&mut bytes);
     bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Does a team relay answer on the public address, the way a teammate would ask it? The same limits as [`check`].
+pub fn relay_answers(origin: &str) -> bool {
+    let agent = ureq::AgentBuilder::new().redirects(0).timeout_connect(CONNECT_TIMEOUT).timeout(CHECK_TIMEOUT).resolver(PublicOnly).build();
+    let Ok(resp) = agent.get(&format!("{origin}/v1/health")).call() else { return false };
+    let mut body = String::new();
+    let _ = resp.into_reader().take(BODY_CAP).read_to_string(&mut body);
+    body.contains(pm_relay_protocol::PROTOCOL)
 }
 
 /// Does `<address>/bridge/health?nonce=<fresh>` come from THIS app? The answer must carry `proof`, which only this running
@@ -184,7 +202,7 @@ pub fn verdict_of(status: Option<u16>, transport_error: bool, body: &str, expect
 fn check_with(raw: &str, expected: &dyn Fn(&str) -> String, nonce: &str) -> Result<(ConnectionTest, Verdict), String> {
     let origin = normalize(raw)?;
     let url = format!("{origin}/bridge/health");
-    let agent = ureq::AgentBuilder::new().redirects(0).timeout(CHECK_TIMEOUT).resolver(PublicOnly).build();
+    let agent = ureq::AgentBuilder::new().redirects(0).timeout_connect(CONNECT_TIMEOUT).timeout(CHECK_TIMEOUT).resolver(PublicOnly).build();
     let started = Instant::now();
     let read = |resp: ureq::Response| {
         let mut body = String::new();
@@ -261,6 +279,13 @@ fn plain_failure(status: Option<u16>, transport: Option<&str>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ipv4_comes_first_and_private_addresses_are_dropped() {
+        let found: Vec<SocketAddr> = ["[2606:4700::1111]:443", "10.0.0.1:443", "1.1.1.1:443", "[::1]:443", "8.8.8.8:443"].iter().map(|a| a.parse().unwrap()).collect();
+        let order: Vec<String> = public_ipv4_first(found.into_iter()).iter().map(ToString::to_string).collect();
+        assert_eq!(order, ["1.1.1.1:443", "8.8.8.8:443", "[2606:4700::1111]:443"]);
+    }
 
     #[test]
     fn a_check_says_why_in_one_short_code() {

@@ -8,6 +8,7 @@ import { crewErrorText, crewsApiFor, type Crew, type CrewProblem, type CrewsApi 
 import { Sheet } from '../Sheet';
 import { blockedReason, dropRole, MAX_CREW_NAME, MAX_ROLE_NAME, renameRole, roleLine, setTask } from './model';
 import '../../../styles/cockpit-crews.css';
+import { backendText } from '../../../lib/backendWords';
 
 export function SaveCrewSheet({
   paneId,
@@ -37,6 +38,8 @@ export function SaveCrewSheet({
   /** A saved crew has this name: the person chooses Replace or Rename. */
   const [nameTaken, setNameTaken] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
+  // The task keeps the word {folder}; the person reads and edits a plain phrase in its place.
+  const thisFolder = t('r24.pal.thisFolder');
 
   useEffect(() => {
     if (initial) {
@@ -80,7 +83,7 @@ export function SaveCrewSheet({
         setNameTaken(true);
       } else {
         setProblems(out.errors);
-        if (out.errors.some((e) => !e.role)) setError(out.errors.filter((e) => !e.role).map((e) => e.message).join(' '));
+        if (out.errors.some((e) => !e.role)) setError(out.errors.filter((e) => !e.role).map((e) => backendText(e.message)).join(' '));
       }
     } catch (err) {
       setError(crewErrorText(err));
@@ -96,15 +99,13 @@ export function SaveCrewSheet({
   return (
     <Sheet labelledBy="ck-crew-save-t" role="dialog" className="ck-sheet--crew" onClose={busy ? undefined : onClose}>
       <h2 className="ck-section" id="ck-crew-save-t">
-        {initial ? 'Copy this crew' : 'Save this team'}
+        {initial ? t('r23ui.sheet.copyTitle') : t('r23ui.sheet.saveTitle')}
       </h2>
       {initial ? (
         <p className="ck-sub">{t('r21.sw.editTheCopyThen')}</p>
       ) : (
-        <p className="ck-sub">
-          Saves each agent, its first task and who started whom. The folder becomes <code>{'{folder}'}</code>, so you can start this crew in any folder. Secrets
-          and personal folder names are taken out.
-        </p>
+        /* The placeholder is passed back in as itself: it is the word a crew's task really holds. */
+        <p className="ck-sub">{t('r23ui.sheet.saveAbout', { folder: '{folder}' })}</p>
       )}
 
       {!crew && !error && <p className="ck-sub">{t('r21.sw.readingTheTeam')}</p>}
@@ -135,29 +136,29 @@ export function SaveCrewSheet({
                       maxLength={MAX_ROLE_NAME}
                       onChange={(e) => edit(renameRole(crew, i, e.target.value))}
                       disabled={busy}
-                      aria-label={`Name of role ${i + 1}`}
+                      aria-label={t('r23ui.sheet.roleName', { n: i + 1 })}
                     />
                     <span className="ck-crew-role-meta">
                       {agentName(role.agent_type)} · {roleLine(role)}
                     </span>
                     {role.parent && (
-                      <button type="button" className="ck-btn ck-btn--plain ck-btn--sm" onClick={() => edit(dropRole(crew, i))} disabled={busy} title={`Leave ${role.name} out`}>
-                        Leave out
+                      <button type="button" className="ck-btn ck-btn--plain ck-btn--sm" onClick={() => edit(dropRole(crew, i))} disabled={busy} title={t('r23ui.sheet.leaveOutName', { name: role.name })}>
+                        {t('r23ui.sheet.leaveOut')}
                       </button>
                     )}
                   </div>
                   <textarea
                     className="ck-pr-body ck-crew-role-task"
-                    value={role.task}
-                    onChange={(e) => edit(setTask(crew, i, e.target.value))}
+                    value={role.task.split('{folder}').join(thisFolder)}
+                    onChange={(e) => edit(setTask(crew, i, e.target.value.split(thisFolder).join('{folder}')))}
                     disabled={busy}
                     spellCheck={false}
                     rows={3}
-                    aria-label={`Task of ${role.name || `role ${i + 1}`}`}
+                    aria-label={t('r23ui.sheet.roleTask', { name: role.name || t('r23ui.sheet.roleN', { n: i + 1 }) })}
                   />
                   {own.map((p) => (
                     <p key={p.code} className="ck-changes-error" role="alert">
-                      {p.message}
+                      {backendText(p.message)}
                     </p>
                   ))}
                 </li>
@@ -184,26 +185,26 @@ export function SaveCrewSheet({
       )}
       {nameTaken && (
         <p className="ck-changes-error" role="alert" data-testid="crew-name-taken">
-          A crew with this name exists. Replace it?
+          {t('r23ui.sheet.nameTaken')}
         </p>
       )}
 
       <div className="ck-sheet-actions">
         <button type="button" className="ck-btn ck-btn--secondary" onClick={onClose} disabled={busy} autoFocus>
-          Cancel
+          {t('r23ui.sheet.cancel')}
         </button>
         {nameTaken ? (
           <>
             <button type="button" className="ck-btn ck-btn--secondary" onClick={rename} disabled={busy}>
-              Rename
+              {t('r23ui.sheet.rename')}
             </button>
             <button type="button" className="ck-btn ck-btn--primary" disabled={busy} onClick={() => void save(true)}>
-              {busy ? 'Saving…' : 'Replace'}
+              {busy ? t('r23ui.sheet.saving') : t('r23ui.sheet.replace')}
             </button>
           </>
         ) : (
           <button type="button" className="ck-btn ck-btn--primary" disabled={busy || !crew || !!blocked} onClick={() => void save()}>
-            {busy ? 'Saving…' : 'Save crew'}
+            {busy ? t('r23ui.sheet.saving') : t('r23ui.sheet.save')}
           </button>
         )}
       </div>

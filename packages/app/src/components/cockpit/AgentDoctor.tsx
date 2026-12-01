@@ -11,7 +11,7 @@ import { agentHealthApiFor, type AgentHealth, type AgentHealthApi } from '../../
 import { agentReadiness, type AgentReadiness, type ReadinessState } from '../../lib/agentReadiness';
 import { rememberTest } from '../../lib/setup-checks/test-memory';
 import { useTestMemory } from '../../lib/useAgentReadiness';
-import { ownLoginApiFor, type OwnLogin } from '../settings/agents/ownSignIn';
+import { useOwnLogins } from '../settings/agents/ownSignIn';
 import { agentInstallApi, type AgentInstallApi, type InstallPlan } from '../../lib/agent-install';
 import { CodeText } from '../common/CodeText';
 import { DotSpinner, type DotSpinnerProps } from './DotSpinner';
@@ -155,16 +155,7 @@ export function AgentDoctor({
   const [testing, setTesting] = useState<Set<string>>(new Set());
   // How each agent stands is `agentReadiness`, the same words as the Overview and the Agents cards: from the check, the login read and the kept Tests.
   const tests = useTestMemory();
-  const [logins, setLogins] = useState<OwnLogin[] | null>(null);
-  useEffect(() => {
-    let live = true;
-    Promise.resolve()
-      .then(() => ownLoginApiFor(host).states())
-      .then((l) => live && setLogins(l), () => undefined);
-    return () => {
-      live = false;
-    };
-  }, [host, rows]);
+  const logins = useOwnLogins(host, rows);
   const standingOf = (r: AgentHealth): AgentReadiness => agentReadiness(r.id, { health: rows ?? [], logins, tests });
 
   const load = useCallback(() => {
@@ -451,7 +442,7 @@ export function AgentDoctor({
                               )}
                               {r.state !== 'not_installed' && r.login_hint && (
                                 <p className="ck-doctor-hint">
-                                  <CodeText text={r.login_hint} />
+                                  <CodeText text={backendText(r.login_hint)} />
                                 </p>
                               )}
                             </details>

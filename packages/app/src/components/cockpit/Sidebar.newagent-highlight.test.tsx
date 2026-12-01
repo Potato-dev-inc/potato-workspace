@@ -65,4 +65,9 @@ describe('sidebar highlight', () => {
     await act(async () => root.render(<Sidebar c={api()} onOpenPalette={() => undefined} newAgentOpen />));
     expect(lit()).toBe(0);
   });
+
+  it('lights neither the open chat nor Inbox under a page from the More menu (Project, Scores...)', async () => {
+    await act(async () => root.render(<Sidebar c={api()} onOpenPalette={() => undefined} mainPageOpen />));
+    expect(host.querySelectorAll('.ck-row.is-active')).toHaveLength(0);
+  });
 });

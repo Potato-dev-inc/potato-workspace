@@ -13,7 +13,8 @@ const s: HarnessScenario = {
     await dom.sleep(700);
     await dom.click('button.ck-side-new--primary');
     await dom.waitFor('[data-testid="na-ask"]');
-    await dom.waitFor('.ck-na-row [data-testid="where-pill"]');
+    await dom.click('[data-testid="na-more"]');
+    await dom.waitFor('.ck-na-menu [data-testid="where-pill"]');
     await dom.click('[data-testid="where-pill"]');
     await dom.waitFor('.dev-where-menu');
     await dom.sleep(400);

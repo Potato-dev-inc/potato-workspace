@@ -30,8 +30,8 @@ pub use started_as::{decide as decide_started_as, parse_asked, StartedAgentKind,
 pub use pm_core::agent_run_mode::decorate_listing;
 #[cfg(test)]
 pub use pm_core::agent_run_mode::agent_fields;
-pub use store::{set_started_agent_kind, set_started_agent_types, started_agent_kind, started_agent_types};
-pub use store::{close_helpers_with_agent, helper_visibility, keep_helpers_open, keep_helpers_open_chosen, most_helpers_at_once, set_close_helpers_with_agent, set_most_helpers_at_once, set_stall_minutes, stall_minutes, set_for_agent, set_helper_visibility, set_keep_helpers_open, setting_for};
+pub use store::{started_agent_kind, started_agent_types};
+pub use store::{close_helpers_with_agent, helper_visibility, keep_helpers_open, keep_helpers_open_chosen, most_helpers_at_once, set_close_helpers_with_agent, set_most_helpers_at_once, set_stall_minutes, stall_minutes, set_for_agent, set_keep_helpers_open, setting_for};
 #[cfg(test)]
 pub use store::{with_test_env, TestEnv};
 #[cfg(feature = "dev-fake-tui")]

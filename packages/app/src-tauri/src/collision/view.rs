@@ -44,10 +44,22 @@ fn build(alert: &Alert, clean: &dyn Fn(&str) -> String, home: Option<&str>) -> A
         let cleaned = clean(&home_as_tilde(&sanitize(raw), home));
         cut(&flatten(&mask_emails(&cleaned)), max)
     };
-    let names: [String; 2] = [
+    let mut names: [String; 2] = [
         scrub(&alert.panes[0].label, MAX_NAME_CHARS),
         scrub(&alert.panes[1].label, MAX_NAME_CHARS),
     ];
+    // Two chats with one title: tell them apart by when each started (the Open buttons and the sentences all read `names`).
+    if names[0] == names[1] {
+        for (name, pane) in names.iter_mut().zip(&alert.panes) {
+            if let Some(at) = chrono::DateTime::from_timestamp_millis(pane.created_ms as i64) {
+                name.push_str(&format!(" (started {})", at.with_timezone(&chrono::Local).format("%H:%M")));
+            }
+        }
+        if names[0] == names[1] {
+            names[0].push_str(" (1)");
+            names[1].push_str(" (2)");
+        }
+    }
     let name_refs = [names[0].as_str(), names[1].as_str()];
     let paths: Vec<String> = alert
         .files
@@ -293,7 +305,7 @@ mod tests {
         assert_eq!(v.place, "In the same folder.");
         assert_eq!(
             v.detail,
-            "They can overwrite each other. Changed while both worked: src/a.ts, src/b.ts."
+            "They can overwrite each other. Changed recently: src/a.ts, src/b.ts."
         );
         assert_eq!(
             v.advice.as_deref(),
@@ -440,6 +452,19 @@ mod tests {
         );
         let v = view_home_for_test(&alert, Some(r"C:\Users\you"));
         assert_eq!(v.files[0].path, r"~\proj\a.ts");
+    }
+
+    #[test]
+    fn two_chats_with_one_title_get_told_apart() {
+        let mut alert = clash_copies(How::BothNew);
+        alert.panes[0].label = "Same title".into();
+        alert.panes[1].label = "Same title".into();
+        alert.panes[0].created_ms = 1_700_000_000_000;
+        alert.panes[1].created_ms = 1_700_000_060_000;
+        let v = view_home_for_test(&alert, None);
+        assert_ne!(v.sides[0].label, v.sides[1].label);
+        assert!(v.sides[0].label.starts_with("Same title (started "), "{}", v.sides[0].label);
+        assert!(v.title.contains("(started "));
     }
 
     fn view_home_for_test(alert: &Alert, home: Option<&str>) -> AlertView {

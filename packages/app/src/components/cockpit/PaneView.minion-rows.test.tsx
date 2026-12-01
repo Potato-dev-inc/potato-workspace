@@ -61,6 +61,7 @@ let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
   window.localStorage.clear();
+  window.localStorage.setItem('pm.sessionRail.open', '1'); // the right panel is closed until asked for
   Object.defineProperty(window, 'innerWidth', { value: 1500, configurable: true });
   resetTaskViews();
   (window as unknown as { __TAURI_INTERNALS__: object }).__TAURI_INTERNALS__ = {};

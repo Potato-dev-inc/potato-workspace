@@ -5,6 +5,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { parseChatMarkdown, type Align, type Block, type Inline, type ListBlock, type ListItem } from '../../lib/chatMarkdown';
 import { FoldButton, useFold } from './chatFold';
 import { ChatPicture } from './ChatPicture';
+import { FileRef, InLink } from './FileRef';
 import '../../styles/chat-copy.css';
 import '../../styles/chat-agent-cards.css';
 
@@ -220,6 +221,8 @@ function renderTable(table: Extract<Block, { kind: 'table' }>, key: number): Rea
   );
 }
 
+const CODE_CLASS = 'ck-chat-md-code rounded border border-pm-border bg-pm-panel';
+
 function renderInlines(nodes: Inline[]): ReactNode[] {
   return nodes.map((node, k) => renderInline(node, k));
 }
@@ -232,19 +235,22 @@ function renderInline(node: Inline, key: number): ReactNode {
       return <br key={key} />;
     case 'code':
       return (
-        <code key={key} className="ck-chat-md-code rounded border border-pm-border bg-pm-panel">
-          {node.text}
-        </code>
+        <FileRef key={key} written={node.text} inside={<code className={CODE_CLASS}>{node.text.replace(/^.*[\\/](?=.)/, '')}</code>}>
+          <code className={CODE_CLASS}>{node.text}</code>
+        </FileRef>
       );
     case 'strong':
       return <strong key={key}>{renderInlines(node.children)}</strong>;
     case 'em':
       return <em key={key}>{renderInlines(node.children)}</em>;
     case 'link':
+      // A web address is never a file (`fileRefOf` refuses it); its words stay free of file buttons.
       return (
-        <LinkNode key={key} url={node.url}>
-          {renderInlines(node.children)}
-        </LinkNode>
+        <FileRef key={key} written={node.url} link>
+          <LinkNode url={node.url}>
+            <InLink.Provider value>{renderInlines(node.children)}</InLink.Provider>
+          </LinkNode>
+        </FileRef>
       );
     case 'image':
       return <ChatPicture key={key} alt={node.alt} path={node.path} />;

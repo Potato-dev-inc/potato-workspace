@@ -55,13 +55,18 @@ pub fn set_from_task(pane_id: &str, agent_type: &str, task: &str) -> bool {
     if !crate::tui::is_agent_backend(agent_type) {
         return false;
     }
-    let Some(title) = derive_title(task) else { return false };
+    derive_title(task).is_some_and(|title| offer(pane_id, title, false))
+}
+
+/// Gives the pane `title` unless it has one already. No agent check: the caller knows it is a chat or an agent.
+pub fn offer(pane_id: &str, title: String, user_set: bool) -> bool {
     let mut store = STORE.lock();
     let entry = store.entry(pane_id.to_string()).or_default();
     if entry.title.is_some() {
         return false;
     }
     entry.title = Some(title);
+    entry.user_set = user_set;
     entry.capture = None;
     true
 }
@@ -180,6 +185,15 @@ mod tests {
         let quiet = "store-test-task-quiet";
         assert!(!set_from_task(quiet, AGENT, "ok"));
         assert_eq!(get(quiet), None);
+    }
+
+    #[test]
+    fn an_offered_title_never_replaces_one_and_keeps_whose_it_is() {
+        let id = "store-test-offer";
+        assert!(offer(id, "my plan".into(), true));
+        assert!(is_user_set(id));
+        assert!(!offer(id, "derived".into(), false));
+        assert_eq!(get(id).as_deref(), Some("my plan"));
     }
 
     #[test]

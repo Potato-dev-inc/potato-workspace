@@ -81,7 +81,7 @@ describe('fixPreviewLines', () => {
 
   it('adds the note as one line, trimmed', () => {
     const lines = fixPreviewLines(ITEM, '  Check the rounding.  ');
-    expect(lines[lines.length - 1]).toBe('Note: Check the rounding.');
+    expect(lines[lines.length - 1]).toBe('Check the rounding.');
   });
 
   it('shows at most three file names and says how many more', () => {
@@ -106,7 +106,7 @@ describe('FixSheet', () => {
     const onDone = vi.fn();
     await render(<FixSheet item={ITEM} api={{ fix }} onDone={onDone} onCancel={vi.fn()} />);
     type('Check the rounding');
-    expect(host.querySelector('.ck-rd-fix-preview')?.textContent).toContain('Note: Check the rounding');
+    expect(host.querySelector('.ck-rd-fix-preview')?.textContent).toContain('Check the rounding');
     await act(async () => {
       buttonWith('Put in chat')!.click();
     });

@@ -88,9 +88,23 @@ test("a linked PC does not take over the relay's routes, and a link secret is ne
 
 // ----------------------------------------------------------------------------------- invites
 
+test("the /join page is the shared static file, allowed to run only its own script and style", async () => {
+  const page = await raw(HOOKS, "/join");
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  const csp = page.headers.get("content-security-policy");
+  assert.match(csp, /^default-src 'none';/);
+  for (const tag of ["style", "script"]) {
+    const body = html.split(`<${tag}>`)[1].split(`</${tag}>`)[0];
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body));
+    assert.ok(csp.includes(`${tag}-src 'sha256-${Buffer.from(digest).toString("base64")}'`), tag);
+  }
+  assert.ok(html.includes('go.href = "potato-workspace://join" + hash'));
+});
+
 test("an invite link: made by a team device, peeked without burning, claimed once", async () => {
   const { api, team } = await newTeam(HOOKS);
-  const payload = JSON.stringify({ link: "pm://team/join?v=1&t=x", code: "ABCD-EFGH" });
+  const payload = JSON.stringify({ link: "https://relay.example.com/join#v=1&t=x", code: "ABCD-EFGH" });
   const made = await makeInvite(api, team, { payload, team_name: "Design <b>crew</b>", inviter: "Ren", ttl_ms: 3_600_000 });
   assert.equal(made.status, 201, made.text);
   assert.match(made.json.code, CODE);

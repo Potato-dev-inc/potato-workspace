@@ -111,7 +111,9 @@ let root: Root;
 beforeEach(() => {
   (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
   window.localStorage.clear();
-  box = document.createElement('div');
+  // The right panel is closed until asked for; these screens compare it, so it is open.
+  window.localStorage.setItem('pm.sessionRail.open', '1');
+  box =document.createElement('div');
   box.className = 'cockpit';
   document.body.appendChild(box);
   root = createRoot(box);
@@ -198,11 +200,11 @@ describe('sameness: the chat screen is the same HTML on this PC and on another P
     expect(far.dom.textContent).toContain(`Not on ${NAME} yet.`);
   });
 
-  it('P4a: on a far PC of this version Ask aside and Share are the normal controls, switched on', async () => {
+  it('P4a: on a far PC of this version Side question and Share are the normal controls, switched on', async () => {
     sent.length = 0;
     const far = await render(farNow, true);
     const buttons = [...far.dom.querySelectorAll<HTMLButtonElement>('button')];
-    const aside = buttons.find((b) => b.textContent === 'Ask aside')!;
+    const aside = buttons.find((b) => b.textContent === 'Side question')!;
     const share = buttons.find((b) => b.getAttribute('aria-haspopup') === 'menu' && b.textContent === 'Share')!;
     expect(aside.disabled).toBe(false);
     expect(share.disabled).toBe(false);

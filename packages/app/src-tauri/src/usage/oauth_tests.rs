@@ -234,9 +234,55 @@ fn a_429_backs_off_and_the_last_numbers_stay_with_their_age() {
     let _ = std::fs::remove_dir_all(user);
 }
 
+/// An old access token with nothing to renew it.
+fn without_refresh(expires_at: u64) -> PathBuf {
+    let user = claude_home(expires_at);
+    let body = format!("{{\"claudeAiOauth\":{{\"accessToken\":\"{TOKEN}\",\"expiresAt\":{expires_at}}}}}");
+    std::fs::write(user.join(".claude").join(".credentials.json"), body).unwrap();
+    user
+}
+
+fn own(user: &Path, state: &State) -> crate::usage::OwnSignIn {
+    let scheme = crate::tui::AccountScheme { home_env: "CLAUDE_CONFIG_DIR".into(), extra_env: vec![], login_hint: String::new(), credential_files: vec![".credentials.json".into()], default_home: String::new() };
+    let claude = AgentUsage { id: "claude".into(), label: "Claude".into(), source: spec(), scheme: Some(scheme) };
+    own_sign_ins(&[claude], &|_| None, Some(user), &NoProbe, &state.lock()).remove(0)
+}
+
+#[test]
+fn my_own_idle_sign_in_with_a_refresh_token_is_not_called_expired() {
+    let user = claude_home(T0 * 1000 - 1);
+    let http = Scripted::new(vec![]);
+    let state = State::default();
+    let snap = run(&user, &http, &state, at(T0), true);
+    assert_eq!(http.calls(), 0, "an expired token is never sent");
+    assert_eq!(snap.rows[0].state, "unknown");
+    let login = own(&user, &state);
+    assert_eq!((login.state, login.expired), ("signed_in", false));
+    let _ = std::fs::remove_dir_all(user);
+}
+
+#[test]
+fn a_refused_sign_in_reads_expired_on_the_login_read_until_the_person_signs_in_again() {
+    let user = claude_home(99_999_999_999_999);
+    let http = Scripted::new(vec![Fetch::Unauthorized, Fetch::Ok(serde_json::from_str(ANSWER).unwrap())]);
+    let state = State::default();
+    // Before the first usage read nothing is known against it.
+    assert!(!own(&user, &state).expired);
+    assert_eq!(run(&user, &http, &state, at(T0), false).rows[0].state, "expired");
+    assert!(own(&user, &state).expired);
+    // A new sign-in rewrites the file: the login read says so at once, and the next refresh asks again despite the backoff.
+    let file = user.join(".claude").join(".credentials.json");
+    let later = std::fs::metadata(&file).unwrap().modified().unwrap() + std::time::Duration::from_secs(5);
+    std::fs::File::options().write(true).open(&file).unwrap().set_modified(later).unwrap();
+    assert!(!own(&user, &state).expired);
+    assert_eq!(run(&user, &http, &state, at(T0 + 1), true).rows[0].state, "ok");
+    assert_eq!(http.calls(), 2);
+    let _ = std::fs::remove_dir_all(user);
+}
+
 #[test]
 fn an_expired_token_is_never_sent_and_shows_sign_in_expired() {
-    let user = claude_home(T0 * 1000 - 1);
+    let user = without_refresh(T0 * 1000 - 1);
     let http = Scripted::new(vec![]);
     let state = State::default();
     let snap = run(&user, &http, &state, at(T0), true);
@@ -384,7 +430,7 @@ fn a_lend_sign_in_is_called_expired_only_when_renewing_did_not_help() {
 
 #[test]
 fn my_own_sign_in_is_never_renewed_by_the_usage_bar() {
-    let user = claude_home(T0 * 1000 - 1);
+    let user = without_refresh(T0 * 1000 - 1);
     let http = Scripted::new(vec![]);
     let state = State::default();
     let renew = |_: &str| -> bool { panic!("only a lend sign-in is renewed") };

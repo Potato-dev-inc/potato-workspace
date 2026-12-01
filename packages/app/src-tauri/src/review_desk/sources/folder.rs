@@ -55,7 +55,7 @@ pub fn from_turns(
                 .map(|(turn, _)| turn)
                 .filter(|turn| turn.pane_id == pane.id)
                 .filter(|turn| turn.ended_at_ms > watermark && turn.ended_at_ms >= floor)
-                .filter(|turn| turn.end.kind == "idle")
+                .filter(|turn| matches!(turn.end.kind.as_str(), "idle" | "stopped"))
                 .filter(|turn| turn.files.as_ref().is_some_and(|files| files.count > 0))
                 .collect();
             item_of(pane, &waiting, turns, panes, checkpoints)
@@ -122,6 +122,7 @@ fn item_of(
         keep: Keep::Mark { pane_id: pane.id.clone(), through_ms: last.ended_at_ms },
         throw: throw_of(pane, first, count, turns, panes, checkpoints),
         fix: if alive { Ok(pane.id.clone()) } else { Err("The agent's pane is closed.".to_string()) },
+        also_changed: also_changed(pane, first.started_at_ms, turns, panes),
     })
 }
 
@@ -149,7 +150,7 @@ fn throw_of(
     };
     // Rule 3: no other pane sharing this folder changed files after this work started.
     if changed_since(pane, first.started_at_ms, turns, panes) {
-        return no("Another agent changed this folder after this. Use History to undo.");
+        return no("Another agent changed this folder since this work started. Use History to undo.");
     }
     Throw::Restore { pane_id: pane.id.clone(), checkpoint_id, files }
 }
@@ -172,6 +173,33 @@ fn changed_since(
                     && turn.files.as_ref().is_some_and(|files| files.count > 0)
             })
     })
+}
+
+/// The other chats working in this folder (or inside it) with a turn that changed files while this item's list
+/// was being made: between its first start and this pane's last end.
+fn also_changed(
+    pane: &PaneFacts,
+    since: u64,
+    turns: &[(TurnSummary, Option<PathBuf>)],
+    panes: &[PaneFacts],
+) -> Vec<(String, String)> {
+    let own = turns.iter().filter(|(turn, copy)| copy.is_none() && turn.pane_id == pane.id);
+    let until = own.map(|(turn, _)| turn.ended_at_ms).max().unwrap_or(since);
+    panes
+        .iter()
+        // A chat in a parent folder is left out: its files may be outside this list.
+        .filter(|other| other.id != pane.id && workspace_covers(&pane.cwd, &other.cwd))
+        .filter(|other| {
+            turns.iter().any(|(turn, copy)| {
+                copy.is_none()
+                    && turn.pane_id == other.id
+                    && turn.ended_at_ms > since
+                    && turn.started_at_ms < until
+                    && turn.files.as_ref().is_some_and(|files| files.count > 0)
+            })
+        })
+        .map(|other| (other.id.clone(), plain_line(&other.title, TITLE_MAX)))
+        .collect()
 }
 
 /// `"3/5 passed"` gives 3 of 5. `none configured`, or any other text, gives no checks.
@@ -405,7 +433,7 @@ mod tests {
         let items = from_turns(&after, &panes, &Marks::empty(), &saved, NOW);
         assert_eq!(
             only(&items, "folder:pA:").throw,
-            Throw::No { why: "Another agent changed this folder after this. Use History to undo.".to_string() }
+            Throw::No { why: "Another agent changed this folder since this work started. Use History to undo.".to_string() }
         );
 
         // The same change, but it ended before pane A's work started: allowed.
@@ -423,6 +451,35 @@ mod tests {
         ];
         let items = from_turns(&no_files, &panes, &Marks::empty(), &saved, NOW);
         assert!(matches!(only(&items, "folder:pA:").throw, Throw::Restore { .. }));
+    }
+
+    #[test]
+    fn other_chats_that_changed_this_folder_during_the_work_are_named() {
+        let turns = vec![
+            (turn("pA", 1, T0, T0 + 10, &["a.ts"], 1), None),
+            (turn("pA", 2, T0 + 40, T0 + 50, &["a.ts"], 1), None),
+            // Between pane A's turns, inside its folder.
+            (turn("pB", 1, T0 + 20, T0 + 30, &["b.ts"], 1), None),
+            // Before the work, after the work, no files, a parent folder, another folder: none of these.
+            (turn("pC", 1, T0 - 20, T0 - 10, &["c.ts"], 1), None),
+            (turn("pD", 1, T0 + 60, T0 + 70, &["d.ts"], 1), None),
+            (turn("pE", 1, T0 + 20, T0 + 30, &[], 0), None),
+            (turn("pF", 1, T0 + 20, T0 + 30, &["f.ts"], 1), None),
+            (turn("pG", 1, T0 + 20, T0 + 30, &["g.ts"], 1), None),
+        ];
+        let panes = vec![
+            pane("pA", APP, true),
+            pane("pB", SUB, true),
+            pane("pC", APP, true),
+            pane("pD", APP, true),
+            pane("pE", APP, true),
+            pane("pF", r"C:\Users\you", true),
+            pane("pG", OTHER, true),
+        ];
+        let item = only(&from_turns(&turns, &panes, &Marks::empty(), &saved, NOW), "folder:pA:");
+        assert_eq!(item.also_changed, [("pB".to_string(), "Title pB".to_string())]);
+        // An item with the note never offers Throw away, so no confirmation has to repeat it.
+        assert!(matches!(item.throw, Throw::No { .. }));
     }
 
     #[test]

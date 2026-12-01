@@ -3,6 +3,8 @@ import type { PanePrompt, TurnSummary } from '../../lib/cockpit-api';
 import { PEEK_DELAY_MS } from './peek-model';
 import { peekModel, type PeekInput } from './peek-model';
 import { peekPosition } from './usePeek';
+import { setLanguagePref } from '../../i18n';
+import { useEnglish } from '../../i18n/test-utils';
 
 const turn = (over: Partial<TurnSummary> = {}): TurnSummary => ({
   paneId: 'p',
@@ -21,6 +23,12 @@ const turn = (over: Partial<TurnSummary> = {}): TurnSummary => ({
 const base: PeekInput = { status: 'idle', activity: undefined, since: undefined, now: 600_000, lastTurn: undefined, usage: null, prompt: null };
 
 describe('peekModel', () => {
+  it('says the last turn in zh-TW', () => {
+    setLanguagePref('zh-TW', false);
+    expect(peekModel({ ...base, lastTurn: turn({ sentence: 'OpenCode made no file changes, now idle.' }) }).lastLine).toBe('OpenCode 沒有改動檔案，完成。');
+    useEnglish();
+  });
+
   it('opens after 400 ms', () => {
     expect(PEEK_DELAY_MS).toBe(400);
   });

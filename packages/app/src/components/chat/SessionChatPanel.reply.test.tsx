@@ -15,6 +15,7 @@ vi.mock('@tauri-apps/api/event', () => ({ listen: (...a: unknown[]) => listen(..
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...a: unknown[]) => invoke(...a) }));
 
 import type { OutboxMessage } from '../../lib/paneOutbox';
+import { resetDraftAsks } from '../../lib/point-api';
 import { SessionChatPanel } from './SessionChatPanel';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -36,6 +37,7 @@ beforeEach(() => {
   invoke.mockReset();
   listen.mockClear();
   handlers.clear();
+  resetDraftAsks();
   invoke.mockImplementation(async (cmd: string, args: Record<string, unknown>) => {
     if (cmd === 'session_chat_open') return { available: true, reason: null, items: [], source: 'file' };
     if (cmd === 'pane_messages_list') return [];

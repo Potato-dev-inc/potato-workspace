@@ -18,7 +18,7 @@ import { CapChips } from './CapChips';
 import { CardSignIn } from './CardSignIn';
 import { forgetTest } from '../../../lib/setup-checks/test-memory';
 import { useTestMemory } from '../../../lib/useAgentReadiness';
-import { ownLoginApi, ownLoginApiFor, type OwnLogin } from './ownSignIn';
+import { ownLoginApi, ownLoginApiFor, signOutOwnLogin, watchOwnLogins, type OwnLogin } from './ownSignIn';
 import { nextStep, rowReadiness, type AgentRow } from './useAgentRows';
 
 export interface CardApis {
@@ -26,6 +26,8 @@ export interface CardApis {
   usage: UsageApi;
   /** How each agent's own login stands. Absent (tests, no desktop): every card says it cannot tell. */
   logins?: (fresh?: boolean) => Promise<OwnLogin[]>;
+  /** Signs out the agent's own login. Absent (another PC, tests): that stays inside the agent. */
+  signOutOwn?: (agentId: string) => Promise<void>;
   /** The hidden sign-in pane of an agent (and account); tests give a fake. */
   signIn?: (agentId: string, accountId?: string | null) => ChatSignIn;
   /** Whether the sign-in is really done (rejects while it is not); tests give a fake. */
@@ -33,7 +35,7 @@ export interface CardApis {
   /** How often the card looks for the proof (tests make it short). */
   pollMs?: number;
 }
-export const defaultCardApis: CardApis = { accounts: tauriAccountsApi, usage: usageApi, logins: ownLoginApi.states, signIn: desktopAgentSignIn, check: signedInNow };
+export const defaultCardApis: CardApis = { accounts: tauriAccountsApi, usage: usageApi, logins: ownLoginApi.states, signOutOwn: signOutOwnLogin, signIn: desktopAgentSignIn, check: signedInNow };
 
 const noAccounts: AccountsApi = {
   list: async () => ({ accounts: [], borrowed: [] }) as unknown as Awaited<ReturnType<AccountsApi['list']>>,
@@ -81,13 +83,20 @@ export function useCardData(apis: CardApis) {
   };
   useEffect(() => {
     refresh();
+    // Another PC's cards (their own `logins`) are not this PC's usage events' business.
+    if (apis.logins !== defaultCardApis.logins) return undefined;
+    return watchOwnLogins(() => void apis.logins?.(false).then(setLogins).catch(() => undefined));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [apis]);
   useEffect(() => {
     if (loginReads === null) return;
     apis.usage
       .snapshot(false, loginReads)
-      .then((s) => setUsage(s.rows))
+      .then((s) => {
+        setUsage(s.rows);
+        // That read may have just found a login that ran out: the login read says so only after it.
+        apis.logins?.(false).then(setLogins).catch(() => undefined);
+      })
       .catch(() => undefined);
   }, [apis, loginReads]);
   return { accounts, usage, logins, refresh };
@@ -119,9 +128,10 @@ export function AgentCard({
   const cli = row.caps !== null && terminalOnly(row.caps);
   const tests = useTestMemory();
   // ONE answer for the header and the Sign-in row below it (`agentReadiness`): they cannot disagree.
-  const standing = rowReadiness(row, logins, tests, usage);
+  const standing = rowReadiness(row, logins, tests);
   const step = nextStep(row, standing);
-  const own = standing.state === 'ready' || standing.state === 'signed_in' ? 'in' : standing.state === 'needs_sign_in' ? 'out' : 'cant';
+  // "Ready" with no Test time is an agent that cannot be tested and whose sign-in was not read: the row claims neither.
+  const own = (standing.state === 'ready' && standing.at) || standing.state === 'signed_in' ? 'in' : standing.state === 'needs_sign_in' ? 'out' : 'cant';
   // The sign-in a Sign out can act on: my first extra account for this agent (never a lend or borrowed one).
   const account = accountsFor(accounts, row.id).filter((a) => !a.lend_only && !a.borrowed)[0];
   const accountState = account?.login_state;
@@ -147,7 +157,28 @@ export function AgentCard({
   };
   const who = account?.label ?? row.label;
 
+  // With no extra account, Sign out means the agent's own login, when the app can run its sign-out.
+  const ownOut = !account && logins?.find((l) => l.agent_id === row.id)?.can_sign_out ? apis.signOutOwn : undefined;
+
   const doSignOut = async () => {
+    if (ownOut) {
+      setAsking(false);
+      setBusy(true);
+      setMessage(null);
+      try {
+        await ownOut(row.id);
+        setMessage({ text: t('agentCard.signedOutOwn', { label: row.label }), error: false });
+        requestUsageRefresh();
+        // A Test from before the sign-out no longer speaks for it.
+        forgetTest(row.id);
+        onChanged(true);
+      } catch (err) {
+        setMessage({ text: errorSentence(err), error: true });
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     if (!account) return;
     setAsking(false);
     setBusy(true);
@@ -162,7 +193,9 @@ export function AgentCard({
     }
   };
 
-  const signOutOff = !account || busy || accountState === 'signed_out' || accountState === 'unknown';
+  // One sign button: Sign out only when signed in (the extra account's state when there is one, else the agent's own login).
+  const signedIn = account ? accountState === 'signed_in' : own === 'in';
+  const signOutOff = busy || (!account && !ownOut);
   const stateWords = accountState === 'signed_in' ? ` · ${t('accounts.stateIn')}` : accountState === 'signed_out' ? ` · ${t('accounts.stateOut')}` : '';
   return (
     <section className="ag-card" data-testid={`agent-row-${row.id}`} data-agent={row.id} data-installed={row.installed ? 'true' : 'false'} data-signin={session ? 'open' : undefined} aria-label={row.label}>
@@ -214,20 +247,22 @@ export function AgentCard({
           </Btn>
         ) : (
           <>
-            <Btn
-              small
-              primary={own === 'out'}
-              disabled={session !== null}
-              className="ag-step"
-              data-testid={`card-signin-${row.id}`}
-              aria-label={t('agentList.stepAria', { step: t('agentList.step.signin'), label: row.label })}
-              onClick={() => void startSignIn()}
-            >
-              {t('agentList.step.signin')}
-            </Btn>
-            {asking ? (
+            {!signedIn && (
+              <Btn
+                small
+                primary={own === 'out'}
+                disabled={session !== null}
+                className="ag-step"
+                data-testid={`card-signin-${row.id}`}
+                aria-label={t('agentList.stepAria', { step: t('agentList.step.signin'), label: row.label })}
+                onClick={() => void startSignIn()}
+              >
+                {t('agentList.step.signin')}
+              </Btn>
+            )}
+            {signedIn && asking && (
               <span className="ag-card-ask" role="group" aria-label={t('accounts.signOutAsk', { label: who })}>
-                <span>{t('accounts.signOutAsk', { label: who })}</span>
+                <span>{t(ownOut ? 'agentCard.signOutOwnAsk' : 'accounts.signOutAsk', { label: who })}</span>
                 <Btn small disabled={busy} data-testid={`card-signout-yes-${row.id}`} onClick={() => void doSignOut()}>
                   {t('accounts.signOutYes')}
                 </Btn>
@@ -235,11 +270,12 @@ export function AgentCard({
                   {t('accounts.signOutNo')}
                 </Btn>
               </span>
-            ) : (
+            )}
+            {signedIn && !asking && (
               <Btn
                 small
                 disabled={signOutOff}
-                title={account ? t('accounts.signOutTip') : t('agentCard.signOutOwn')}
+                title={account ? t('accounts.signOutTip') : ownOut ? undefined : t('agentCard.signOutOwn')}
                 aria-label={t('agentCard.signOutAria', { label: row.label })}
                 data-testid={`card-signout-${row.id}`}
                 onClick={() => setAsking(true)}
@@ -255,7 +291,7 @@ export function AgentCard({
           </>
         )}
       </div>
-      {standing.state !== 'not_installed' && !account && (
+      {standing.state !== 'not_installed' && signedIn && !account && !ownOut && (
         <p className="ag-card-why" data-testid={`card-why-${row.id}`}>
           {t('agentCard.signOutOwn')}
         </p>

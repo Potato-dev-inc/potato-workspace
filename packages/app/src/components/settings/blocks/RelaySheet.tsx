@@ -3,7 +3,11 @@
 import { errorSentence } from '../../../lib/sayError';
 import { en } from '../../../i18n/en';
 import { useT } from '../../../i18n';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { SETTINGS_WINDOW } from '../../../lib/sheet-host';
+import '../../../styles/settings.css';
+import '../../../styles/join-popup-cockpit.css';
 import { tauri } from '../../../lib/tauri';
 import type { CloudflareAccount, RelayDeployStep, TeamApi } from '../../../lib/team';
 import { Btn, FieldInput, FieldSelect, Note } from '../settings-ui';
@@ -38,6 +42,13 @@ export function ExternalLink({ href, children }: { href: string; children: React
       {children}
     </a>
   );
+}
+
+/** The sheet from anywhere: over the Settings window when there is one, else in its own layer with the Settings look. */
+export function HostedRelaySheet(props: ComponentProps<typeof RelaySheet>) {
+  const windowEl = document.querySelector(SETTINGS_WINDOW);
+  const sheet = <RelaySheet {...props} />;
+  return windowEl ? createPortal(sheet, windowEl) : createPortal(<div className="settings jl-host">{sheet}</div>, document.body);
 }
 
 export function RelaySheet({ api, onDone, onClose }: { api: TeamApi; onDone: (url: string) => void; onClose: () => void }) {

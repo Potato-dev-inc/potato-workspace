@@ -4,6 +4,15 @@
 import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useState } from 'react';
 
+/** Once Labs switches, now always on: a saved `false` is ignored (Rust does not read it either). */
+export const ALWAYS_ON = {
+  agent_browser_enabled: true,
+  project_guide_enabled: true,
+  dock_browser_enabled: true,
+  crews_enabled: true,
+  workflows_enabled: true,
+} as const;
+
 /** The Labs switches a development build turns on. Mirrors Rust `settings_store::DEV_LABS_KEYS`. */
 export const DEV_LABS_KEYS = [
   'missions_enabled',
@@ -17,16 +26,11 @@ export const DEV_LABS_KEYS = [
   'pcdoor_enabled',
   'account_enabled',
   'desktop_pet_enabled',
-  'agent_browser_enabled',
   'companion_vault_enabled',
   'discord_bot_enabled',
-  'project_guide_enabled',
   'timeline_day_enabled',
   'smaller_updates_enabled',
-  'crews_enabled',
-  'workflows_enabled',
   'markup_bar_enabled',
-  'dock_browser_enabled',
   'opentunnel_stable_link',
   'ssh_chat_enabled',
 ] as const;

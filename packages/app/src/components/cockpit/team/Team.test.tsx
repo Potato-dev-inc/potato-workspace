@@ -53,7 +53,7 @@ function fakeApi(overrides: Partial<TeamApi> = {}): TeamApi & { calls: string[] 
     configGet: rec('configGet', teamConfig()),
     configSet: rec('configSet', teamConfig()),
     create: rec('create', teamConfig()),
-    invite: rec('invite', { link: 'pm://team/join?t=x', code: 'ABCD-EFGH', expiresAtMs: Date.now() + 600_000 }),
+    invite: rec('invite', { link: 'https://relay.acme.dev/join#v=1&t=x', code: 'ABCD-EFGH', expiresAtMs: Date.now() + 600_000 }),
     join: rec('join', teamConfig()),
     leave: rec('leave', teamConfig()),
     approveJoin: rec('approveJoin', teamConfig()),

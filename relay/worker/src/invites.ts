@@ -122,6 +122,24 @@ async function sha256b64(text: string): Promise<string> {
   return btoa(bin);
 }
 
+/**
+ * `GET /join`: the same static page relay/server serves, for an invite carried after `#` (this Worker could
+ * not make a one-time link). Nothing about the invite reaches the Worker.
+ */
+export async function fragmentJoinPage(html: string): Promise<Response> {
+  const text = html.replace(/\r\n/g, "\n"); // what a browser hashes
+  const hash = (tag: string) => sha256b64(text.split(`<${tag}>`)[1].split(`</${tag}>`)[0]);
+  return new Response(text, {
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store",
+      "referrer-policy": "no-referrer",
+      "x-content-type-options": "nosniff",
+      "content-security-policy": `default-src 'none'; style-src 'sha256-${await hash("style")}'; script-src 'sha256-${await hash("script")}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+    },
+  });
+}
+
 /** The page behind the link. One fixed inline script (the auto-try), no external asset, and it never burns the code. */
 export async function joinPage(code: string, host: string, peek: Peek, downloadUrl: string | undefined): Promise<Response> {
   const open = peek.state === "open";

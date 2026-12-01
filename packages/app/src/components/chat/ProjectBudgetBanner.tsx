@@ -11,11 +11,11 @@ import '../../styles/cockpit-project-budget.css';
 function sentence(status: ProjectBudgetStatus): string {
   switch (status.reached) {
     case 'minutes':
-      return t('projectBudget.minutes', { n: status.limits.minutesPerDay ?? 0 });
+      return t('projectBudget.minutes', { count: status.limits.minutesPerDay ?? 0 });
     case 'plan':
       return t('projectBudget.plan', { n: status.limits.planPercent ?? 0 });
     default:
-      return t('projectBudget.turns', { n: status.limits.turnsPerDay ?? 0 });
+      return t('projectBudget.turns', { count: status.limits.turnsPerDay ?? 0 });
   }
 }
 
@@ -25,6 +25,9 @@ export function ProjectBudgetBanner({ paneId, signal }: { paneId: string; signal
   const [waiting, setWaiting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
+  /** What "Raise" just changed, said until the chat moves on. */
+  const [raised, setRaised] = useState<{ part: NonNullable<ProjectBudgetStatus['reached']>; n: number } | null>(null);
+  useEffect(() => setRaised(null), [paneId, signal]);
   const alive = useRef(true);
   // The limit was changed (set to No limit, or raised above what was used): read the standing again, so the card goes.
   const [limitsChanged, setLimitsChanged] = useState(0);
@@ -55,8 +58,16 @@ export function ProjectBudgetBanner({ paneId, signal }: { paneId: string; signal
     };
   }, [paneId, signal, limitsChanged]);
 
-  if (!status?.reached) return null;
+  const raisedLine = raised && <span data-testid="project-budget-raised">{tr(`projectBudget.raised.${raised.part}`, { n: raised.n })}</span>;
+  if (!status?.reached) {
+    return raisedLine ? (
+      <div className="ck-project-budget" role="status" data-testid="project-budget-card">
+        <div className="ck-project-budget-text">{raisedLine}</div>
+      </div>
+    ) : null;
+  }
 
+  const part = status.reached;
   const raise = () => {
     if (busy) return;
     setBusy(true);
@@ -65,6 +76,8 @@ export function ProjectBudgetBanner({ paneId, signal }: { paneId: string; signal
       .projectBudgetRaise(paneId)
       .then((next) => {
         if (!alive.current) return;
+        const n = next ? { turns: next.limits.turnsPerDay, minutes: next.limits.minutesPerDay, plan: next.limits.planPercent }[part] : null;
+        if (n) setRaised({ part, n });
         setStatus(next);
         setWaiting(false);
       })
@@ -77,6 +90,7 @@ export function ProjectBudgetBanner({ paneId, signal }: { paneId: string; signal
       <div className="ck-project-budget-text">
         <strong>{tr('projectBudget.title')}</strong>
         <span>{waiting ? tr('projectBudget.waiting') : `${sentence(status)} ${tr('projectBudget.running')}`}</span>
+        {raisedLine}
       </div>
       {!waiting && (
         <div className="ck-project-budget-actions">

@@ -6,6 +6,8 @@ export type DiffOp = 'same' | 'add' | 'del' | 'head';
 export interface DiffLine {
   op: DiffOp;
   text: string;
+  /** The line's number in the file (a removed line's number before the change). Absent when it is not known. */
+  no?: number;
 }
 
 /** Past this many table cells the diff is one block: all removed, then all added. */
@@ -14,13 +16,14 @@ const MAX_CELLS = 40_000;
 const linesOf = (text: string): string[] => (text === '' ? [] : text.split('\n'));
 
 /** Lines in `before` but not `after` are removed, lines in `after` but not `before` are added (longest common run). */
-export function lineDiff(before: string, after: string): DiffLine[] {
+export function lineDiff(before: string, after: string, newStart?: number, oldStart?: number): DiffLine[] {
   const a = linesOf(before);
   const b = linesOf(after);
   const n = a.length;
   const m = b.length;
   if (n * m > MAX_CELLS) {
-    return [...a.map((text) => ({ op: 'del' as const, text })), ...b.map((text) => ({ op: 'add' as const, text }))];
+    const block: DiffLine[] = [...a.map((text) => ({ op: 'del' as const, text })), ...b.map((text) => ({ op: 'add' as const, text }))];
+    return numbered(block, newStart, oldStart);
   }
   // table[i * width + j]: the longest common run of a[i..] and b[j..].
   const width = m + 1;
@@ -49,12 +52,28 @@ export function lineDiff(before: string, after: string): DiffLine[] {
   }
   while (i < n) out.push({ op: 'del', text: a[i++]! });
   while (j < m) out.push({ op: 'add', text: b[j++]! });
-  return out;
+  return numbered(out, newStart, oldStart);
+}
+
+/** Counts each side from its start line. A side with no start gets no numbers. */
+function numbered(lines: DiffLine[], newStart?: number, oldStart?: number): DiffLine[] {
+  let o = oldStart;
+  let n = newStart;
+  lines.forEach((line, index) => {
+    const no = line.op === 'del' ? o : n;
+    // The empty piece after a final line break is not a line of the file.
+    if (no !== undefined && !(line.text === '' && index === lines.length - 1)) line.no = no;
+    if (line.op !== 'add' && o !== undefined) o++;
+    if (line.op !== 'del' && n !== undefined) n++;
+  });
+  return lines;
 }
 
 export interface EditPair {
   before: string;
   after: string;
+  /** The file line the pair starts at, when the call says so. */
+  line?: number;
 }
 
 const BEFORE_KEYS = ['old_string', 'oldString', 'old_text', 'oldText'];
@@ -73,7 +92,9 @@ function pairOf(value: unknown): EditPair | null {
   const rec = value as Record<string, unknown>;
   const after = firstString(rec, AFTER_KEYS);
   if (after === null) return null;
-  return { before: firstString(rec, BEFORE_KEYS) ?? '', after };
+  const pair: EditPair = { before: firstString(rec, BEFORE_KEYS) ?? '', after };
+  if (typeof rec.line === 'number' && Number.isInteger(rec.line) && rec.line > 0) pair.line = rec.line;
+  return pair;
 }
 
 /**
@@ -103,13 +124,38 @@ export function patchOf(input: unknown): string | null {
   return null;
 }
 
-/** An agent's patch text as diff lines: plus and minus lines, star and at headers, the rest as context. */
+/**
+ * An agent's patch text as diff lines: plus and minus lines, star and at headers, the rest as context. Lines are
+ * numbered inside an `@@ -a,b +c,d @@` hunk and in an added file; a bare `@@` says nothing about where it is.
+ */
 export function patchLines(patch: string): DiffLine[] {
+  // The next old and new number, and how many lines of each side the hunk still holds.
+  let o = 0;
+  let n = 0;
+  let oldLeft = 0;
+  let newLeft = 0;
   return patch.split('\n').map((line): DiffLine => {
-    if (line.startsWith('*** ') || line.startsWith('@@')) return { op: 'head', text: line };
-    if (line.startsWith('+')) return { op: 'add', text: line.slice(1) };
-    if (line.startsWith('-')) return { op: 'del', text: line.slice(1) };
-    return { op: 'same', text: line.startsWith(' ') ? line.slice(1) : line };
+    if (line.startsWith('*** ') || line.startsWith('@@')) {
+      const at = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
+      [o, oldLeft, n, newLeft] = at
+        ? [Number(at[1]), Number(at[2] ?? 1), Number(at[3]), Number(at[4] ?? 1)]
+        : [0, 0, 1, line.startsWith('*** Add File: ') ? Infinity : 0];
+      return { op: 'head', text: line };
+    }
+    const op: DiffOp = line.startsWith('+') ? 'add' : line.startsWith('-') ? 'del' : 'same';
+    const out: DiffLine = { op, text: op !== 'same' || line.startsWith(' ') ? line.slice(1) : line };
+    // `\ No newline at end of file` is a note; an added file holds only added lines.
+    if (line.startsWith('\\') || (newLeft === Infinity && op !== 'add')) return out;
+    if ((op === 'add' || oldLeft > 0) && (op === 'del' || newLeft > 0)) out.no = op === 'del' ? o : n;
+    if (op !== 'add') {
+      o++;
+      oldLeft--;
+    }
+    if (op !== 'del') {
+      n++;
+      newLeft--;
+    }
+    return out;
   });
 }
 

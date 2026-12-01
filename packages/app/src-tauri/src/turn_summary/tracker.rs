@@ -8,7 +8,7 @@
 //! the same turn, so "now waiting: allow `npm test`?" is shown as soon as the agent stops.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use parking_lot::Mutex;
@@ -37,6 +37,10 @@ pub trait Env: Send + Sync {
     /// The prompt the pane is showing now, shortened.
     fn end_prompt(&self, pane_id: &str) -> Option<String>;
     fn receipt(&self, pane_id: &str) -> Option<ReceiptFacts>;
+    /// The turn now at rest was stopped (or its agent closed mid-turn). Asked at the rest point, while the chat is still known.
+    fn stopped(&self, _pane_id: &str) -> bool {
+        false
+    }
 }
 
 /// A turn that has just come to rest, before its facts are read.
@@ -58,6 +62,8 @@ pub struct Ended {
 
 #[derive(Default)]
 struct Live {
+    /// `turn` counts this chat's turns (set when the first one of this run of the app opened).
+    numbered: bool,
     turn: u32,
     open: bool,
     started_at_ms: u64,
@@ -118,8 +124,9 @@ impl Tracker {
                 if !pane.as_ref().is_some_and(|p| p.has_turns) {
                     return None;
                 }
+                entry.turn = self.next_turn(pane_id, entry.numbered, entry.turn);
+                entry.numbered = true;
                 entry.pane = pane;
-                entry.turn += 1;
                 entry.open = true;
                 let now = self.env.now_ms();
                 entry.started_at_ms = now;
@@ -163,7 +170,7 @@ impl Tracker {
             turn: entry.turn,
             started_at_ms: entry.started_at_ms,
             ended_at_ms: self.env.now_ms(),
-            end_status: status.to_string(),
+            end_status: if status == "idle" && self.env.stopped(pane_id) { "stopped" } else { status }.to_string(),
             from_running: prev == "running",
             approvals: entry.approvals.clone(),
             pane,
@@ -172,6 +179,15 @@ impl Tracker {
             entry.open = false;
         }
         Some(ended)
+    }
+
+    /// The number of the turn opening now. A chat restored after a restart goes on from its recorded turns: starting at
+    /// 1 again would mix its new save points with the old turn 1's.
+    fn next_turn(&self, pane_id: &str, numbered: bool, current: u32) -> u32 {
+        if numbered {
+            return current + 1;
+        }
+        self.summaries(pane_id).iter().map(|s| s.turn).max().unwrap_or(0) + 1
     }
 
     /// A prompt was typed into `pane_id`: the turn starts now, even if the pane never reported
@@ -190,8 +206,9 @@ impl Tracker {
         if !pane.as_ref().is_some_and(|p| p.has_turns) {
             return;
         }
+        entry.turn = self.next_turn(pane_id, entry.numbered, entry.turn);
+        entry.numbered = true;
         entry.pane = pane;
-        entry.turn += 1;
         entry.open = true;
         entry.dispatched = true;
         entry.started_at_ms = self.env.now_ms();
@@ -205,7 +222,7 @@ impl Tracker {
     pub fn turn_for_checkpoint(&self, pane_id: &str, before: bool) -> Option<u32> {
         let live = self.live.lock();
         let entry = live.get(pane_id)?;
-        Some(if before && !entry.open { entry.turn + 1 } else { entry.turn.max(1) })
+        Some(if before && !entry.open { self.next_turn(pane_id, entry.numbered, entry.turn) } else { entry.turn.max(1) })
     }
 
     /// An answered prompt belongs to the open turn. With no turn open it is ignored, except an answer
@@ -288,6 +305,11 @@ impl Tracker {
             tracing::warn!(pane = %summary.get().pane_id, error = %e, "could not save turn summary ring file");
         }
         Some(summary.into_inner())
+    }
+
+    /// A closed chat has no pane to name its folder: reads that folder's ring file, so its summaries are found after a restart.
+    pub fn load_project(&self, project: &Path) {
+        self.store.lock().ensure_loaded(project);
     }
 
     /// Oldest first; loads the pane's project file on first use so history survives a restart.

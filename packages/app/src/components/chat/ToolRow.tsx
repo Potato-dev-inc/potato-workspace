@@ -9,7 +9,8 @@ import '../../styles/cockpit-chat-activity.css';
 import { Chevron, CheckIcon, CrossIcon, KindIcon, PendingMark, SpinMark } from './chatCardIcons';
 import { kindOfCall } from './chatActivity';
 import { useStepFindsOpen } from './chatFind';
-import { ToolDetail } from './ToolDetail';
+import { diffLinesOf, failureText, ToolDetail } from './ToolDetail';
+import { diffStats } from './chatDiff';
 import { QuestionCard } from './QuestionCard';
 import { questionsOfCall } from './questionCall';
 
@@ -50,14 +51,14 @@ const BADGE_LABEL: Record<CardState, string> = {
   },
 };
 
-export function StatusBadge({ state }: { state: CardState }) {
+export function StatusBadge({ state, refused = false }: { state: CardState; refused?: boolean }) {
   return (
     <span className={`ck-agc-badge ck-agc-badge--${state} ck-chat-tool-status${state === 'failed' ? ' ck-chat-tool-status--error' : ''}`} data-state={state} aria-live="polite">
       {state === 'running' && <SpinMark />}
       {state === 'pending' && <PendingMark />}
       {state === 'done' && <CheckIcon />}
       {state === 'failed' && <CrossIcon />}
-      <span className={state === 'running' ? 'ck-agc-shim' : undefined}>{BADGE_LABEL[state]}</span>
+      <span className={state === 'running' ? 'ck-agc-shim' : undefined}>{refused ? t('pending.toolRefused') : BADGE_LABEL[state]}</span>
     </span>
   );
 }
@@ -82,6 +83,9 @@ export function ToolRow({ step, fromScreen, defaultOpen = false, live = true }: 
   // The agent asked the person something with options: a question card, not a tool card that says Failed.
   const asked = fromScreen ? null : questionsOfCall(call);
   if (asked) return <QuestionCard questions={asked} />;
+  // A file change reads as one line: what was done to which file, and how many lines.
+  const diff = fromScreen ? null : diffLinesOf(call);
+  const stats = diff ? diffStats(diff) : null;
   return (
     <div className={`ck-chat-row ck-agc-card${fromScreen ? '' : ` ck-agc-card--${state}`}`}>
       <button type="button" aria-expanded={open} onClick={() => setToggled(!open)} className="ck-chat-tool ck-agc-head">
@@ -89,14 +93,25 @@ export function ToolRow({ step, fromScreen, defaultOpen = false, live = true }: 
           <KindIcon kind={kindOfCall(call)} />
         </span>
         <span className="ck-agc-title">
-          {call.name && <b className="ck-agc-name ck-chat-tool-name">{call.name}</b>}
-          <span className="ck-agc-sub ck-chat-tool-summary" title={call.summary}>
+          {call.name && !stats && <b className="ck-agc-name ck-chat-tool-name">{call.name}</b>}
+          <span className={`${stats ? 'ck-agc-name' : 'ck-agc-sub'} ck-chat-tool-summary`} title={call.summary}>
             {call.summary}
           </span>
         </span>
-        {!fromScreen && <StatusBadge state={state} />}
+        {stats && (
+          <span className="ck-agc-diff-count">
+            <span className="is-add">+{stats.added}</span> {stats.removed > 0 && <span className="is-del">{'−'}{stats.removed}</span>}
+          </span>
+        )}
+        {!fromScreen && <StatusBadge state={state} refused={step.refused} />}
         <Chevron />
       </button>
+      {/* Why it failed, without a second click. */}
+      {state === 'failed' && !step.refused && !open && !fromScreen && step.result && (
+        <p className="ck-agc-note ck-agc-why" data-testid="tool-failed-why">
+          {failureText(step.result.output).split('\n')[0]}
+        </p>
+      )}
       {open && (
         <div className="ck-agc-body">
           {fromScreen ? <p className="ck-agc-note">{t('r21.sw.toolOutputIsNot')}</p> : <ToolDetail step={step} failed={status === 'error'} />}

@@ -286,6 +286,9 @@ impl DeskIo for RealIo {
     fn checkpoint_before(&self, pane_id: &str, started_at_ms: u64) -> Option<String> {
         self.runtime.before_of_turns(pane_id, started_at_ms)
     }
+    fn undone_turns(&self, pane_id: &str, project: &Path, starts: &[u64]) -> Vec<u64> {
+        crate::checkpoints::turn_review::undone_turns(project, pane_id, starts)
+    }
     fn checkpoint_last_after(&self, pane_id: &str) -> Option<String> {
         self.runtime.last_after_id(pane_id)
     }
@@ -321,11 +324,11 @@ impl DeskIo for RealIo {
     fn issue_act(&self, _run_id: &str, _action: &str) -> Result<(), OperationError> {
         Err(not_used())
     }
-    fn restore(&self, pane_id: &str, checkpoint_id: &str) -> Result<(), OperationError> {
-        self.runtime
-            .restore(pane_id, checkpoint_id)
-            .map(|_| ())
-            .map_err(|error| OperationError::new("RESTORE_FAILED", error.to_string(), true))
+    fn restore(&self, pane_id: &str, checkpoint_id: &str, force: bool) -> Result<(), OperationError> {
+        self.runtime.restore_with(pane_id, checkpoint_id, force).map(|_| ()).map_err(|error| {
+            let code = if matches!(error, crate::checkpoints::CheckpointError::ChangedSince(_)) { "CHANGED_SINCE" } else { "RESTORE_FAILED" };
+            OperationError::new(code, error.to_string(), true)
+        })
     }
     fn put_draft(&self, _pane_id: &str, _text: String) {
         unreachable!("Ask to fix is not part of these tests");
@@ -397,7 +400,7 @@ fn throwing_away_a_copy_removes_its_branch_and_folder() {
     assert!(git(Path::new(&root), &["branch", "--list", "pm/run-throw"]).contains("pm/run-throw"), "the copy has its branch");
 
     let fingerprint = io.fingerprint("copy:run-throw");
-    let view = act::throw_away(&io, "copy:run-throw", &fingerprint).expect("thrown away");
+    let view = act::throw_away(&io, "copy:run-throw", &fingerprint, false).expect("thrown away");
 
     assert!(view.gone);
     assert!(!Path::new(&thrown.path).exists(), "the copy folder is gone");
@@ -438,7 +441,14 @@ fn two_checkpointed_turns_in_one_folder_are_thrown_away_back_to_before_turn_one(
     assert_eq!(item.facts.files_total, 3, "the exact changes between the save points: {:?}", item.facts.files);
     assert!(matches!(item.throw, Throw::Restore { .. }), "{:?}", item.throw);
 
-    let view = act::throw_away(&io, key.as_str(), &item.fingerprint).expect("thrown away");
+    // The hand edit is newer than the agent's work: the first try changes nothing and says so.
+    let refused = act::throw_away(&io, key.as_str(), &item.fingerprint, false).expect_err("asks first");
+    assert_eq!(refused.code, "CHANGED_SINCE");
+    assert!(refused.message.contains("c.txt"), "{}", refused.message);
+    assert_eq!(read(Path::new(&root), "a.txt").as_deref(), Some("gamma\n"), "nothing was restored");
+    assert_eq!(read(Path::new(&root), "c.txt").as_deref(), Some("typed by hand\n"), "the hand edit is still there");
+
+    let view = act::throw_away(&io, key.as_str(), &item.fingerprint, true).expect("thrown away");
 
     assert!(view.gone, "{}", view.sentence);
     let folder = Path::new(&root);
@@ -451,6 +461,52 @@ fn two_checkpointed_turns_in_one_folder_are_thrown_away_back_to_before_turn_one(
     let undo = undo.unwrap_or_else(|| panic!("a Before undo save point exists: {:?}", saved.iter().map(|p| (&p.kind, &p.label)).collect::<Vec<_>>()));
     assert!(undo.files >= 1, "the Before undo point keeps the hand edit: {undo:?}");
     assert!(gather_one(&io, &key).is_none(), "the thrown work is marked and no longer listed");
+}
+
+/// "Undo last turn" takes the undone turn off the desk, never a turn whose work is still on disk.
+#[test]
+fn an_undone_turn_leaves_the_desk_until_its_work_is_back() {
+    let (_guard, root) = project("undone");
+    let folder = Path::new(&root);
+    let t0 = now_ms() - 600_000;
+    snap(&root, "pane-a", TestKind::Before, t0);
+    write(folder, "a.txt", "beta\n");
+    snap(&root, "pane-a", TestKind::After, t0 + 5_000);
+    // A hand edit between the turns, so the second turn gets its own start point.
+    write(folder, "c.txt", "typed\n");
+    snap(&root, "pane-a", TestKind::Before, t0 + 20_000);
+    write(folder, "n.txt", "new\n");
+    snap(&root, "pane-a", TestKind::After, t0 + 25_000);
+    let turns = vec![
+        turn("pane-a", 1, t0, t0 + 5_000, &["a.txt"], "Changed a file"),
+        turn("pane-a", 2, t0 + 20_000, t0 + 25_000, &["n.txt"], "Added a file"),
+    ];
+    let marks = temp_dir("marks-undone");
+    let io = RealIo::new(&root, &marks, vec![pane("pane-a", &root)], turns);
+    let both = ItemKey::parse("folder:pane-a:1-2").unwrap();
+    let first = ItemKey::parse("folder:pane-a:1-1").unwrap();
+    assert!(gather_one(&io, &both).is_some());
+
+    // Undo the second turn: the first one is still listed, without the undone file.
+    let report = io.runtime.undo_last_turn("pane-a").expect("undone");
+    assert!(read(folder, "n.txt").is_none());
+    let item = gather_one(&io, &first).expect("turn 1 still waits");
+    let paths: Vec<&str> = item.facts.files.iter().flatten().map(|row| row.path.as_str()).collect();
+    assert_eq!(paths, ["a.txt"]);
+
+    // The file is made again by hand: it is on disk, so the turn is listed again.
+    write(folder, "n.txt", "new\n");
+    assert!(gather_one(&io, &both).is_some());
+    std::fs::remove_file(folder.join("n.txt")).unwrap();
+
+    // Back to before turn 1: nothing is left.
+    let start = io.runtime.before_of_turns("pane-a", t0).expect("start of turn 1");
+    io.runtime.restore_with("pane-a", &start, true).expect("restored");
+    assert!(gather_one(&io, &first).is_none() && gather_one(&io, &both).is_none());
+
+    // Undo of that restore, then of the first undo: the work and the item come back.
+    io.runtime.restore_with("pane-a", report.safety_id.as_ref().unwrap(), true).expect("brought back");
+    assert!(gather_one(&io, &both).is_some());
 }
 
 #[test]
@@ -471,11 +527,11 @@ fn another_panes_later_turn_in_the_same_folder_refuses_throw_away() {
     let key = ItemKey::parse("folder:pane-a:1-1").unwrap();
     let item = gather_one(&io, &key).expect("pane A's work is listed");
     match &item.throw {
-        Throw::No { why } => assert_eq!(why, "Another agent changed this folder after this. Use History to undo."),
+        Throw::No { why } => assert_eq!(why, "Another agent changed this folder since this work started. Use History to undo."),
         other => panic!("throw away must be refused: {other:?}"),
     }
 
-    let refused = act::throw_away(&io, key.as_str(), &item.fingerprint);
+    let refused = act::throw_away(&io, key.as_str(), &item.fingerprint, false);
 
     match refused {
         Err(error) => assert_eq!(error.code, act::CANNOT_THROW),

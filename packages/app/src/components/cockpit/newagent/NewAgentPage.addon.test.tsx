@@ -93,8 +93,14 @@ async function mount(addonApi: AcpAddonApi, props: Partial<NewAgentPageProps> = 
 const input = () => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="What should the agent do?"]')!;
 const sendButton = () => document.querySelector<HTMLButtonElement>('button[aria-label="Start"]')!;
 const runAsButton = (word: 'Chat' | 'Terminal') => [...document.querySelectorAll<HTMLButtonElement>('[role=radio]')].find((b) => b.textContent === word)!;
-const chooseChat = () => act(async () => runAsButton('Chat').click());
-const chooseTerminal = () => act(async () => runAsButton('Terminal').click());
+/** Run in, Chat | Terminal, the copy switch, Workflow and the shortcut button sit behind "...": open it (once). */
+const openMore = () => act(async () => document.querySelector<HTMLButtonElement>('[data-testid="na-more"][aria-expanded="false"]')?.click());
+async function chooseRunAs(word: 'Chat' | 'Terminal') {
+  await openMore();
+  await act(async () => runAsButton(word).click());
+}
+const chooseChat = () => chooseRunAs('Chat');
+const chooseTerminal = () => chooseRunAs('Terminal');
 const button = (text: string | RegExp) => [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => (typeof text === 'string' ? b.textContent === text : text.test(b.textContent ?? '')));
 async function type(value: string) {
   await act(async () => {

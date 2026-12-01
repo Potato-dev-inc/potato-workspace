@@ -51,6 +51,8 @@ pub enum CheckpointError {
     GitMissing,
     Disabled,
     TooLarge(u64),
+    /// These files hold something newer than the agent left: nothing was changed. The screen asks, then forces.
+    ChangedSince(Vec<String>),
     NotFound,
     Running,
     /// An agent run is still open on the pane.
@@ -66,6 +68,8 @@ impl std::fmt::Display for CheckpointError {
             Self::GitMissing => f.write_str("Checkpoints need Git, and Git isn't installed on this computer."),
             Self::Disabled => f.write_str("Checkpoints are turned off in Settings."),
             Self::TooLarge(_) => f.write_str(TOO_BIG_MESSAGE),
+            // The code and the "lost in: a | b" tail are what the screen reads to name the files and ask.
+            Self::ChangedSince(files) => write!(f, "CHANGED_SINCE: Nothing was changed. Newer edits would be lost in: {}", files.join(" | ")),
             Self::NotFound => f.write_str("That checkpoint no longer exists."),
             Self::Running => f.write_str("The agent is working. Interrupt it first, then undo."),
             Self::RunOpen => f.write_str("A run is still open on this pane. Interrupt it first, then undo."),
@@ -589,7 +593,21 @@ pub(super) fn snapshot_locked_for(
     let tree = shadow.run(&["write-tree"], Some(&index), None, &[])?.text();
     let existing = list_in(shadow, pane)?;
     let newest = existing.last();
-    if restored_to.is_none() && newest.is_some_and(|c| c.tree == tree) {
+    let max_turn = existing.iter().map(|c| c.turn).max().unwrap_or(0);
+    let turn = turn_hint.filter(|t| *t > 0).unwrap_or_else(|| match (kind, newest.map(|c| c.kind.as_str())) {
+        (Kind::Before, None | Some("after") | Some("undo")) => max_turn + 1,
+        _ => max_turn.max(1),
+    });
+    // Same files as the newest save point: nothing to save, except that the end of a turn is always recorded (once),
+    // or a turn that changed nothing leaves no trace and the review shows an older turn as the latest.
+    // A mission's points are not turns of a chat: equal files there are still one point.
+    let ends_a_turn = |c: &Checkpoint| kind == Kind::After && !pane.starts_with("mission-") && (c.kind != "after" || c.turn != turn);
+    // A restore that changes nothing (the files already are the save point put back) leaves no "Before undo" row.
+    let nothing_to_undo = restored_to.and_then(|target| existing.iter().find(|c| c.id == target)).is_some_and(|c| c.tree == tree);
+    if nothing_to_undo {
+        return Ok(Snapshot::Unchanged(None));
+    }
+    if restored_to.is_none() && newest.is_some_and(|c| c.tree == tree && !ends_a_turn(c)) {
         return Ok(Snapshot::Unchanged(newest.cloned()));
     }
     // A "Before undo" row counts what the restore will change: the files that differ from the save point put back.
@@ -602,11 +620,6 @@ pub(super) fn snapshot_locked_for(
     let files = rows.len() as u32;
     let added = rows.iter().map(|r| r.1).sum::<u32>();
     let deleted = rows.iter().map(|r| r.2).sum::<u32>();
-    let max_turn = existing.iter().map(|c| c.turn).max().unwrap_or(0);
-    let turn = turn_hint.filter(|t| *t > 0).unwrap_or_else(|| match (kind, newest.map(|c| c.kind.as_str())) {
-        (Kind::Before, None | Some("after") | Some("undo")) => max_turn + 1,
-        _ => max_turn.max(1),
-    });
     let n = existing.iter().filter_map(|c| c.id.parse::<u64>().ok()).max().unwrap_or(0) + 1;
     let note_clean: String = note.unwrap_or("").chars().filter(|c| !c.is_control()).take(80).collect();
     let mut message = format!(
@@ -702,12 +715,23 @@ pub(crate) fn kept_count(items: &[Checkpoint], limits: &Limits, now_ms: u64) -> 
 
 fn prune_locked(shadow: &Shadow, pane: &str, limits: &Limits, now_ms: u64) -> usize {
     let Ok(items) = list_in(shadow, pane) else { return 0 };
-    let keep = kept_count(&items, limits, now_ms);
-    if items.len() <= keep {
-        return 0;
-    }
+    // A turn end that changed nothing is only there for the review: it takes no place among the kept save points.
+    let empty = |c: &Checkpoint| c.kind == "after" && c.files == 0;
+    let real: Vec<Checkpoint> = items.iter().filter(|c| !empty(c)).cloned().collect();
+    let keep = kept_count(&real, limits, now_ms);
+    // Everything older than the oldest kept real save point goes.
+    let start = match real.len().checked_sub(keep) {
+        Some(cut) if cut > 0 => items.iter().position(|c| c.id == real[cut].id).unwrap_or(0),
+        _ => 0,
+    };
+    // All rows together stay under the day cap: the oldest empty ones go first, never the newest row or turn end
+    // (the review reads the newest "after").
+    let over = (items.len() - start).saturating_sub(limits.day_cap.max(limits.keep));
+    let last_end = items.iter().rposition(|c| c.kind == "after");
+    let newest = items.len().saturating_sub(1);
+    let spare = (start..newest).filter(|i| Some(*i) != last_end).map(|i| &items[i]).filter(|c| empty(c)).take(over);
     let mut removed = 0;
-    for old in &items[..items.len() - keep] {
+    for old in items[..start].iter().chain(spare) {
         let name = format!("refs/pm/{}/{}", pane_key(pane), old.id);
         if shadow.run(&["update-ref", "-d", name.as_str()], None, None, &[]).is_ok() {
             removed += 1;
@@ -768,6 +792,13 @@ pub(crate) fn changes_between(shadow: &Shadow, prev: &str, tree: &str) -> Result
 /// How far after a turn started a checkpoint may still count as that turn's "before" state.
 const TURN_START_SLACK_MS: u64 = 2_000;
 
+/// Whether `c` can be where a turn that started at `started_at_ms` began: taken by then, or a moment later. The end of a
+/// short turn lands within that moment too, and is never its own start.
+fn began_from(c: &Checkpoint, started_at_ms: u64) -> bool {
+    let slack = if c.kind == "after" { 0 } else { TURN_START_SLACK_MS };
+    c.at_ms <= started_at_ms.saturating_add(slack)
+}
+
 /// Files a turn changed: the newest checkpoint taken at (or within a moment of) the turn start,
 /// compared with the newest checkpoint now. `None` when no baseline exists (checkpoints were off
 /// or the folder was never snapshotted), so callers can say "unknown" instead of guessing.
@@ -781,7 +812,7 @@ pub fn turn_changes(project: &Path, pane: &str, started_at_ms: u64) -> Result<Op
     }
     let items = list_in(&shadow, pane)?;
     let Some(after) = items.last() else { return Ok(None) };
-    let Some(before) = items.iter().rev().find(|c| c.at_ms <= started_at_ms.saturating_add(TURN_START_SLACK_MS)) else {
+    let Some(before) = items.iter().rev().find(|c| began_from(c, started_at_ms)) else {
         return Ok(None);
     };
     if before.tree == after.tree {
@@ -891,14 +922,85 @@ fn two_checkpoints(project: &Path, pane: &str) -> Result<(Shadow, Vec<Checkpoint
 /// taken at (or within `TURN_START_SLACK_MS` of) the start. Items are oldest first.
 #[allow(dead_code)] // read by Review Desk (its sources and detail)
 pub fn before_of(items: &[Checkpoint], started_at_ms: u64) -> Option<&Checkpoint> {
-    let limit = started_at_ms.saturating_add(TURN_START_SLACK_MS);
-    items.iter().rev().find(|c| (c.kind == "before" || c.kind == "after") && c.at_ms <= limit)
+    items.iter().rev().find(|c| (c.kind == "before" || c.kind == "after") && began_from(c, started_at_ms))
 }
 
 /// The newest "after" checkpoint (the end of the latest finished turn). Items are oldest first.
 #[allow(dead_code)] // read by Review Desk (its sources and detail)
 pub fn latest_after(items: &[Checkpoint]) -> Option<&Checkpoint> {
     items.iter().rev().find(|c| c.kind == "after")
+}
+
+/// The newest finished turn: the newest "after" save point and the one the turn started from (the newest "before" or
+/// "after" taken earlier; a turn whose "before" was skipped because nothing had changed since the previous "after"
+/// starts there). `items` are oldest first.
+pub(crate) fn latest_turn(items: &[Checkpoint]) -> Option<(&Checkpoint, &Checkpoint)> {
+    let at = items.iter().rposition(|c| c.kind == "after")?;
+    let after = &items[at];
+    // A turn can leave several "after" points (the agent's status flickers to idle mid-turn): the turn started at its
+    // own "before", not at the earlier "after" of the same turn, or the files made before that flicker would be lost.
+    let (mut first_same, mut prev) = (None, None);
+    for c in items[..at].iter().rev().filter(|c| c.kind == "before" || c.kind == "after") {
+        if c.turn == after.turn {
+            first_same = Some(c);
+        } else {
+            prev = Some(c);
+            break;
+        }
+    }
+    let before = match first_same {
+        Some(c) if c.kind == "before" => c,
+        _ => prev.or(first_same)?,
+    };
+    Some((before, after))
+}
+
+/// The content ids the files of `paths` have on disk now, made the way a save point makes them. A missing file has none.
+pub(crate) fn disk_blob_ids<'a>(shadow: &Shadow, paths: impl Iterator<Item = &'a str>) -> Result<HashMap<String, String>, CheckpointError> {
+    let there: Vec<&str> = paths.filter(|p| shadow.work_tree.join(p).is_file()).collect();
+    if there.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let list: String = there.iter().map(|p| format!("{p}\n")).collect();
+    let ids = shadow.run(&["hash-object", "--stdin-paths"], None, Some(list.as_bytes()), &[])?.text();
+    Ok(there.into_iter().map(str::to_string).zip(ids.lines().map(str::to_string)).collect())
+}
+
+/// The files that going back to save point `id` would overwrite although they hold something newer: not what the latest
+/// turn started or ended with, nor what the last restore left. Someone changed them since; ask before replacing them.
+pub(crate) fn edited_since(project: &Path, pane: &str, id: &str, limits: &Limits) -> Result<Vec<String>, CheckpointError> {
+    let shadow = prepare(project)?;
+    let gate = lock_for(&shadow);
+    let _held = gate.lock();
+    let items = list_in(&shadow, pane)?;
+    let target = items[find(&items, id)?].clone();
+    // What the files may legitimately be now: the latest turn's start and end, and where the last restores left them.
+    // A Today-page go back writes its safety copy to the `day` series and names its target `key:id`.
+    let tree_of = |r: &str| match r.split_once(':') {
+        Some((key, n)) => list_in(&shadow, key).ok().and_then(|l| l.into_iter().find(|c| c.id == n)).map(|c| c.tree),
+        None => items.iter().find(|c| c.id == r).map(|c| c.tree.clone()),
+    };
+    let day = if pane == DAY_KEY { Vec::new() } else { list_in(&shadow, DAY_KEY)? };
+    let mut known: Vec<String> = latest_turn(&items).into_iter().flat_map(|(b, a)| [b.tree.clone(), a.tree.clone()]).collect();
+    for series in [&items, &day] {
+        if let Some(c) = series.iter().rev().find(|c| c.kind == "undo" && !c.restored_to.is_empty()) {
+            known.extend(tree_of(&c.restored_to));
+        }
+    }
+    if known.is_empty() {
+        return Ok(Vec::new());
+    }
+    // The pane's own index, only to name the tree of the disk: no save point is written.
+    let index = index_path(&shadow, pane);
+    let big = scan(&shadow, &index, limits)?;
+    stage_all(&shadow, &index, &big)?;
+    let current = shadow.run(&["write-tree"], Some(&index), None, &[])?.text();
+    let mut edited: Vec<String> = name_status(&shadow, &current, &target.tree)?.into_iter().map(|(_, p)| p).collect();
+    for tree in &known {
+        let differs: std::collections::HashSet<String> = name_status(&shadow, &current, tree)?.into_iter().map(|(_, p)| p).collect();
+        edited.retain(|p| differs.contains(p));
+    }
+    Ok(edited)
 }
 
 pub(crate) fn name_status(shadow: &Shadow, from: &str, to: &str) -> Result<Vec<(char, String)>, CheckpointError> {
@@ -941,6 +1043,36 @@ pub(crate) fn remove_file_forced(path: &Path) -> std::io::Result<()> {
             Err(e)
         }
     }
+}
+
+/// The files of `paths` too big for the safety copy `tree` whose content on disk is not in it: replacing one would
+/// lose it for good.
+pub(crate) fn unsaved<'a>(shadow: &Shadow, tree: &str, paths: impl Iterator<Item = &'a str>, limits: &Limits) -> Result<Vec<String>, CheckpointError> {
+    let too_big = |p: &&str| std::fs::symlink_metadata(shadow.work_tree.join(p)).is_ok_and(|m| m.is_file() && m.len() > limits.max_file_bytes);
+    let paths: Vec<&str> = paths.filter(too_big).collect();
+    let disk = disk_blob_ids(shadow, paths.iter().copied())?;
+    let saved = blob_ids(shadow, tree, paths.iter().copied())?;
+    Ok(paths.into_iter().filter(|p| disk.contains_key(*p) && disk.get(*p) != saved.get(*p)).map(str::to_string).collect())
+}
+
+/// The content ids of `paths` in `tree`.
+pub(crate) fn blob_ids<'a>(shadow: &Shadow, tree: &str, paths: impl Iterator<Item = &'a str>) -> Result<HashMap<String, String>, CheckpointError> {
+    let mut args: Vec<String> = vec!["--literal-pathspecs".into(), "ls-tree".into(), "-r".into(), "-z".into(), tree.into(), "--".into()];
+    let before = args.len();
+    args.extend(paths.map(str::to_string));
+    let mut out = HashMap::new();
+    if args.len() == before {
+        return Ok(out);
+    }
+    let listing = shadow.run(&args, None, None, &[])?;
+    for record in listing.stdout.split(|b| *b == 0) {
+        let line = String::from_utf8_lossy(record);
+        let Some((meta, name)) = line.split_once('\t') else { continue };
+        if let Some(object) = meta.split_whitespace().nth(2) {
+            out.insert(name.to_string(), object.to_string());
+        }
+    }
+    Ok(out)
 }
 
 /// Put the project's files back to checkpoint `id`.
@@ -997,7 +1129,9 @@ fn restore_series(
     let items = list_in(&shadow, target_key)?;
     let target = items[find(&items, id)?].clone();
     let mut report = RestoreReport::default();
-    let safety = snapshot_locked_for(&shadow, safety_key, Kind::Undo, None, now_ms, limits, None, Some(id))?;
+    // A safety copy in another series names its target `key:id`, so a later check can find the tree it left.
+    let named = if safety_key == target_key { id.to_string() } else { format!("{target_key}:{id}") };
+    let safety = snapshot_locked_for(&shadow, safety_key, Kind::Undo, None, now_ms, limits, None, Some(&named))?;
     report.safety_id = match &safety {
         Snapshot::Created(c) => Some(c.id.clone()),
         Snapshot::Unchanged(c) => c.as_ref().map(|c| c.id.clone()),
@@ -1011,7 +1145,12 @@ fn restore_series(
     let rows = name_status(&shadow, &current, &target.tree)?;
     report.paths = rows.iter().map(|(_, p)| p.clone()).collect();
     let mut to_write: Vec<String> = Vec::new();
+    let lost = unsaved(&shadow, &current, rows.iter().map(|(_, p)| p.as_str()), limits)?;
     for (status, path) in &rows {
+        if lost.contains(path) {
+            report.failed.push(path.clone());
+            continue;
+        }
         let Some(rel) = safe_relative(path) else {
             report.failed.push(path.clone());
             continue;

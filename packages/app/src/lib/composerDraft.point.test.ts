@@ -17,7 +17,8 @@ vi.mock('@tauri-apps/api/event', () => ({
   },
 }));
 
-import { pointApi } from './point-api';
+import { resetEventHub } from './events';
+import { pointApi, resetDraftAsks } from './point-api';
 import { type ComposerDraft, readDraft, useComposerDraft, writeDraft } from './composerDraft';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -43,6 +44,8 @@ beforeEach(() => {
   localStorage.clear();
   invoke.mockReset();
   handlers.clear();
+  resetEventHub();
+  resetDraftAsks();
   pending = {};
   invoke.mockImplementation(async (cmd: string, args: { paneId: string }) => {
     if (cmd !== 'point_take_draft') return undefined;

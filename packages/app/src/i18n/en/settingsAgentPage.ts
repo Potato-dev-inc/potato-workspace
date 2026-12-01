@@ -54,6 +54,8 @@ export const settingsAgentPage = {
   "agentCard.usage": "Usage",
   "agentCard.usedPercent": "{name}: {percent}% used",
   "agentCard.signOutAria": "Sign out of {label}",
+  "agentCard.signOutOwnAsk": "Sign out of {label} on this computer? Terminals that use it are signed out too.",
+  "agentCard.signedOutOwn": "Signed out of {label}.",
   "agentCard.signOutOwn": "This agent uses its own sign-in. Sign out inside the agent itself.",
   "agentCard.signIn": "Sign-in",
   "agentCard.signedIn": "Signed in",

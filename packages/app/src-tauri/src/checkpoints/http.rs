@@ -18,6 +18,7 @@ pub(crate) fn fail(error: CheckpointError) -> (u16, Value) {
         CheckpointError::Disabled => (409, "CHECKPOINTS_DISABLED"),
         CheckpointError::GitMissing => (501, "GIT_MISSING"),
         CheckpointError::TooLarge(_) => (413, "CHECKPOINT_TOO_LARGE"),
+        CheckpointError::ChangedSince(_) => (409, "CHANGED_SINCE"),
         CheckpointError::Other(_) => (500, "CHECKPOINT_FAILED"),
     };
     (status, json!({"code": code, "error": error.to_string()}))

@@ -12,13 +12,14 @@
 //   sign in   -> 登入 (verb, state); a sign-in you can pick or add (the noun) -> 帳號
 //   usage     -> 使用量;  plan -> 方案
 //   project 專案, branch 分支, Inbox 收件匣, Settings 設定, reset 重設, undo 復原, restore 還原,
-//   checkpoint 還原點, snapshot 快照, separate copy 獨立副本, hand off 交接, turn 回合, PC 電腦, tray 系統匣,
-//   Night Shift 夜班, Mission 任務計畫, Simple mode 簡易模式, Labs stays Labs.
+//   checkpoint 還原點, snapshot 快照, separate copy 獨立副本, hand off 交接, turn 輪, PC 電腦, tray 系統匣,
+//   Night Shift 夜班, Mission 任務計畫, Simple mode 簡易模式, Labs 搶先體驗.
 //   The reader is 你 (not 您). Chinese text uses full-width punctuation, with a space between Chinese and Latin or digits.
 import type { EnglishKey } from './en';
 import { minions } from './zh-TW/minions';
 import { taskDrag } from './zh-TW/taskDrag';
 import { crewChip } from './zh-TW/crewChip';
+import { modelPick } from './zh-TW/modelPick';
 import { r15misc } from './zh-TW/r15misc';
 import { r21 } from './zh-TW/r21';
 import { common } from './zh-TW/common';
@@ -70,6 +71,7 @@ import { teamPage } from './zh-TW/teamPage';
 import { phone } from './zh-TW/phone';
 import { phoneChat } from './zh-TW/phoneChat';
 import { noReply } from './zh-TW/noReply';
+import { pending } from './zh-TW/pending';
 import { desk } from './zh-TW/desk';
 import { sentFrom } from './zh-TW/sentFrom';
 import { projectBudget } from './zh-TW/projectBudget';
@@ -92,6 +94,9 @@ import { r14ui } from './zh-TW/r14ui';
 import { r15far } from './zh-TW/r15far';
 import { r21fn } from './zh-TW/r21fn';
 import { r23ui } from './zh-TW/r23ui';
+import { r24words } from './zh-TW/r24words';
+import { r25words } from './zh-TW/r25words';
+import { r24pal } from './zh-TW/r24pal';
 import { pluralOne } from './zh-TW/pluralOne';
 import { r11ui } from './zh-TW/r11ui';
 import { point } from './zh-TW/point';
@@ -162,6 +167,7 @@ export const zhTW: Partial<Record<EnglishKey, string>> = {
   ...phone,
   ...phoneChat,
   ...noReply,
+  ...pending,
   ...desk,
   ...sentFrom,
   ...projectBudget,
@@ -184,6 +190,9 @@ export const zhTW: Partial<Record<EnglishKey, string>> = {
   ...r15far,
   ...r21fn,
   ...r23ui,
+  ...r24words,
+  ...r25words,
+  ...r24pal,
   ...pluralOne,
   ...r11ui,
   ...flow,
@@ -207,6 +216,7 @@ export const zhTW: Partial<Record<EnglishKey, string>> = {
   ...minions,
   ...taskDrag,
   ...crewChip,
+  ...modelPick,
   ...r15misc,
   ...r21,
 };

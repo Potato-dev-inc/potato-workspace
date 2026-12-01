@@ -1,7 +1,7 @@
 //! What the outbox keeps and shows: one message a person wrote for a pane's agent, and where it stands.
 
 use crate::attach::ChatAttachment;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Most messages waiting (queued or being sent) in one pane.
 pub const MAX_WAITING: usize = 5;
@@ -22,6 +22,8 @@ pub const ALREADY_SENDING: &str = "It is already being sent.";
 pub const HOLD_LIMIT: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 
 pub const WAIT_BUSY: &str = "The agent is working. Sends when the turn ends.";
+/// Busy only because the chat is starting or coming back from its nap: no turn runs.
+pub const WAIT_WAKING: &str = "The agent is waking up. Sends when it is ready.";
 /// The pane is not working (idle, or waiting on a question) and shows no input box: a menu or a setup screen is up.
 pub const WAIT_MENU: &str = "Waiting for the agent. If it asks something, answer it first.";
 pub const WAIT_GATE: &str = "The agent asks something. Answer it first.";
@@ -42,8 +44,13 @@ pub const FAIL_IN_BOX: &str = "The message may be in the terminal box, not sent.
 pub const FAIL_WRITE: &str = "Could not type the message. Check the terminal.";
 pub const FAIL_STUCK: &str = "The message is in the terminal box but was not sent. Press Enter there, or clear it.";
 
+/// A message that was still waiting when the app ended: kept, and sent only when the person says so
+/// (`PendingMessages` knows these two sentences).
+pub const HELD_NOT_SENT: &str = "Not sent: the app closed first.";
+pub const HELD_MAYBE_SENT: &str = "The app closed while sending this. Check the chat before you send it again.";
+
 /// Where a message stands. Only `Queued` can be cancelled.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum State {
     Queued,
@@ -61,7 +68,7 @@ impl State {
 }
 
 /// One message, as the desktop and the phone see it (camelCase JSON).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OutboxMessage {
     pub id: String,
@@ -78,10 +85,10 @@ pub struct OutboxMessage {
     pub error: Option<String>,
     /// Sent, but the chat showed nothing new for a while. Only a hint: nothing is stopped, and it goes away when a
     /// reply shows.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_answer: bool,
     /// Files and pictures sent with the message.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attachments: Vec<ChatAttachment>,
 }
 

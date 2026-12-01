@@ -87,7 +87,7 @@ describe('groups inside the pages', () => {
   });
 
   it('Helpers starts with how helpers run; "Let agents ask each other" is a group with the agent pack', () => {
-    expect(section('helpers').rows[0].id).toBe('started-agents');
+    expect(section('helpers').rows[0].id).toBe('helper-default-models');
     expect(rowIn('helpers', 'agent-pack')?.group).toBe('Let agents ask each other');
   });
 });
@@ -100,7 +100,7 @@ describe('Advanced > Early features (Labs)', () => {
     expect(labsRows().filter((r) => LABS_SWITCH_KEYS[r.id])).toEqual([]);
     expect(collectLabs(BASE_SECTIONS).map((r) => r.id)).toEqual([
       'ask-bar', 'simple-mode', 'live-updates', 'opencode-automation', 'missions', 'assign-issue', 'night-shift',
-      'red-to-green', 'spaces-labs', 'lend-labs', 'devices-labs', 'far-pcs-labs', 'ssh-chat-labs', 'pcdoor-labs', 'account-labs', 'desktop-potato-labs', 'agent-browser-labs', 'companion-vault-labs', 'discord-bot-labs', 'timeline-labs', 'project-guide-labs', 'markup-bar-labs', 'dock-browser-labs', 'smaller-updates-labs', 'opentunnel-labs', 'crews-labs', 'workflows-labs', 'workflow-reply-labs',
+      'red-to-green', 'spaces-labs', 'lend-labs', 'devices-labs', 'far-pcs-labs', 'ssh-chat-labs', 'pcdoor-labs', 'account-labs', 'desktop-potato-labs', 'companion-vault-labs', 'discord-bot-labs', 'timeline-labs', 'markup-bar-labs', 'smaller-updates-labs', 'opentunnel-labs', 'workflow-reply-labs',
     ]);
     // They were defined in different files: Agents, Keys, Phone, General, Models.
     const homes = new Set(BASE_SECTIONS.filter((s) => s.rows.some((r) => r.labs)).map((s) => s.id));
@@ -133,7 +133,7 @@ describe('Advanced > Early features (Labs)', () => {
     const arranged = arrangeSections(base);
     expect(arranged.find((s) => s.id === 'labs')!.rows.filter((r) => r.group === LABS_GROUP || r.group === LABS_MORE_GROUP).map((r) => r.id)).toEqual([LABS_INDEX_ID, 'ask-bar', 'live-updates', 'opencode-automation', 'assign-issue', 'red-to-green', 'workflow-reply-labs', 'later-feature']);
     const labs = collectLabs(base).map((r) => r.id);
-    expect(labs.slice(-22)).toEqual(['red-to-green', 'spaces-labs', 'lend-labs', 'devices-labs', 'far-pcs-labs', 'ssh-chat-labs', 'pcdoor-labs', 'account-labs', 'desktop-potato-labs', 'agent-browser-labs', 'companion-vault-labs', 'discord-bot-labs', 'timeline-labs', 'project-guide-labs', 'markup-bar-labs', 'dock-browser-labs', 'smaller-updates-labs', 'opentunnel-labs', 'crews-labs', 'workflows-labs', 'workflow-reply-labs', 'later-feature']);
+    expect(labs.slice(-17)).toEqual(['red-to-green', 'spaces-labs', 'lend-labs', 'devices-labs', 'far-pcs-labs', 'ssh-chat-labs', 'pcdoor-labs', 'account-labs', 'desktop-potato-labs', 'companion-vault-labs', 'discord-bot-labs', 'timeline-labs', 'markup-bar-labs', 'smaller-updates-labs', 'opentunnel-labs', 'workflow-reply-labs', 'later-feature']);
     expect(arranged.find((s) => s.id === 'look')!.rows.some((r) => r.id === 'later-feature')).toBe(false);
   });
 

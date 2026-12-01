@@ -12,7 +12,10 @@ const WORD = /\bhelpers?\b/i;
  * Keys whose English value may still say "helper", and why. Keep this list short; add a line only with a reason.
  * Empty is the goal: the rename removed every use from what people read.
  */
-export const HELPER_WORD_ALLOW: Readonly<Record<string, string>> = {};
+export const HELPER_WORD_ALLOW: Readonly<Record<string, string>> = {
+  'r24.w.vReportFront': 'The exact English Rust writes (crews/validate.rs); it is only matched here so zh-TW can say it, English shows as written.',
+  'r25.b.rd.helpers': 'The exact English Rust writes (review_desk/sources/group.rs); matched so zh-TW can say it.',
+};
 
 /** English values that use the word, outside the allow-list. */
 export function helperWordViolations(table: Partial<Record<string, string>>, allow: Readonly<Record<string, string>> = HELPER_WORD_ALLOW): string[] {

@@ -22,16 +22,11 @@ pub const DEV_LABS_KEYS: &[&str] = &[
     "pcdoor_enabled",
     "account_enabled",
     "desktop_pet_enabled",
-    "agent_browser_enabled",
     "companion_vault_enabled",
     "discord_bot_enabled",
-    "project_guide_enabled",
     "markup_bar_enabled",
-    "dock_browser_enabled",
     "timeline_day_enabled",
     "smaller_updates_enabled",
-    "crews_enabled",
-    "workflows_enabled",
     "opentunnel_stable_link",
     // Chat with an agent that runs on an SSH machine. A Labs switch that is NOT in `PATCHABLE_KEYS` on purpose: a phone or an agent over
     // the bridge can never turn it on; it reads as on in a development build and is off in a release build until a person-only path exists.
@@ -113,12 +108,9 @@ const PATCHABLE_KEYS: &[&str] = &[
     "far_pcs_enabled",
     "account_enabled",
     "desktop_pet_enabled",
-    "agent_browser_enabled",
     "companion_vault_enabled",
     "discord_bot_enabled",
-    "project_guide_enabled",
     "markup_bar_enabled",
-    "dock_browser_enabled",
     "timeline_day_enabled",
     "desktop_pet_size",
     "desktop_pet_quiet",
@@ -130,8 +122,6 @@ const PATCHABLE_KEYS: &[&str] = &[
     "agent_default_models",
     "early_versions_enabled",
     "smaller_updates_enabled",
-    "crews_enabled",
-    "workflows_enabled",
     "workflow_reply_style",
     "opentunnel_stable_link",
     "app_only_failed_for",
@@ -186,18 +176,19 @@ pub fn default_public_settings() -> Value {
         "account_enabled": false,
         // Desktop Potato (Labs): a small pet window on the desktop. Off until chosen. Rust: pet.
         "desktop_pet_enabled": false,
-        // Agent browser (Labs): agents open, read and click pages on this computer, in the Point and Fix preview window. Off until chosen. Rust: browser.
-        "agent_browser_enabled": false,
+        // Agent browser: agents open, read and click pages on this computer. Rust: browser.
+        "agent_browser_enabled": true,
         // Companion memory and mood (Labs): journal, diary and mood for each companion. Off until chosen.
         "companion_vault_enabled": false,
         // Discord bot (Labs): a companion answers in the Discord channels the person lists, with their own bot. Off until chosen.
         "discord_bot_enabled": false,
-        // Project guide (Labs): the person's agent writes a short guide to a project, only when asked. Off until chosen. Rust: project_guide.
-        "project_guide_enabled": false,
+        // Always on (no switch, not patchable): agent_browser, project_guide, dock_browser, crews, workflows.
+        // Project guide: the person's agent writes a short guide to a project, only when asked. Rust: project_guide.
+        "project_guide_enabled": true,
         // Mark up pages (Labs): the floating bar on a page an agent made, and "Open in agent browser". Off until chosen. Rust: markup.
         "markup_bar_enabled": false,
-        // Browser in the side panel (Labs): the agent browser's page shows in the details column instead of its own window. Off until chosen. Rust: browser::dock.
-        "dock_browser_enabled": false,
+        // Browser in the side panel: the agent browser's page shows in the details column. Rust: browser::dock.
+        "dock_browser_enabled": true,
         // The Today page (Labs): one line for the whole day with a way back to any point on it. Off until chosen. Rust: timeline.
         "timeline_day_enabled": false,
         "desktop_pet_size": "medium",
@@ -217,10 +208,10 @@ pub fn default_public_settings() -> Value {
         "early_versions_enabled": false,
         // Smaller updates (Labs): an update may take the app-only package and leave the built-in tools alone. Off until chosen. Rust: commands/update_plan.
         "smaller_updates_enabled": false,
-        // Crews (Labs): shows saved crews, read-only, and lets the command line check a crew file. Off until chosen. Rust: crews.
-        "crews_enabled": false,
-        // Workflows (Labs): a crew with one Front role; the Front starts its helpers itself. Off until chosen. Rust: crews::workflow.
-        "workflows_enabled": false,
+        // Crews: saved crews, and the command line checks a crew file. Rust: crews.
+        "crews_enabled": true,
+        // Workflows: a crew with one Front role; the Front starts its helpers itself. Rust: crews::workflow.
+        "workflows_enabled": true,
         // How the Front answers (Labs): "translator" (default) retells in its own words; "router" shows the helper's own words.
         "workflow_reply_style": "translator",
         // Fixed phone address (Labs): an address from the third-party OpenTunnel relay. Off until chosen. Rust: mobile_tunnel/opentunnel.
@@ -625,7 +616,8 @@ mod tests {
         TEST_DEV_LABS.store(true, Ordering::SeqCst);
         let on = dev_labs_override_active();
         TEST_DEV_LABS.store(false, Ordering::SeqCst);
-        assert_eq!(on, std::env::var("PM_DEV_LABS").ok().as_deref() != Some("0"));
+        // The override is a debug-build feature: the lab profile has no debug assertions, so it stays off there.
+        assert_eq!(on, cfg!(debug_assertions) && std::env::var("PM_DEV_LABS").ok().as_deref() != Some("0"));
         assert!(!dev_labs_override_active());
     }
 
@@ -677,19 +669,19 @@ mod spaces_labs_tests {
     }
 
     #[test]
-    fn project_guide_is_a_dev_labs_key_patchable_and_off_by_default() {
-        assert_eq!(DEV_LABS_KEYS.iter().filter(|k| **k == "project_guide_enabled").count(), 1);
-        assert!(PATCHABLE_KEYS.contains(&"project_guide_enabled"));
-        assert_eq!(default_public_settings()["project_guide_enabled"], serde_json::json!(false));
+    fn the_former_labs_switches_are_on_whatever_was_saved_or_patched() {
+        use super::{default_public_settings, merge_public_settings_window, public_settings_from_store_file};
+        use serde_json::{json, Value};
+        let keys = ["agent_browser_enabled", "project_guide_enabled", "dock_browser_enabled", "crews_enabled", "workflows_enabled"];
+        let off = Value::Object(keys.iter().map(|k| (k.to_string(), Value::Bool(false))).collect());
+        let from_file = public_settings_from_store_file(&json!({ "settings": off.clone() }));
+        let patched = merge_public_settings_window(&default_public_settings(), &off);
+        for key in keys {
+            assert_eq!(from_file[key], true, "{key}");
+            assert_eq!(patched[key], true, "{key}");
+        }
+        // The routes read the same keys.
         assert_eq!(crate::project_guide::LABS_KEY, "project_guide_enabled");
-    }
-
-    #[test]
-    fn agent_browser_is_a_dev_labs_key_patchable_and_off_by_default() {
-        assert_eq!(DEV_LABS_KEYS.iter().filter(|k| **k == "agent_browser_enabled").count(), 1);
-        assert!(PATCHABLE_KEYS.contains(&"agent_browser_enabled"));
-        assert_eq!(default_public_settings()["agent_browser_enabled"], serde_json::json!(false));
-        // The route reads the same key the Labs switch writes.
         assert_eq!(crate::browser::live::LABS_KEY, "agent_browser_enabled");
     }
 
@@ -728,32 +720,6 @@ mod early_versions_tests {
         assert_eq!(with_dev_labs(&default_public_settings(), true)["early_versions_enabled"], json!(false));
         let on = merge_public_settings(&default_public_settings(), &json!({"early_versions_enabled": true}));
         assert!(crate::commands::update_channel::early_versions_on(&on));
-    }
-
-    #[test]
-    fn the_side_panel_browser_is_a_dev_labs_key_patchable_and_off_by_default() {
-        assert_eq!(DEV_LABS_KEYS.iter().filter(|k| **k == "dock_browser_enabled").count(), 1);
-        assert!(PATCHABLE_KEYS.contains(&"dock_browser_enabled"));
-        assert_eq!(default_public_settings()["dock_browser_enabled"], serde_json::json!(false));
-    }
-
-    #[test]
-    fn crews_is_a_dev_labs_key_patchable_and_off_by_default() {
-        assert_eq!(DEV_LABS_KEYS.iter().filter(|k| **k == "crews_enabled").count(), 1);
-        assert!(PATCHABLE_KEYS.contains(&"crews_enabled"));
-        assert_eq!(default_public_settings()["crews_enabled"], json!(false));
-        assert_eq!(with_dev_labs(&default_public_settings(), true)["crews_enabled"], json!(true));
-    }
-
-    #[test]
-    fn workflows_is_a_dev_labs_key_patchable_and_off_and_replies_as_translator_by_default() {
-        assert_eq!(DEV_LABS_KEYS.iter().filter(|k| **k == "workflows_enabled").count(), 1);
-        assert!(PATCHABLE_KEYS.contains(&"workflows_enabled") && PATCHABLE_KEYS.contains(&"workflow_reply_style"));
-        assert!(!DEV_LABS_KEYS.contains(&"workflow_reply_style"));
-        assert_eq!(default_public_settings()["workflows_enabled"], json!(false));
-        assert_eq!(default_public_settings()["workflow_reply_style"], json!("translator"));
-        assert_eq!(with_dev_labs(&default_public_settings(), true)["workflows_enabled"], json!(true));
-        assert_eq!(with_dev_labs(&default_public_settings(), true)["workflow_reply_style"], json!("translator"));
     }
 
     #[test]

@@ -165,3 +165,36 @@ describe('Step 9 composer states', () => {
     expect(field().placeholder).toBe('Offline. Messages will wait.');
   });
 });
+
+// Run 23 (R23-1), the phone's order: the words stay in the box while the send runs.
+describe('PhoneComposer: the words being sent are not a draft', () => {
+  afterEach(() => vi.useRealTimers());
+  const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const slow = (answer: string | null) => vi.fn(() => new Promise<string | null>((r) => setTimeout(() => r(answer), 3000)));
+  function pc() {
+    const writes: string[] = [];
+    return { writes, remote: { read: async () => '', write: (t: string) => void writes.push(t) } };
+  }
+
+  it('never gives them to the PC while a slow send runs', async () => {
+    vi.useFakeTimers();
+    const { writes, remote } = pc();
+    mount({ onSend: slow(null), remoteDraft: remote, draftKey: 'slow-ok' });
+    type('on its way');
+    act(() => send().click());
+    await tick(5000);
+    expect(writes).not.toContain('on its way');
+    expect(writes.at(-1)).toBe('');
+  });
+
+  it('gives refused words to the PC when the box is left', async () => {
+    vi.useFakeTimers();
+    const { writes, remote } = pc();
+    mount({ onSend: slow('Not now.'), remoteDraft: remote, draftKey: 'slow-no' });
+    type('keep me');
+    act(() => send().click());
+    await tick(5000);
+    act(() => root.render(<div />));
+    expect(writes).toEqual(['keep me']);
+  });
+});

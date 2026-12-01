@@ -24,7 +24,7 @@ describe('settings search', () => {
     expect(ids('login')).toContain('accounts');
     expect(ids('log in')).toContain('accounts');
     expect(ids('api key')).toEqual(expect.arrayContaining(['key-anthropic', 'key-openai', 'key-openrouter']));
-    expect(ids('subagent')).toContain('helper-agents');
+    expect(ids('subagent')).toContain('helper-default-models');
     expect(ids('hotkey')).toContain('shortcuts-reset-all');
     expect(ids('wsl')).toContain('linux');
     expect(ids('delete')).toEqual(expect.arrayContaining(['uninstall', 'remove-all-keys']));

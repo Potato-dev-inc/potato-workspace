@@ -41,8 +41,23 @@ describe('Budget for this project', () => {
     expect(m.host.querySelectorAll('input').length).toBe(0);
   });
 
+  it('follows the open chat project, named in the row, and saves there', async () => {
+    m = await mountRows(projectBudgetRows.filter((r) => r.id === 'project-budget'), { projectPath: "C:/work/demo", activeChatProject: { path: "C:/work/shop", name: 'shop' } });
+    await settle();
+    expect(m.host.textContent).toContain('For shop');
+    expect(m.host.textContent).not.toContain('default folder');
+    await pickOption(m.host.querySelector('select') as HTMLSelectElement, 'light');
+    expect((mocks.saved[0] as [string, unknown])[0]).toBe("C:/work/shop");
+  });
+
+  it('says it is the default folder when no chat is open', async () => {
+    m = await mountRows(projectBudgetRows.filter((r) => r.id === 'project-budget'), { projectPath: "C:/work/demo", activeChatProject: null });
+    await settle();
+    expect(m.host.textContent).toContain('No chat is open, so this is the default folder, demo.');
+  });
+
   it('shows the three limits for the open project, all 0 (no limit)', async () => {
-    m = await mountRows(projectBudgetRows.filter((r) => r.id === 'project-budget'), { projectPath: 'C:\\work\\demo' });
+    m = await mountRows(projectBudgetRows.filter((r) => r.id === 'project-budget'), { projectPath: 'C:/work/demo', activeChatProject: { path: 'C:/work/demo', name: 'demo' } });
     await settle();
     expect(m.host.textContent).toContain('For demo');
     expect((m.host.querySelector('select') as HTMLSelectElement).value).toBe('none');

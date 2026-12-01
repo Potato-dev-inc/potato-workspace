@@ -3,7 +3,7 @@
 // popup for a delivered link. When the first host goes away, the other one answers.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TeamApi } from '../../../lib/team';
 import { JoinLinkHost } from './JoinTeamPopup';
 
@@ -27,6 +27,22 @@ const popups = () => host.querySelectorAll('[data-testid="join-popup"]').length;
 const send = () => act(async () => void window.dispatchEvent(new CustomEvent('pm:join-link', { detail: LINK })));
 
 describe('Join link hosts', () => {
+  it('a whole invite opens the filled-in join screen and joins nothing by itself', async () => {
+    const whole = 'https://relay.acme.dev/join#v=1&n=Acme&r=https%3A%2F%2Frelay.acme.dev';
+    const joined: unknown[] = [];
+    const full = { ...api, join: async (input: unknown) => void joined.push(input) } as unknown as TeamApi;
+    await act(async () => root.render(<JoinLinkHost api={full} guess="Pat" />));
+    await act(async () => void window.dispatchEvent(new CustomEvent('pm:join-link', { detail: whole })));
+    await vi.waitFor(async () => {
+      await act(async () => undefined);
+      expect(host.querySelector('textarea')?.value).toBe(whole);
+    });
+    expect(host.textContent).toContain('relay.acme.dev');
+    expect(joined).toEqual([]);
+    // Without the code from the teammate, Join cannot be pressed.
+    expect([...host.querySelectorAll('button')].find((b) => b.textContent === 'Join')?.disabled).toBe(true);
+  });
+
   it('two hosts in one window show one popup', async () => {
     await act(async () =>
       root.render(

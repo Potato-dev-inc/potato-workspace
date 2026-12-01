@@ -136,6 +136,31 @@ function threeWay(first: TunnelStatus, reach: { ok: boolean; message: string } =
 const mode = () => q('[data-testid="connect-link-mode"]')!.getAttribute('data-mode');
 
 describe('This PC: three links (permanent, temporary, my domain)', () => {
+  it('a verified address keeps saying it works while it is asked again, and a miss is asked again after 5 s, not 60', async () => {
+    vi.useFakeTimers();
+    try {
+      let asked = 0;
+      let answer: (ok: boolean) => void = () => undefined;
+      const t = threeWay(stable('linked', { link_mode: 'domain', own_domain: 'https://phone.example.com', own_domain_verified: true } as Partial<TunnelStatus>));
+      t.api.checkDomain = (url: string) => {
+        asked += 1;
+        return new Promise((resolve) => (answer = (ok) => resolve({ ok, url, http_status: null, latency_ms: 1, message: 'x' })));
+      };
+      const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+      await h.mount(makeApi({ tunnel: t.api }));
+      await pass(50);
+      expect(asked).toBe(1);
+      expect(text('[data-testid="connect-relay-status"]')).toContain('Works with your own address');
+      await act(async () => answer(false));
+      await pass(4_900);
+      expect(asked).toBe(1);
+      await pass(200);
+      expect(asked).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('shows three choices; My domain with no saved address opens the small sheet and does not switch', async () => {
     const t = threeWay(stable('linked'));
     await h.mount(makeApi({ tunnel: t.api }));

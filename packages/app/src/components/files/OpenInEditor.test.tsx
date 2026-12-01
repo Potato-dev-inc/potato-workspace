@@ -5,6 +5,10 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getMyEditor, pickEditor, setMyEditor, type EditorApi } from '../../lib/my-editor';
 import type { FilesApi } from '../../lib/files-api';
+import type { FileRefApi } from '../../lib/fileRef';
+import { HostProvider } from '../../lib/host/context';
+import type { Host } from '../../lib/host/host';
+import { localHost } from '../../lib/host/local';
 import { MyEditorRow } from '../settings/blocks/MyEditorRow';
 import { FileDiff, lineForRow } from './FileDiff';
 import { FileTab } from './FileTab';
@@ -54,7 +58,7 @@ describe('the menu items of a file', () => {
   it('with one editor installed: one item that opens the file in it', async () => {
     const api = editorsOf(['vscode', 'VS Code']);
     const onDone = vi.fn();
-    await show(<EditorMenuItems paneId="p1" path="src/a.ts" onDone={onDone} onFail={vi.fn()} api={api} />);
+    await show(<EditorMenuItems editorOnly paneId="p1" path="src/a.ts" onDone={onDone} onFail={vi.fn()} api={api} />);
     const items = [...host.querySelectorAll('[role="menuitem"]')];
     expect(items.map((i) => i.textContent)).toEqual(['Open in VS Code']);
     await act(async () => (items[0] as HTMLButtonElement).click());
@@ -64,7 +68,7 @@ describe('the menu items of a file', () => {
 
   it('with several installed and none chosen: one item each, and the pick becomes the person’s editor', async () => {
     const api = editorsOf(['vscode', 'VS Code'], ['zed', 'Zed']);
-    await show(<EditorMenuItems paneId="p1" path="src/a.ts" onDone={vi.fn()} onFail={vi.fn()} api={api} />);
+    await show(<EditorMenuItems editorOnly paneId="p1" path="src/a.ts" onDone={vi.fn()} onFail={vi.fn()} api={api} />);
     const items = [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
     expect(items.map((i) => i.textContent)).toEqual(['Open in VS Code', 'Open in Zed']);
     await act(async () => items[1].click());
@@ -73,7 +77,7 @@ describe('the menu items of a file', () => {
   });
 
   it('with none installed: a disabled item that says what to install', async () => {
-    await show(<EditorMenuItems paneId="p1" path="src/a.ts" onDone={vi.fn()} onFail={vi.fn()} api={editorsOf()} />);
+    await show(<EditorMenuItems editorOnly paneId="p1" path="src/a.ts" onDone={vi.fn()} onFail={vi.fn()} api={editorsOf()} />);
     const item = host.querySelector<HTMLButtonElement>('[role="menuitem"]')!;
     expect(item.disabled).toBe(true);
     expect(item.title).toBe('No code editor found. Install VS Code or Cursor.');
@@ -85,10 +89,35 @@ describe('the menu items of a file', () => {
       throw new Error('EDITOR_START: Could not start the editor.');
     });
     const onFail = vi.fn();
-    await show(<EditorMenuItems paneId="p1" path="src/a.ts" onDone={vi.fn()} onFail={onFail} api={api} />);
+    await show(<EditorMenuItems editorOnly paneId="p1" path="src/a.ts" onDone={vi.fn()} onFail={onFail} api={api} />);
     await act(async () => host.querySelector<HTMLButtonElement>('[role="menuitem"]')!.click());
     expect(onFail).toHaveBeenCalledTimes(1);
     expect(onFail.mock.calls[0][0]).toMatch(/^Could not open the file\./);
+  });
+});
+
+describe('the whole file menu (tool card chips, Changes)', () => {
+  const files: FileRefApi = {
+    find: vi.fn(async () => ({ path: 'C:\\p\\src\\a.ts', isDir: false, inProject: true, openable: true })),
+    reveal: vi.fn(async () => undefined),
+    open: vi.fn(async () => undefined),
+  };
+  const menu = (
+    <EditorMenuItems paneId="p1" path="src/a.ts" onDone={vi.fn()} onFail={vi.fn()} api={editorsOf(['vscode', 'VS Code'])} files={files} />
+  );
+  const labels = () => [...host.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent);
+
+  it('a project file on this PC: show, open, editor and copy', async () => {
+    await show(menu);
+    expect(labels()).toEqual(['Show in Explorer', 'Open', 'Open in VS Code', 'Copy path']);
+  });
+
+  it('a chat seen from another PC: Copy path only, and this PC is not asked', async () => {
+    vi.mocked(files.find).mockClear();
+    const far = { ...localHost, place: { kind: 'pc', name: 'Lab' } } as unknown as Host;
+    await show(<HostProvider host={far}>{menu}</HostProvider>);
+    expect(labels()).toEqual(['Copy path']);
+    expect(files.find).not.toHaveBeenCalled();
   });
 });
 

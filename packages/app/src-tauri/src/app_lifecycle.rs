@@ -145,13 +145,11 @@ fn uninstall_supported(platform: &str, is_packaged: bool) -> bool {
 fn uninstall_instructions(platform: &str) -> String {
     match platform {
         "windows" => format!(
-            "Installed build: use Uninstall below, or Windows Settings → Apps → {PRODUCT_NAME}.\n\
-             Dev build: close the app and delete the repo folder.\n\
+            "Use Uninstall below, or Windows Settings → Apps → {PRODUCT_NAME}.\n\
              App data (settings, pairing) may remain in %APPDATA%\\{BUNDLE_ID} until you delete it."
         ),
         "macos" => format!(
-            "Installed build: use Uninstall below, or drag {PRODUCT_NAME}.app from Applications to Trash.\n\
-             Dev build: close the app and delete the repo folder.\n\
+            "Use Uninstall below, or drag {PRODUCT_NAME}.app from Applications to Trash.\n\
              App data may remain in ~/Library/Application Support/{BUNDLE_ID}."
         ),
         _ => format!(

@@ -150,7 +150,9 @@ describe('the diff file card', () => {
   it('shows the file with its added and removed counts, no accept or reject', () => {
     render(<ToolRow step={edit} fromScreen={false} defaultOpen />);
     const card = host.querySelector('[data-testid="tool-diff"]')!;
-    expect(card.querySelector('.ck-agc-diff-path')?.textContent).toBe('app.ts');
+    expect(card.querySelector('.ck-agc-diff-head .ck-chat-chip')?.textContent).toBe('app.ts');
+    // A change that went through shows the diff alone, no output block under it.
+    expect(host.querySelector('[data-testid="tool-output"]')).toBeNull();
     expect([...card.querySelectorAll('.ck-agc-diff-stat')].map((n) => n.textContent)).toEqual(['+2', '−1']);
     expect(card.textContent).not.toMatch(/accept|reject/i);
   });

@@ -109,12 +109,8 @@ impl Store {
 
     pub fn set_limits(&self, key: &str, limits: Limits) {
         let mut data = self.data.lock();
-        let entry = data.projects.entry(key.to_string()).or_default();
-        entry.limits = limits;
-        // A project with nothing set is not kept.
-        if !entry.limits.any() {
-            data.projects.remove(key);
-        }
+        // The day's counters stay, with or without limits (`count` drops old ones).
+        data.projects.entry(key.to_string()).or_default().limits = limits;
         self.save(&data);
     }
 
@@ -126,21 +122,23 @@ impl Store {
         }
     }
 
-    /// Nothing is counted for a project nobody limited: no file, no growth.
-    pub fn add_turn(&self, key: &str, today: &str) {
+    /// Every project is counted, limited or not, so a limit set later in the day sees what the day already used.
+    fn count(&self, key: &str, today: &str, add: impl FnOnce(&mut Entry)) {
         let mut data = self.data.lock();
-        let Some(entry) = data.projects.get_mut(key) else { return };
+        let entry = data.projects.entry(key.to_string()).or_default();
         entry.roll(today);
-        entry.turns = entry.turns.saturating_add(1);
+        add(entry);
+        // A project without limits is only kept for the day it ran, so the file does not grow.
+        data.projects.retain(|_, e| e.limits.any() || e.day == today);
         self.save(&data);
     }
 
+    pub fn add_turn(&self, key: &str, today: &str) {
+        self.count(key, today, |e| e.turns = e.turns.saturating_add(1));
+    }
+
     pub fn add_ms(&self, key: &str, today: &str, ms: u64) {
-        let mut data = self.data.lock();
-        let Some(entry) = data.projects.get_mut(key) else { return };
-        entry.roll(today);
-        entry.ms = entry.ms.saturating_add(ms);
-        self.save(&data);
+        self.count(key, today, |e| e.ms = e.ms.saturating_add(ms));
     }
 
     pub fn raise(&self, key: &str, today: &str, plan_percent: Option<f64>) {

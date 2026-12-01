@@ -13,10 +13,11 @@ export function InviteSheet({
   onNew,
   onClose,
 }: {
-  invite: InviteView & { joinUrl: string };
+  /** `moved`: the team just changed relay. Without a one-time link, the long link and its code are shown. */
+  invite: InviteView & { moved?: boolean };
   api: Pick<TeamApi, 'invite'>;
   /** A new link replaced this one. */
-  onNew: (next: InviteView & { joinUrl: string }) => void;
+  onNew: (next: InviteView) => void;
   onClose: () => void;
 }) {
   const t = useT();
@@ -30,7 +31,7 @@ export function InviteSheet({
   }, [onClose]);
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(invite.joinUrl);
+      await navigator.clipboard.writeText(invite.joinUrl ?? invite.link);
       setCopied(true);
       setError(null);
       window.setTimeout(() => setCopied(false), 1500);
@@ -43,7 +44,7 @@ export function InviteSheet({
     setError(null);
     try {
       const next = await api.invite();
-      if (hasWorkerLink(next)) {
+      if (hasWorkerLink(next) || !invite.joinUrl) {
         setCopied(false);
         onNew(next);
       } else setError(t('teamHub.inviteSheet.noLink'));
@@ -57,8 +58,18 @@ export function InviteSheet({
     <div>
       <div className="tpg-sheet" role="dialog" aria-label={t('teamPage.inviteSomeone')} data-testid="invite-sheet">
         <h3 className="tpg-sheet-title">{t('teamPage.inviteSomeone')}</h3>
-        <p className="tpg-sub">{t('teamPage.inviteWorkerLink')}</p>
-        <input className="tpg-field-input" readOnly value={invite.joinUrl} aria-label={t('teamPage.linkAria')} data-testid="invite-sheet-link" onFocus={(e) => e.currentTarget.select()} />
+        {invite.moved && (
+          <p className="tpg-note" role="status" data-testid="invite-sheet-moved">
+            {t('teamHub.connect.newInvite')}
+          </p>
+        )}
+        <p className="tpg-sub">{t(invite.joinUrl ? 'teamPage.inviteWorkerLink' : 'teamPage.sendThis')}</p>
+        <input className="tpg-field-input" readOnly value={invite.joinUrl ?? invite.link} aria-label={t('teamPage.linkAria')} data-testid="invite-sheet-link" onFocus={(e) => e.currentTarget.select()} />
+        {!invite.joinUrl && (
+          <p className="tpg-sub">
+            {t('teamPage.code')} <code>{invite.code}</code>
+          </p>
+        )}
         {error && (
           <p className="tpg-sub" role="alert">
             {error}

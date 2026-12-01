@@ -24,6 +24,7 @@ import { useCrewMarks } from '../../lib/crew-members';
 import { farAgentName, farChatName, paneOf, uniqueFarNames } from '../../lib/host/farCockpit';
 import type { PaneData } from '../../hooks/usePaneRegistry';
 import { AgentRowButton } from '../cockpit/AgentRowButton';
+import { RowLive } from '../cockpit/RowLive';
 import { IconMore } from '../cockpit/Icons';
 import { DeviceNotices } from './DeviceNotices';
 import type { ProjectEntry } from './useAllProjects';
@@ -196,6 +197,7 @@ export function RemoteProjects({
                 nested={nested}
                 helperCount={helperCount}
                 sub={<span className="ck-row-sub">{r.ended ? [subline, t('r15far.ended')].filter(Boolean).join(' · ') : subline}</span>}
+                live={<RowLive paneId={r.key} status={off && (r.status === 'running' || r.status === 'waiting_input') ? 'away' : r.ended ? 'exited' : r.status} asking={!off && r.status === 'waiting_input'} chat={r.chat} />}
                 tip={[...new Set([heading.primary, label, subline, where, t('devices.onDevice', { name: device.name })])].filter(Boolean).join(' · ')}
                 onClick={() => onOpen(r)}
                 onContextMenu={(e) => {

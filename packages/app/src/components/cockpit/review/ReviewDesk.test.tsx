@@ -252,4 +252,29 @@ describe('Review Desk keys', () => {
     expect(host.querySelector('.ck-rd-notice')?.textContent).toBe('The agent is still working.');
     expect(row(KEY_A)).not.toBeNull();
   });
+
+  it('a throw refused for newer edits asks first, and only "Replace it" throws again with force', async () => {
+    vi.useFakeTimers();
+    const { api } = await mount();
+    api.throwAway = vi.fn((_k: string, _f: string, force?: boolean) =>
+      force
+        ? Promise.resolve({ sentence: 'Done.', gone: true })
+        : Promise.reject({ code: 'CHANGED_SINCE', message: 'CHANGED_SINCE: Nothing was changed. Newer edits would be lost in: src/a.txt | b.txt', recoverable: true }),
+    );
+    press('j', document.body);
+    press('x');
+    await act(async () => {
+      vi.advanceTimersByTime(10_000);
+    });
+    const ask = host.querySelector('[data-testid="review-throw-ask"]')!;
+    expect(ask.textContent).toContain('Edited after the agent finished: a.txt, b.txt. Throw away anyway?');
+    expect(api.throwAway).toHaveBeenCalledTimes(1);
+    expect(row(KEY_A)).not.toBeNull();
+    const replace = [...ask.querySelectorAll('button')].find((b) => b.textContent === 'Replace it')!;
+    await act(async () => {
+      replace.click();
+    });
+    expect(api.throwAway).toHaveBeenLastCalledWith(KEY_A, 'fp-a1', true);
+    expect(host.querySelector('[data-testid="review-throw-ask"]')).toBeNull();
+  });
 });

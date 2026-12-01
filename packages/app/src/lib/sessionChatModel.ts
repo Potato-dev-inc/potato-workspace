@@ -123,6 +123,8 @@ export interface ToolStep {
   /** Null until the result arrives: the tool is still running. */
   result: ToolResultItem | null;
   status: ToolStatus;
+  /** The person refused the permission this call asked for: it did nothing, so it is not a failure. */
+  refused?: boolean;
 }
 
 export interface TextStep {
@@ -167,6 +169,10 @@ export interface ChatTurn {
   steps: TurnStep[];
   end: TurnEndItem | null;
   outcome: TurnOutcome | null;
+  /** A part with no end line of its own (a message sent into a running turn split the turn): how the whole turn then ended. */
+  over?: TurnOutcome;
+  /** The app closed during this turn (an `interrupted` notice): the agent that held a message sent into it is gone, so it never read it. */
+  appClosed?: boolean;
   durationMs: number | null;
   /** How the turn ended in plain words, when the session said (a chat over ACP does); null otherwise. */
   ending: TurnEnding | null;
@@ -369,6 +375,7 @@ export function groupTurns(items: readonly ChatItem[], previous?: GroupedChat | 
           break;
         }
         const turn = turnFor(item.id);
+        for (let i = turns.length - 2; i >= 0 && !turns[i]!.end && !turns[i]!.over; i--) turns[i]!.over = item.outcome;
         turn.end = item;
         turn.outcome = item.outcome;
         turn.durationMs = item.durationMs;
@@ -394,6 +401,11 @@ export function groupTurns(items: readonly ChatItem[], previous?: GroupedChat | 
           const turn = current ?? turns[turns.length - 1] ?? turnFor(item.id);
           // A missing sign-in variable ("Missing environment variable: SABLE_API_KEY.") is a setup problem, not a crash: say so and offer Sign in.
           const unset = /Missing environment variable/i.test(item.text);
+          // The call the person said no to ended as an error; it did not fail, it was not allowed to run.
+          if (item.noticeKind === `${ENDING_PREFIX}said_no`) {
+            const refused = [...turn.steps].reverse().find((s): s is ToolStep => s.kind === 'tool' && s.status === 'error');
+            if (refused) refused.refused = true;
+          }
           turn.ending = { id: item.id, reason: unset ? 'signed_out' : item.noticeKind.slice(ENDING_PREFIX.length), text: unset ? CODEX_UNSET : item.text };
           break;
         }
@@ -411,6 +423,13 @@ export function groupTurns(items: readonly ChatItem[], previous?: GroupedChat | 
           seenLinks.add(item.url);
         }
         (current ?? turns[turns.length - 1] ?? turnFor(item.id)).steps.push({ kind: 'notice', id: item.id, item });
+        if (item.noticeKind === 'interrupted') {
+          // The messages sent into the turn are turns of their own (`u1.s1`): mark them back to the one that started it.
+          for (let i = turns.length - 1; i >= 0; i--) {
+            turns[i]!.appClosed = true;
+            if (!/^u\d+\.s\d+$/.test(turns[i]!.user?.id ?? '')) break;
+          }
+        }
         break;
       }
     }
@@ -436,7 +455,7 @@ function samePlan(a: PlanItem[] | null, b: PlanItem[] | null): boolean {
 function sameStep(a: TurnStep, b: TurnStep): boolean {
   if (a === b) return true;
   if (a.kind !== b.kind || a.id !== b.id) return false;
-  if (a.kind === 'tool' && b.kind === 'tool') return a.call === b.call && a.result === b.result && a.status === b.status;
+  if (a.kind === 'tool' && b.kind === 'tool') return a.call === b.call && a.result === b.result && a.status === b.status && a.refused === b.refused;
   return a.kind !== 'tool' && b.kind !== 'tool' && a.item === b.item;
 }
 
@@ -446,6 +465,8 @@ function sameTurn(a: ChatTurn, b: ChatTurn): boolean {
     a.user === b.user &&
     a.end === b.end &&
     a.outcome === b.outcome &&
+    a.over === b.over &&
+    a.appClosed === b.appClosed &&
     a.durationMs === b.durationMs &&
     a.contextTokens === b.contextTokens &&
     a.ending?.id === b.ending?.id &&

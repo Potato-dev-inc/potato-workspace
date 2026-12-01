@@ -30,7 +30,19 @@ describe('ChatStartingView', () => {
     const status = host.querySelector('[role="status"]');
     expect(status?.textContent).toContain('Starting Codex');
     expect(status?.textContent).toContain('shop');
-    expect(status?.textContent).toContain('Starting...');
+    expect(status?.textContent).toContain('Starting…');
     expect(host.querySelectorAll('.ck-chat-start-row')).toHaveLength(3);
+  });
+  it('adds a line after 5 seconds, not before', () => {
+    vi.useFakeTimers();
+    try {
+      act(() => root.render(<ChatStartingView start={{ agentId: 'codex', folder: 'C:/work/shop' }} />));
+      act(() => { vi.advanceTimersByTime(4900); });
+      expect(host.querySelector('[data-testid="chat-starting-slow"]')).toBeNull();
+      act(() => { vi.advanceTimersByTime(200); });
+      expect(host.querySelector('[data-testid="chat-starting-slow"]')?.textContent).toBe('Starting the agent. This can take up to a minute.');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

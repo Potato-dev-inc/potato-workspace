@@ -36,6 +36,7 @@ import {
   undoneLine,
 } from './what-broke-it-result-text';
 import { t } from '../../i18n';
+import { backendText } from '../../lib/backendWords';
 
 /** The calls this card makes. The sheet passes its own object with the same names. */
 export interface WhatBrokeItResultApi {
@@ -129,7 +130,7 @@ export function WhatBrokeItResult({
       (next) => {
         if (!alive.current) return;
         setPlan(next);
-        if (next.blockedBy) setRefusal(next.blockedBy);
+        if (next.blockedBy) setRefusal(backendText(next.blockedBy));
         else if (next.conflicts.length > 0) setRefusal(undoRefusedText(next.conflicts.map((c) => c.path)));
       },
       (e) => alive.current && setRefusal(messageOf(e)),
@@ -159,7 +160,7 @@ export function WhatBrokeItResult({
         job = await api.wbStatus(job.id);
       }
       if (!job.findingId) {
-        if (alive.current) setCheckedLine('The check did not finish.');
+        if (alive.current) setCheckedLine(t('r25.wb.notFinished'));
         return;
       }
       const next = await api.wbFinding(job.findingId);
@@ -174,19 +175,19 @@ export function WhatBrokeItResult({
   const copyDetails = () => {
     const text = detailsText(finding);
     if (!navigator.clipboard) {
-      notify("Couldn't copy the details.");
+      notify(t('r25.wb.copyFailed'));
       return;
     }
     navigator.clipboard.writeText(text).then(
       () => alive.current && setCopied(true),
-      () => notify("Couldn't copy the details."),
+      () => notify(t('r25.wb.copyFailed')),
     );
   };
 
   return (
     <section className="ck-wb-result">
-      <h2 className="ck-section">{finding.title}</h2>
-      {finding.subtitle && <p className="ck-sub">{finding.subtitle}</p>}
+      <h2 className="ck-section">{backendText(finding.title)}</h2>
+      {finding.subtitle && <p className="ck-sub">{backendText(finding.subtitle)}</p>}
 
       {kind === 'culprit' && <p className="ck-sub">{brokeLine(finding.failing)}</p>}
       {kind === 'culprit' && typeof finding.lastGoodMs === 'number' && <p className="ck-sub">{lastGoodLine(finding.lastGoodMs)}</p>}
@@ -201,7 +202,7 @@ export function WhatBrokeItResult({
               </li>
             ))}
           </ul>
-          <p className="ck-sub">I can&apos;t tell which one.</p>
+          <p className="ck-sub">{t('r25.wb.cantTell')}</p>
         </>
       )}
 
@@ -213,7 +214,7 @@ export function WhatBrokeItResult({
               <button type="button" className="ck-btn ck-btn--plain" onClick={() => openFile(f.path)}>
                 {f.path}
               </button>
-              <span className="ck-mono">{f.binary ? 'binary' : `+${f.added} −${f.deleted}`}</span>
+              <span className="ck-mono">{f.binary ? t('review.binary') : `+${f.added} −${f.deleted}`}</span>
             </li>
           ))}
         </ul>
@@ -233,28 +234,28 @@ export function WhatBrokeItResult({
       <div className="ck-sheet-actions">
         {kind === 'culprit' && (
           <button type="button" className="ck-btn ck-btn--secondary" onClick={toggleFiles}>
-            Show what it changed
+            {t('r25.wb.showChanged')}
           </button>
         )}
         {canUndo && (
           <button type="button" className="ck-btn ck-btn--primary" onClick={openUndo}>
-            Undo only this turn
+            {t('r25.wb.undoOnly')}
           </button>
         )}
         {undoneAtMs !== null && kind === 'culprit' && (
           <button type="button" className="ck-btn ck-btn--secondary" disabled={checking} onClick={() => void checkAgain()}>
-            {checking ? 'Checking…' : 'Check it again'}
+            {checking ? t('r25.wb.checking') : t('r25.wb.checkAgain')}
           </button>
         )}
         {canKeepLooking(finding) && (
           <button type="button" className="ck-btn ck-btn--secondary" onClick={onKeepLooking}>
-            Keep looking
+            {t('r25.wb.keepLooking')}
           </button>
         )}
         <button type="button" className="ck-btn ck-btn--plain" onClick={copyDetails}>
-          Copy details
+          {t('r25.wb.copyDetails')}
         </button>
-        {copied && <span className="ck-sub">Copied.</span>}
+        {copied && <span className="ck-sub">{t('r25.wb.copied')}</span>}
       </div>
 
       {confirming && suspect && (
@@ -268,10 +269,10 @@ export function WhatBrokeItResult({
           {!refusal && warning && <p className="ck-sub">{warning}</p>}
           <div className="ck-sheet-actions">
             <button type="button" className="ck-btn ck-btn--secondary" autoFocus disabled={undoBusy} onClick={() => setConfirming(false)}>
-              Cancel
+              {t('r25.cancel')}
             </button>
             <button type="button" className="ck-btn ck-btn--primary" disabled={!undoReady} onClick={confirmUndo}>
-              {undoBusy ? 'Undoing…' : undoButton(suspect.turn)}
+              {undoBusy ? t('r25.wb.undoing') : undoButton(suspect.turn)}
             </button>
           </div>
         </Sheet>

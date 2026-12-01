@@ -73,8 +73,99 @@ pub fn paths_of(call: &ToolCallUpdate) -> Vec<String> {
     out
 }
 
+const CHANGE_LINES: usize = 60;
+const CHANGE_LINE_CHARS: usize = 200;
+
+/// What a question's tool call would change, as plain lines ("- old", "+ new") for the permission card. It is the
+/// agent's own text: bounded, stripped of control and direction-flipping characters, and only ever shown.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Change {
+    pub text: String,
+    /// Something was left out.
+    pub cut: bool,
+}
+
+#[derive(Default)]
+struct Lines {
+    out: Vec<String>,
+    cut: bool,
+}
+
+impl Lines {
+    fn push(&mut self, sign: &str, line: &str) {
+        if self.out.len() >= CHANGE_LINES {
+            self.cut = true;
+            return;
+        }
+        let mut chars = line.chars().map(|c| match c {
+            '\t' => ' ',
+            c if c.is_control() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}') => '\u{fffd}',
+            c => c,
+        });
+        let kept: String = chars.by_ref().take(CHANGE_LINE_CHARS).collect();
+        self.cut |= chars.next().is_some();
+        self.out.push(format!("{sign}{kept}"));
+    }
+
+    /// Only what differs: the lines both texts start and end with are left out.
+    fn pair(&mut self, old: &str, new: &str) {
+        let (old, new): (Vec<&str>, Vec<&str>) = (old.lines().collect(), new.lines().collect());
+        let head = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
+        let tail = old[head..].iter().rev().zip(new[head..].iter().rev()).take_while(|(a, b)| a == b).count();
+        for line in &old[head..old.len() - tail] {
+            self.push("- ", line);
+        }
+        for line in &new[head..new.len() - tail] {
+            self.push("+ ", line);
+        }
+    }
+}
+
+/// The change a tool call proposes: its `diff` blocks, else a unified diff or the old and new text in its raw input.
+/// `None` when the agent gave none.
+pub fn change_of(kind: Option<&str>, content: &[Value], raw_input: Option<&Value>) -> Option<Change> {
+    let mut lines = Lines::default();
+    let diffs: Vec<&Value> = content.iter().filter(|b| b.get("type").and_then(Value::as_str) == Some("diff")).collect();
+    for block in &diffs {
+        let text = |key: &str| block.get(key).and_then(Value::as_str).unwrap_or_default();
+        if diffs.len() > 1 {
+            lines.push("", text("path"));
+        }
+        lines.pair(text("oldText"), text("newText"));
+    }
+    if let Some(input) = raw_input.filter(|_| diffs.is_empty()) {
+        let text = |keys: &[&str]| keys.iter().find_map(|k| input.get(*k).and_then(Value::as_str));
+        let (old, new) = (text(&["old_string", "oldString"]), text(&["new_string", "newString"]));
+        if let Some(patch) = text(&["diff"]) {
+            // The file headers above the first hunk repeat the path the card already shows.
+            let start = if patch.starts_with("@@") { 0 } else { patch.find("\n@@").map_or(0, |at| at + 1) };
+            patch[start..].lines().for_each(|line| lines.push("", line));
+        } else if old.is_some() || new.is_some() {
+            lines.pair(old.unwrap_or_default(), new.unwrap_or_default());
+        } else if kind == Some("edit") {
+            lines.pair("", text(&["content"]).unwrap_or_default());
+        }
+    }
+    (!lines.out.is_empty()).then(|| Change { text: lines.out.join("\n"), cut: lines.cut })
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_proposed_change_is_plain_bounded_lines() {
+        use serde_json::json;
+        let block = json!({ "type": "diff", "path": "list.txt", "oldText": "a\nb\n", "newText": "a\nb\n- eggs\u{202e}\n" });
+        let change = super::change_of(Some("edit"), &[block], None).unwrap();
+        assert_eq!((change.text.as_str(), change.cut), ("+ - eggs\u{fffd}", false));
+        // OpenCode sends a unified diff in the raw input.
+        let patch = json!({ "filepath": "list.txt", "diff": "Index: list.txt\n===\n--- list.txt\n+++ list.txt\n@@ -1 +1,2 @@\n a\n+- eggs\n" });
+        assert_eq!(super::change_of(Some("edit"), &[], Some(&patch)).unwrap().text, "@@ -1 +1,2 @@\n a\n+- eggs");
+        let long = json!({ "old_string": "", "new_string": "x\n".repeat(500) });
+        let change = super::change_of(Some("edit"), &[], Some(&long)).unwrap();
+        assert!(change.cut && change.text.lines().count() == super::CHANGE_LINES);
+        assert_eq!(super::change_of(Some("fetch"), &[], Some(&json!({ "content": "page" }))), None);
+    }
+
     use super::*;
     use serde_json::json;
 

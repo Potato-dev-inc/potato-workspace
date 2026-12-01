@@ -17,6 +17,8 @@ interface Props {
   onPageChange?: (page: SettingsPageId) => void;
   /** "Browse more agents" in Settings > Agents opens the Agent Store. */
   onOpenStore?: () => void;
+  /** The open chat's project, so the project budget targets it. */
+  activeChatProject?: { path: string; name: string } | null;
   /** Tests pass fakes for the panel's load/patch/subscribe. */
   api?: SettingsApi;
 }
@@ -31,7 +33,7 @@ function isEditing(target: EventTarget | null): target is HTMLElement {
   return !['checkbox', 'radio', 'button', 'submit', 'range'].includes(target.type);
 }
 
-export function SettingsView({ initialTab, initialRow, onBack, onPageChange, onOpenStore, api }: Props) {
+export function SettingsView({ initialTab, initialRow, onBack, onPageChange, onOpenStore, activeChatProject, api }: Props) {
   const { projectPath, setProjectPath } = useProjectPath();
   const host = useRef<HTMLDivElement>(null);
   const backRef = useRef(onBack);
@@ -66,6 +68,7 @@ export function SettingsView({ initialTab, initialRow, onBack, onPageChange, onO
         initialRow={initialRow}
         onPageChange={onPageChange}
         projectPath={projectPath}
+        activeChatProject={activeChatProject}
         onProjectPathChange={setProjectPath}
         onClose={onBack}
         onOpenStore={onOpenStore}

@@ -49,6 +49,40 @@ pub(crate) fn quiet_asks() -> Vec<QuietAsk> {
     out
 }
 
+/// One minion chat as the finish-wake looks at it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct NestedRun {
+    pub pane_id: String,
+    pub parent: String,
+    pub name: String,
+    pub working: bool,
+    /// Why the turn is over: "finished" (idle) or "stopped" (the chat ended). `None`: still going or in between.
+    pub settled: Option<&'static str>,
+}
+
+pub(crate) fn nested_runs() -> Vec<NestedRun> {
+    let mut out = Vec::new();
+    for chat in super::all() {
+        let Some(parent) = chat.nested_under() else { continue };
+        if chat.is_closed() {
+            continue;
+        }
+        let phase = chat.session().snapshot().phase;
+        let settled = match phase {
+            Phase::Idle => Some("finished"),
+            Phase::Exited => Some("stopped"),
+            _ => None,
+        };
+        out.push(NestedRun { pane_id: chat.pane_id().to_string(), parent, name: chat.label().to_string(), working: phase == Phase::Working, settled });
+    }
+    out
+}
+
+/// The agent of the minion is a chat (an ACP pane that is still open).
+pub(crate) fn parent_is_chat(parent: &str) -> bool {
+    get(parent).is_some_and(|chat| !chat.is_closed())
+}
+
 /// The agent of the minion is a chat that is between turns (nobody waits on the minion through a tool).
 pub(crate) fn parent_idle(parent: &str) -> bool {
     get(parent).is_some_and(|chat| chat.readiness() == Readiness::Ready)

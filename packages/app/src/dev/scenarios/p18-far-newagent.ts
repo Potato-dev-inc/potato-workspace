@@ -27,6 +27,7 @@ const s: HarnessScenario = {
     await dom.click(`.ck-proj[data-remote-node="${NODE_MAC}"] .ck-proj-head button.ck-proj-act`);
     await dom.waitFor('[data-testid="na-on-device"]');
     await dom.sleep(800);
+    await dom.click('[data-testid="na-more"]');
     await dom.click('[data-testid="where-pill"]');
     await dom.waitFor('.dev-where-menu');
     await dom.sleep(400);

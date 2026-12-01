@@ -55,10 +55,10 @@ tag = "v3"
 new_sqlite_classes = ["StableLink", "InviteBox"]
 
 # The viewer page (relay/viewer/dist) is served as text from the Worker's own bundle, with the
-# same policy as relay/server (see index.ts). Only these three names: the Worker's code is JavaScript too.
+# same policy as relay/server (see index.ts), and so is the invite page (relay/server/src/join.html). Only these names: the Worker's code is JavaScript too.
 [[rules]]
 type = "Text"
-globs = ["**/viewer.html", "**/viewer.js", "**/viewer.css"]
+globs = ["**/viewer.html", "**/viewer.js", "**/viewer.css", "**/join.html"]
 
 # Optional limits (defaults match relay/server: 60 envelopes a minute and 5,000 a day per device,
 # 600 a minute per team, 300 signed requests a minute per device, 5 join tries per invite, 200 join

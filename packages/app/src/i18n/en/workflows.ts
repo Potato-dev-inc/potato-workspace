@@ -26,7 +26,6 @@ export const workflows = {
   'crewcanvas.wf.mode.horde': 'Start the whole horde now',
   'crewcanvas.wf.cap': 'Most agents it may start for each message',
   'crewcanvas.wf.capHint': 'This is an instruction to the front. The app does not enforce it.',
-  'crewcanvas.wf.twoTypes': 'Minion and spin-off only take effect when Settings > Agents > Agents that agents start is set to Two types.',
   'crewcanvas.box.front': 'Front',
 
   'newAgent.wf.label': 'Workflow',
