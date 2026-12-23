@@ -58,7 +58,8 @@ export function chipViews(caps: AgentCaps | null | undefined): { known: ChipView
   const all: ChipView[] = CHIPS.map(({ key, label }) => ({ key, label, cap: caps?.[key], value: shownValue(caps?.[key]) }));
   return {
     known: [...all.filter((c) => c.value === 'yes'), ...all.filter((c) => c.value === 'no')],
-    unknown: all.filter((c) => c.value === 'unknown'),
+    // "Can chat" never waits to be filled in: the lane view answers it (`useAgentRows`).
+    unknown: all.filter((c) => c.value === 'unknown' && c.key !== 'chat'),
   };
 }
 

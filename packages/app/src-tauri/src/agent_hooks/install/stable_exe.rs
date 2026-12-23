@@ -9,6 +9,8 @@ use serde_json::{json, Value};
 
 const DIR: &str = "v1";
 
+// Kept as `puppet-master-mcp` on purpose: vendor configs hold this exact path (Codex hashes the hook
+// definition, so a new path would ask the person to approve the hooks again). The file is only a copy.
 fn exe_name() -> &'static str {
     if cfg!(windows) {
         "puppet-master-mcp.exe"

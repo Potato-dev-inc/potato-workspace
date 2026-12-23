@@ -18,8 +18,8 @@ const WORDS: Record<string, MessageKey> = {
   max: 'r10.chip.max',
   extra: 'r15.chip.extra',
   'extra high': 'r15.chip.extra',
-  xhigh: 'r15.chip.extra',
-  'x high': 'r15.chip.extra',
+  xhigh: 'r15.chip.extraHigh',
+  'x high': 'r15.chip.extraHigh',
   minimal: 'r15.chip.minimal',
   'fast mode': 'r10.chip.fastMode',
   agent: 'r10.chip.agent',
@@ -32,8 +32,10 @@ const WORDS: Record<string, MessageKey> = {
 
 /** A well-known setting word in the app's language; any other text comes back unchanged. */
 export function chipWord(text: string): string {
-  if (getLanguage() === 'en') return text;
-  const key = WORDS[text.trim().toLowerCase().replace(/[\s_-]+/g, ' ')];
+  const norm = text.trim().toLowerCase().replace(/[\s_-]+/g, ' ');
+  // English keeps the agent's own words, except "Xhigh", which reads as a typo.
+  if (getLanguage() === 'en') return norm === 'xhigh' || norm === 'x high' ? t('r15.chip.extraHigh') : text;
+  const key = WORDS[norm];
   return key ? t(key) : text;
 }
 

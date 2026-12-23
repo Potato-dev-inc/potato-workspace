@@ -22,6 +22,8 @@ export interface ProjectRules {
 export interface RulesOverview {
   /** Agent ids that start their chats and panes with Force yes on. */
   forceYesAgents: string[];
+  /** Agent ids whose chats are all in Yolo. Absent from an older build. */
+  yoloAgents?: string[];
   pinGlobal: Pin;
   projects: ProjectRules[];
 }
@@ -40,6 +42,7 @@ export interface AgentRulesApi {
   overview: () => Promise<RulesOverview>;
   effective: (agent: string, project: string | null) => Promise<EffectivePins>;
   setForceYesAgent: (agent: string, on: boolean) => Promise<boolean>;
+  setYoloAgent: (agent: string, on: boolean) => Promise<boolean>;
   fenceAdd: (project: string, path: string) => Promise<string[]>;
   fenceRemove: (project: string, fence: string) => Promise<string[]>;
   pinSet: (project: string | null, pin: Pin) => Promise<Pin>;
@@ -59,6 +62,7 @@ export const tauriAgentRulesApi: AgentRulesApi = {
   overview: () => call<RulesOverview>('agent_rules_overview'),
   effective: (agent, project) => call<EffectivePins>('agent_rules_effective', { agent, project }),
   setForceYesAgent: (agent, on) => call<boolean>('agent_rules_set_force_yes_agent', { agent, on }),
+  setYoloAgent: (agent, on) => call<boolean>('agent_rules_set_yolo_agent', { agent, on }),
   fenceAdd: (project, path) => call<string[]>('agent_rules_fence_add', { project, path }),
   fenceRemove: (project, fence) => call<string[]>('agent_rules_fence_remove', { project, fence }),
   pinSet: (project, pin) => call<Pin>('agent_rules_pin_set', { project, pin }),

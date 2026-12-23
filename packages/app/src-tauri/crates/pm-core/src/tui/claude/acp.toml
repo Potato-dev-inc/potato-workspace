@@ -13,7 +13,19 @@ remote_command = ["claude-agent-acp"]
 
 # CLAUDE_CONFIG_DIR: the person's own login and sessions are used (that is what makes "Open in terminal"
 # work), so a custom folder must reach the adapter too.
-env_allow = ["CLAUDE_CONFIG_DIR"]
+#
+# The rest are the model and budget choices the person's own `claude` honours from the shell: without them a chat ran a
+# dearer model or a bigger thinking budget than they set. Exact names only, and never a key, token, sign-in or base URL.
+# A model picked in the app still wins (the adapter switches it after the start).
+env_allow = [
+  "CLAUDE_CONFIG_DIR",
+  "ANTHROPIC_MODEL", "ANTHROPIC_SMALL_FAST_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL",
+  "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_DEFAULT_FABLE_MODEL",
+  "MAX_THINKING_TOKENS", "ENABLE_TOOL_SEARCH",
+]
+# Not passed on: inside the agent this variable outranks the effort picker for the whole session. Its value is the
+# chat's starting effort instead, so a pick in the app wins.
+effort_env = "CLAUDE_CODE_EFFORT_LEVEL"
 
 # Added to the normal terminal launch: `claude --resume <session id>`.
 resume_command = ["--resume", "{session}"]

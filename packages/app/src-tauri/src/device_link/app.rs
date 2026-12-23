@@ -28,6 +28,11 @@ static APP: OnceLock<tauri::AppHandle> = OnceLock::new();
 static SERVICE: OnceLock<Arc<DeviceLink>> = OnceLock::new();
 static LAST_SETTINGS: std::sync::Mutex<Option<Value>> = std::sync::Mutex::new(None);
 
+/// Whether the paired computer `node` is the person's own (the account marker).
+pub fn is_own_pc(node: &str) -> bool {
+    SERVICE.get().is_some_and(|s| s.own_account_pc(node))
+}
+
 pub fn enabled() -> bool {
     ENABLED.load(Ordering::SeqCst)
 }

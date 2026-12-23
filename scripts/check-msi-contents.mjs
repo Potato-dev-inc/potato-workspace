@@ -12,7 +12,8 @@ import { spawnSync } from 'node:child_process';
 import { statSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-export const APP_FILES = ['puppet_master_app.exe', 'puppet-master-mcp.exe'];
+// puppet-master-mcp.exe is the old name of the MCP program, still shipped so older agent configs keep working.
+export const APP_FILES = ['puppet_master_app.exe', 'potato-workspace-mcp.exe', 'puppet-master-mcp.exe'];
 export const TOOL_FILES = ['node.exe', 'git.exe', 'cloudflared.exe', 'tools-manifest.json'];
 /** The app-only installer must stay below this (it is about 39 MB on 1.1.1). */
 export const APP_ONLY_MAX_BYTES = 60 * 1024 * 1024;

@@ -504,8 +504,7 @@ pub fn chat_set_config(pane_id: &str, option_id: &str, value: &str) -> Result<Va
 /// `yolo` (the Yolo level on top of Force yes) counts only when `on` is true.
 pub fn chat_set_force_yes(pane_id: &str, on: bool, yolo: bool) -> Result<Value, String> {
     let session = chat::get(pane_id).ok_or_else(|| format!("PANE_NOT_FOUND: {pane_id} is not a chat session"))?;
-    session.set_force_yes(on);
-    session.set_yolo(on && yolo);
+    session.set_level_by_hand(on, yolo);
     Ok(session.state())
 }
 

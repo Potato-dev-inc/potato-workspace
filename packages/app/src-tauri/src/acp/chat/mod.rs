@@ -7,6 +7,7 @@ pub use pm_core::acp::chat::*;
 pub mod copy;
 pub mod decide;
 pub mod lanes;
+pub mod mode_report;
 mod receipt_build;
 pub(crate) mod stall_support;
 mod standby_open;
@@ -25,6 +26,8 @@ mod auto_lane_tests;
 mod copy_tests;
 #[cfg(test)]
 mod decide_tests;
+#[cfg(test)]
+mod finish_note_tests;
 #[cfg(test)]
 mod project_budget_tests;
 #[cfg(test)]

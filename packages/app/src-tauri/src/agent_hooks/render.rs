@@ -77,11 +77,13 @@ pub fn document(scheme: &HooksTable, root_key: &str, layout: HooksLayout, exe: &
     }
 }
 
-/// True for an entry PM wrote for `agent`: it runs `hook <agent>` through a puppet-master-mcp exe.
+/// True for an entry PM wrote for `agent`: it runs `hook <agent>` through the MCP exe (`potato-workspace-mcp`, or the old `puppet-master-mcp`).
 /// This is how PM finds its own entries again; every other entry is the user's.
 pub fn is_pm_entry(entry: &Value, agent: &str) -> bool {
     let command = entry.get("command").and_then(Value::as_str).unwrap_or_default();
-    let names_emitter = command.to_ascii_lowercase().contains("puppet-master-mcp");
+    // Entries written before the rename name the old program; both are ours.
+    let lower = command.to_ascii_lowercase();
+    let names_emitter = lower.contains("potato-workspace-mcp") || lower.contains("puppet-master-mcp");
     let args_match = entry.get("args").and_then(Value::as_array).is_some_and(|args| {
         args.iter().map(|a| a.as_str().unwrap_or_default()).eq(emitter_args(agent).iter().map(String::as_str))
     });

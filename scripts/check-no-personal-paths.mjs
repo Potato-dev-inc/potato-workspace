@@ -24,7 +24,7 @@ const ALLOWED_NAMES = new Set([
   // Documented placeholders.
   'you', 'you-pc', 'me', 'runneradmin', 'name', 'username', 'user', 'yourname',
   // Obviously fake names already used by unit tests and docs.
-  'dev', 'someone', 'someoneelse', 'ana', 'anabel', 'a', 'x', 'm', 'test', 'example',
+  'dev', 'someone', 'someoneelse', 'ana', 'anabel', 'alice', 'a', 'x', 'm', 'test', 'example',
   'public', 'default', 'default user', 'all users',
 ]);
 

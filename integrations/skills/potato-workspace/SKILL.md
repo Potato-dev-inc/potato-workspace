@@ -26,7 +26,7 @@ Do not delegate what you can do directly in a few steps, and never put secrets i
    - When `background_tracking` is `not_reported_by_adapter`, the app cannot see work that outlives the turn: say so instead of claiming the agent is done.
    - If `wait_agents` itself fails with `bridge_unreachable`, the app may still be running: it was a local connection problem, not proof the agent is gone. Retry, and read the helper's transcript (`agent_transcript`) or its pane before saying you got no reply.
 4. **`followup_task(handle, task)`** is the next turn with the same agent and the same conversation. `send_message(handle, message)` steers the turn that is running now.
-5. **`list_agents()`** shows agents you can reuse: pass the `worker_id` to `run_agent` to adopt one.
+5. **`list_agents()`** shows agents you can reuse: pass the `worker_id` to `run_agent` to adopt one. `worker_id` is also the `handle` for the other tools. `agent_type_ids` are the types you can start; `detail:"full"` adds what each supports.
 
 ## Do not trust "done"
 
@@ -68,7 +68,7 @@ Fields marked "Advanced:" in the tool schema are rarely needed:
 - Cursor only: `trust_workspace` (`--trust`), `allow_shell` (`--force`, pair with `checks`), `allowed_commands` (program names or argv patterns answered allow-once).
 - `structured_result:false` skips the result block; `acceptance_criteria` is free text, not checked (use `checks`); `shell` picks the shell `watch_command` targets.
 - Visible vs headless: the run opens a visible pane by default; the person chooses in Settings > Agents > Helper agents, so `headless:true` is ignored (`headless_ignored`) or forced on (`headless_forced`). Headless is also the automatic backup: when the agent has no visible mode or the pane cannot open or take the prompt, the run falls back to headless once and `receipt.fallback` says so (`no_visible_mode`, `visible_failed`; listed in `receipt.not_verified`).
-- One-task mode: an agent set to One-task mode in Settings > Agents > How agent runs work runs headless when it has a verified headless mode; a verified run mode is reported as `run_mode` and `headless_verified` in `list_agents`.
+- One-task mode: an agent set to One-task mode in Settings > Agents > How agent runs work runs headless when it has a verified headless mode; a verified run mode is reported as `run_mode` and `headless_verified` in `list_agents({detail:"full"})`.
 - Cursor steering limits: Cursor headless steering works only by restart from turn 2, and visible Cursor panes are queue-only; `send_message` with `delivery=queue` queues the message as the next turn instead of steering live.
 
 ## Ask the human

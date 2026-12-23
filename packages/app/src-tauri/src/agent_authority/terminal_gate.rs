@@ -61,6 +61,7 @@ pub fn check(request: &Request<'_>, now: u64) -> Result<(), OperationError> {
         target: request.target.clone(),
         risk: risk.as_ref().map(|_| "medium".to_string()),
         risk_headline: Some(headline),
+        chat_request: None,
     };
     gate::run(ask, now).map(|_| ())
 }

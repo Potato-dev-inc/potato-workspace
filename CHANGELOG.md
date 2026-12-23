@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.3.1
+
+This is a beta.
+
+- Fewer tokens when agents start helpers. A finished helper no longer sends its answer to the agent that started it when that agent already has it, and helper results are shorter.
+- Settings > Agents > an agent has a Yolo switch for that agent's chats and the helpers they start. It is off until you turn it on. An agent can also ask for Yolo for one chat, and you say yes or no on a card. Questions about passwords, keys, logins and protected files still come to you.
+- The New agent page has pickers for permission level and effort.
+- When another app's agent wants to control a chat you started, a card asks you first.
+- Agents can read and ask to change a helper's permission level. Only you can loosen it.
+- The app looks for tested updates to the chat add-ons of your agents. Settings > Agents shows an Update button. An update is tried once before it is used, and you can roll it back.
+- Settings > Agents has more one-click installs.
+- Helpers started by an outside agent show in the sidebar, and can be watched on a read-only page on this computer when you turn that on in Settings.
+- Always allow and Yolo take effect at once, also on a question that is already waiting.
+- The stuck warning follows real progress and stays away after you dismiss it.
+- Switching between one window and separate windows always ends in the mode you picked last.
+- Closing a chat can be undone.
+- The connector is now named Potato Workspace everywhere. Setups that use the old name keep working.
+- Clearer wording, narrow-window fixes and more of the app in Traditional Chinese.
+
 ## 1.3.0
 
 This is a beta.
@@ -9,6 +28,7 @@ This is a beta.
 - Team invites are now web links, with a page that opens the app. Invite links made by older versions no longer work, so make a new one. Everyone who is joining needs 1.3.0, and a team admin with their own relay should press Update Worker once.
 - The right panel stays closed until you open it.
 - Force yes is now called Always allow.
+- Settings > Agents has a short list of one-click installs (Git, GitHub CLI, Node.js, OpenCode, Claude Code and Codex CLIs, and Rust, Python and C++ build tools). Each shows its exact command first and runs in a window you can watch. If one fails, you can send it to a running agent to fix. An agent whose sign-in the app cannot see has an "I'm signed in" switch, kept on this computer only.
 - Chat has one picker for agent, model and effort. Picking another agent's model asks for a summary and opens a linked chat. Your model choice is kept after a restart.
 - A new level, Yolo, can answer risky questions too, for one chat. It warns you first. Questions about passwords, keys, logins and protected files still come to you.
 - Questions from agents show as cards in the chat. You can type your own answer, and agents can wait up to a day for it.

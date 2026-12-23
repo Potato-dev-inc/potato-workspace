@@ -22,6 +22,8 @@ export interface StartDeps {
    * one plain sentence when it could not be (the chat then keeps its default). Absent: the model is not applied.
    */
   setChatModel?: (paneId: string, model: string) => Promise<string | null>;
+  /** The same for the permission mode and the effort ('mode' / 'thought_level' are the agent's own setting kinds). Absent: not applied. */
+  setChatSetting?: (paneId: string, category: 'mode' | 'thought_level', value: string) => Promise<string | null>;
   /** Opens a pane in the main area. */
   select: (paneId: string) => void;
   /** Queues a message for the pane. */
@@ -76,9 +78,34 @@ export async function setChatModelOn(paneId: string, model: string, api: Pick<Ac
   return kept;
 }
 
+/**
+ * Puts a chat's permission mode or effort on `value` once it lists its settings, the same step as the model and the same
+ * call the chat's own pickers make (the person's own pick on the page: nothing here loosens a mode for an agent).
+ */
+export async function setChatSettingOn(paneId: string, category: 'mode' | 'thought_level', value: string, api: Pick<AcpChatApi, 'state' | 'setConfig'> = tauriAcpChatApi, sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))): Promise<string | null> {
+  const kept = t('newAgent.settingNotSet', { what: t(category === 'mode' ? 'pane.chipPermissions' : 'pane.chipEffort') });
+  for (let i = 0; i < MODEL_TRIES; i++) {
+    const state = await api.state(paneId).catch(() => null);
+    const chip = configChips(state).find((c) => c.category === category);
+    if (chip) {
+      const pick = chip.choices.find((c) => c.value === value)?.value;
+      if (pick === undefined) return kept;
+      if (pick === chip.value) return null;
+      try {
+        await api.setConfig(paneId, chip.id, pick);
+        return null;
+      } catch {
+        return kept;
+      }
+    }
+    await sleep(MODEL_WAIT_MS);
+  }
+  return kept;
+}
+
 export const realStartDeps = (
   cockpit: Pick<StartDeps, 'newAgent' | 'select' | 'notify'>,
-): StartDeps => ({ ...cockpit, startChat: startChatSession, setChatModel: (paneId, model) => setChatModelOn(paneId, model), send: sendPaneMessage });
+): StartDeps => ({ ...cockpit, startChat: startChatSession, setChatModel: (paneId, model) => setChatModelOn(paneId, model), setChatSetting: (paneId, category, value) => setChatSettingOn(paneId, category, value), send: sendPaneMessage });
 
 /**
  * Runs one request. Resolves to the pane id, or null when nothing started (the person was told why). A chat that cannot
@@ -110,6 +137,12 @@ export async function runStart(req: StartRequest, deps: StartDeps): Promise<stri
       // The model goes in before the first message: ACP changes settings between turns.
       if (model && deps.setChatModel) {
         const problem = await deps.setChatModel(paneId, model).catch(() => t('r24.start.modelNotSet', { model }));
+        if (problem) deps.notify(problem);
+      }
+      // Then what the person picked for permissions and effort (effort after the model: a model can change the efforts it offers).
+      for (const [category, value] of [['mode', req.mode], ['thought_level', req.effort]] as const) {
+        if (!value || !deps.setChatSetting) continue;
+        const problem = await deps.setChatSetting(paneId, category, value).catch(() => t('newAgent.settingNotSet', { what: t(category === 'mode' ? 'pane.chipPermissions' : 'pane.chipEffort') }));
         if (problem) deps.notify(problem);
       }
       markChat('start:model');

@@ -1,0 +1,12 @@
+/* The page frame around the app's own chat view. Everything else is the app's own CSS. Colours come from its tokens only. */
+html, body, #root { height: 100%; margin: 0; overflow: hidden; background: rgb(var(--pm-bg)); color: rgb(var(--pm-text)); }
+/* The app's `.cockpit` is a two-column window shell; here it is one column holding one pane. */
+.cockpit.watch { grid-template-columns: minmax(0, 1fr); }
+.cockpit.watch .ck-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100%; }
+.cockpit.watch .watch-chat { flex: 1; min-height: 0; min-width: 0; }
+.cockpit.watch .watch-lost { margin: 0; padding: 6px 12px; font-size: var(--fs-meta); color: var(--risk); background: var(--risk-soft); }
+/* A 400px side panel: the name, state and link wrap onto a second row instead of being clipped (the app's header never wraps). */
+.cockpit.watch .ck-pane .ck-pane-head { flex-wrap: wrap; overflow: visible; padding-block: 6px; row-gap: 2px; }
+.cockpit.watch .ck-pane .ck-pane-head > .ck-head-gap { flex: 1 1 0; }
+.cockpit.watch .ck-pane-head .ck-link { margin-left: 8px; white-space: nowrap; text-decoration: underline; }
+.cockpit.watch .ib-open { color: var(--label); font-weight: 500; text-decoration: underline; }

@@ -51,7 +51,8 @@ export function chipFor(kind: string, glyph: CardGlyphKind): { kind: ChipKind; l
   if (glyph === 'done') return { kind: 'done', label: t('inbox.chipDone') };
   if (kind === 'question') return { kind: 'question', label: t('inbox.chipQuestion') };
   if (kind === 'approval' || kind === 'consent') return { kind: 'permission', label: t('inbox.chipPermission') };
-  if ((kind === 'error' && glyph !== 'notice') || kind === 'stuck') return { kind: 'stopped', label: t('inbox.chipStopped') };
+  // A stuck card has no chip: the agent may well be running.
+  if (kind === 'error' && glyph !== 'notice') return { kind: 'stopped', label: t('inbox.chipStopped') };
   return null;
 }
 

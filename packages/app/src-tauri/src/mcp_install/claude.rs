@@ -11,10 +11,9 @@ pub(super) fn merge_mcp_servers(existing: &mut Value, source: McpLaunchSource) {
     if !servers.is_object() {
         *servers = json!({});
     }
-    let mut server = puppet_master_mcp_server_json(source);
-    // Documented per-server field (Claude Code MCP docs, "Exempt a server from deferral"): keeps
-    // the small core tool list loaded instead of behind tool search.
-    server["alwaysLoad"] = json!(true);
+    // No `alwaysLoad`: with tool search Claude still sees the tool names and our instructions, and loads a schema when it
+    // needs one, instead of paying for the whole list in every session. An entry that has it is rewritten here.
+    let server = puppet_master_mcp_server_json(source);
     servers
         .as_object_mut()
         .expect("mcpServers object")
@@ -158,6 +157,8 @@ pub(super) fn ensure_claude_mcp(
     let before = doc.clone();
     merge_mcp_servers(&mut doc, source);
     if doc != before || needs_refresh {
+        // Only now, while the file is being rewritten anyway: never a surprise edit of a file in someone's repo.
+        super::legacy::drop_legacy_entry(&mut doc, &launch_spec(source));
         write_json_pretty(&mcp_path, &doc)?;
         changed = true;
     }

@@ -12,7 +12,7 @@ import { RemoveChatDialog } from '../blocks/RemoveChatDialog';
 export type ChatAdapterApi = Pick<AcpChatApi, 'laneGet' | 'overlayDetect' | 'overlaySet' | 'overlayRemove' | 'chatRemove'> &
   Partial<Pick<AcpChatApi, 'overlayResolve' | 'overlayInstall' | 'overlayProgress' | 'adapterKeyStatus' | 'adapterKeySet'>>;
 
-export function ChatAdapterRow({ agent, api = tauriAcpChatApi }: { agent: { id: string; label: string }; api?: ChatAdapterApi }) {
+export function ChatAdapterRow({ agent, api = tauriAcpChatApi, onChanged }: { agent: { id: string; label: string }; api?: ChatAdapterApi; onChanged?: () => void }) {
   const t = useT();
   const [view, setView] = useState<AcpLaneView | null>(null);
   const [adding, setAdding] = useState(false);
@@ -55,6 +55,7 @@ export function ChatAdapterRow({ agent, api = tauriAcpChatApi }: { agent: { id: 
         await refresh();
       }
       setRemoving(false);
+      onChanged?.();
     } catch (e) {
       setError(errorSentence(e));
     } finally {
@@ -102,6 +103,7 @@ export function ChatAdapterRow({ agent, api = tauriAcpChatApi }: { agent: { id: 
             setStatus(t('chatAdapter.added.status', { label: agent.label }));
             setAdding(false);
             void refresh();
+            onChanged?.();
           }}
         />
       )}

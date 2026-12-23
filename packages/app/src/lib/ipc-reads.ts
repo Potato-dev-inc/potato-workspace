@@ -4,7 +4,7 @@
 // not): check what the Rust command does before adding one. Self-repeating housekeeping (a refreshed index, pruned dead rows) is fine;
 // a command that takes a setting or a repair switch is not, nor is one that waits on the network for long. Checked by ipc-guard.classify.test.ts.
 export const READS: ReadonlySet<string> = new Set(
-  `account_devices account_state accounts_list acp_adapter_key_status acp_addon_status acp_chat_state acp_closed_list
+  `account_devices account_state accounts_list acp_adapter_key_status acp_addon_status adapter_update_status acp_chat_state acp_closed_list
 acp_conversation_of_terminal add_agent_status agent_authority_get agent_caps_get agent_caps_list agent_default_models agent_lane_get
 agent_login_states agent_model_options agent_rules_effective agent_rules_overview agent_run_mode_get agent_scores agent_signin_status
 agent_store_detail agent_store_list agent_terminal_output agents_definition_preview agents_definitions_list agents_definitions_removed

@@ -1,4 +1,4 @@
-# Puppet Master team relay on Cloudflare: a Worker (front door) + one Durable Object per team.
+# Potato Workspace team relay on Cloudflare: a Worker (front door) + one Durable Object per team.
 # Docs: README.md. Deploy: the button there, or `npm run deploy` after `npx wrangler login`.
 name = "pm-relay"
 main = "src/index.ts"

@@ -63,7 +63,7 @@ export const sidebar = {
   'sidebar.modeTip': 'Each agent gets its own window; the main window hides.',
   'sidebar.modeEveryAgent': 'Every agent in this window.',
   'sidebar.modeOrchestration': 'One window',
-  'sidebar.modeIndividual': 'A window per agent',
+  'sidebar.modeIndividual': 'Separate windows',
   'sidebar.nameOf': 'Name of {name}',
   'sidebar.showProject': 'Show {name}',
   'sidebar.hideProject': 'Hide {name}',

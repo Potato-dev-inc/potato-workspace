@@ -25,7 +25,10 @@ import { openAddAgentWith } from './agentTarget';
 import { CapChips } from './CapChips';
 import { LogoRow } from './LogoRow';
 import { ChatAdapterRow, type ChatAdapterApi } from './ChatAdapterRow';
-import { rowReadiness, type AgentRow } from './useAgentRows';
+import { AdapterUpdateRows } from '../blocks/AdapterUpdateRows';
+import { YoloRow, type YoloApi } from './YoloRow';
+import { applyMark, useSignInMarks } from '../../../lib/signInMark';
+import { chatNote, rowReadiness, type AgentRow } from './useAgentRows';
 import { useOwnLogins } from './ownSignIn';
 import { useHost } from '../../../lib/host/context';
 import { useTestMemory } from '../../../lib/useAgentReadiness';
@@ -99,6 +102,8 @@ export interface AgentPageApis {
   recheck?: (agentId: string) => Promise<unknown>;
   /** The chat adapter row's backend; the real one when absent. */
   chat?: ChatAdapterApi;
+  /** The Yolo switch's backend; the real one when absent. */
+  yolo?: YoloApi;
 }
 
 export const defaultPageApis: AgentPageApis = {
@@ -159,13 +164,14 @@ function CheckNow({ row, onCheck }: { row: AgentRow; onCheck?: () => Promise<voi
   );
 }
 
-export function AgentPage({ row, env, onBack, onCheck, apis = defaultPageApis }: { row: AgentRow; env: SettingsEnv; onBack: () => void; onCheck?: () => Promise<void>; apis?: AgentPageApis }) {
+export function AgentPage({ row, env, onBack, onCheck, onChatChanged, apis = defaultPageApis }: { onChatChanged?: () => void; row: AgentRow; env: SettingsEnv; onBack: () => void; onCheck?: () => Promise<void>; apis?: AgentPageApis }) {
   const t = useT();
   const cli = row.caps !== null && terminalOnly(row.caps);
   const host = useHost();
   const tests = useTestMemory();
   const logins = useOwnLogins(host, row.state);
-  const standing = rowReadiness(row, logins, tests);
+  const marks = useSignInMarks();
+  const standing = applyMark(rowReadiness(row, logins, tests), !!marks[row.id]);
   return (
     // A <section>: the Settings list hides a row wrapper that has no direct .st-row child, and this page holds several.
     <section className="ag-page" data-testid="agent-page" data-agent={row.id}>
@@ -176,6 +182,7 @@ export function AgentPage({ row, env, onBack, onCheck, apis = defaultPageApis }:
         <h3 className="ag-title">{row.label}</h3>
         <span className="ag-standing" data-state={standing.state}>
           {standing.label}
+          {chatNote(row) ? ` · ${chatNote(row)}` : ''}
         </span>
         {standing.state === 'needs_sign_in' && (
           <Btn small data-testid="agent-sign-in" onClick={() => openSignInAgain({ agentId: row.id, label: row.label })}>
@@ -189,8 +196,8 @@ export function AgentPage({ row, env, onBack, onCheck, apis = defaultPageApis }:
 
       <LogoRow row={row} />
 
-      <SettingBlock label={t('agentPage.canDo')} description={cli ? undefined : t('agentPage.canDoHelp')}>
-        {cli ? <p className="ag-terminal-note">{t('agentPage.terminalOnly', { label: row.label })}</p> : row.caps ? <CapChips caps={row.caps} name={row.label} /> : <p className="ag-caption">{t('agentPage.nothingChecked')}</p>}
+      <SettingBlock label={t('agentPage.canDo')} description={cli || row.chat === 'terminal' ? undefined : t('agentPage.canDoHelp')}>
+        {cli ? <p className="ag-terminal-note">{t('agentPage.terminalOnly', { label: row.label })}</p> : row.chat === 'terminal' ? <p className="ag-terminal-note">{t('agentPage.noChat', { label: row.label })}</p> : row.caps ? <CapChips caps={row.caps} name={row.label} /> : <p className="ag-caption">{t('agentPage.nothingChecked')}</p>}
       </SettingBlock>
 
       <AccountsGroup only={row.id} />
@@ -199,7 +206,11 @@ export function AgentPage({ row, env, onBack, onCheck, apis = defaultPageApis }:
 
       {cli ? <InfoRow label={t('agentPage.howOpens')} description={t('agentPage.inTerminal')} value={t('agentPage.terminal')} /> : <AgentLaneRows only={row.id} noAdapter />}
 
-      <ChatAdapterRow agent={row} api={apis.chat} />
+      <ChatAdapterRow agent={row} api={apis.chat} onChanged={onChatChanged} />
+
+      <AdapterUpdateRows agentId={row.id} />
+
+      {row.installed && !cli && row.chat !== 'terminal' && <YoloRow key={row.id} agentId={row.id} label={row.label} env={env} api={apis.yolo} />}
 
       <KeepReadyRow agentId={row.id} label={row.label} />
 

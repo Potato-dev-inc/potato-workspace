@@ -242,12 +242,12 @@ fn instructions_lead_with_the_five_tool_happy_path_in_order() {
     assert!(text.starts_with("For a subagent or delegated task beyond a one-shot lookup, use run_agent"));
     assert!(text.contains("
 Potato Workspace MCP"));
-    // 3200 before the agent browser tools were named here (about 115 characters); 3300 before the standbys line (about 160).
-    // 3500 before the seat and start-and-wake lines (about 250 more); 3950 once the wake line gave way to how a helper's
-    // result and its questions come back (answer_prompt).
-    // The standby seat lines had already taken it past 3950 (4083 on night/integration); 4250 once workspace_config is named (136 more); 4300 once run_agent names `as` (minion / spin-off); 4600 once the agent terminal tools (start/read/wait/stop_terminal) are named (4501 after merging feat/agent-terms).
-    // 4800 once the ask_user line is in (about 170 more).
-    assert!(text.len() < 4800,"instructions go out every session: {}", text.len());
+    // Claude cuts server instructions at 4096 bytes and a drift warning may stand in front, so the text must stay well below.
+    assert!(text.len() <= 3_500, "instructions go out every session: {}", text.len());
+    for needed in ["answer_prompt(handle, prompt_id, choice)", "close_agent(handle)", "review_worktree(handle", "risky ones", "ask_user", "CONSENT_PENDING", "no agent can approve it", "OFFER the link", "idempotency_key", "watch_command"] {
+        assert!(text.contains(needed), "{needed}");
+    }
+    assert!(text.contains("permission_change_pending") && text.contains("followup_task(handle, permission_mode)") && text.contains("set_mode only picks which tools are listed"));
     assert!(text.contains("Five tools"));
     assert!(text.contains("SCHEMA_DRIFT"));
     assert!(text.contains("Rebuild or reinstall the Potato Workspace MCP"));

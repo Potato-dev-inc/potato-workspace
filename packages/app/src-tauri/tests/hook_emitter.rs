@@ -1,4 +1,4 @@
-//! Fail-open tests of the real `puppet-master-mcp hook <agent>` process (Hook Lane §8.3).
+//! Fail-open tests of the real `potato-workspace-mcp hook <agent>` process (Hook Lane §8.3).
 //!
 //! Every case runs the built binary as a child process, exactly as Claude Code / Codex would:
 //! event JSON on stdin, env from the pane. Whatever the bridge does (absent, black hole, errors),
@@ -11,7 +11,7 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-const EXE: &str = env!("CARGO_BIN_EXE_puppet-master-mcp");
+const EXE: &str = env!("CARGO_BIN_EXE_potato-workspace-mcp");
 /// The emitter's own budget is 300 ms; this allows for spawning a process on a busy test machine.
 const LIMIT: Duration = Duration::from_millis(900);
 const FIXTURE: &str = include_str!("../src/agent_hooks/fixtures/claude/2.1.299/Stop.json");

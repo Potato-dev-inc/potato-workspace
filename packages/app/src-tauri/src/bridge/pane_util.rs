@@ -245,7 +245,9 @@ pub(super) fn register_spawned_pane(
     if crate::pty::status::is_shell_agent(agent_type) {
         crate::mcp_sessions::register_shell_pane(session, pane_id)
     } else {
-        crate::mcp_sessions::register_owned_pane(session, pane_id)
+        crate::mcp_sessions::register_owned_pane(session, pane_id)?;
+        crate::watch_page::note_started(pane_id);
+        Ok(())
     }
 }
 

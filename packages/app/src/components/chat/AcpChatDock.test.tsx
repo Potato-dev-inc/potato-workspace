@@ -307,6 +307,26 @@ describe('AcpChatDock', () => {
       }
     });
 
+    it("a minion's ask kept for its agent can still be answered by whoever opens the chat", async () => {
+      const { c, answerQuestion } = cockpit([]);
+      const { api } = fakeApi(state({ phase: 'needs_input', permissions: [permission({ audience: 'agent' })] }));
+      await act(async () => root.render(<AcpChatDock c={c} paneId="p1" paneName="Codex" api={api} />));
+      await flush();
+      expect(host.querySelector('[data-testid="decision-what"]')?.textContent).toBe('rm -rf dist');
+      await act(async () => button('Allow Once')!.click());
+      expect(answerQuestion).toHaveBeenCalledWith('q1', { choice_id: 'allow_once' });
+    });
+
+    it('the switch note never says only you can answer when the starting agent may', async () => {
+      for (const [agentOptions, words] of [[['allow_once', 'reject_once'], 'because this one is low-risk'], [['reject_once'], 'can still say no'], [[], 'only you can answer']] as const) {
+        const { c } = cockpit([question()]);
+        const { api } = fakeApi(state({ phase: 'needs_input', permissions: [permission({ agentOptions })] }));
+        await act(async () => root.render(<AcpChatDock key={words} c={c} paneId="p1" paneName="Codex" api={api} />));
+        await flush();
+        expect(host.querySelector('[data-testid="agent-answering"]')?.textContent).toContain(words);
+      }
+    });
+
     it('shows the kind, the command, the first yes filled, and sends the choice', async () => {
       const { c, answerQuestion } = cockpit([question()]);
       const { api } = fakeApi(state({ phase: 'needs_input', permissions: [permission()] }));

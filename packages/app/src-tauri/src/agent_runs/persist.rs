@@ -213,6 +213,26 @@ pub fn resolve_model_choice(
     }
 }
 
+/// What a run in an already running terminal says when the caller named another model than the one it was started with
+/// (the launch flag cannot be changed). OpenCode's native agent takes the model with each prompt.
+pub fn model_not_applied(agent_type: &str, asked: Option<&str>, running: Option<&str>) -> Option<String> {
+    let asked = asked.map(str::trim).filter(|m| !m.is_empty())?;
+    if agent_type == "opencode_native" || running.is_some_and(|m| m.eq_ignore_ascii_case(asked)) {
+        return None;
+    }
+    Some(format!("model: \"{asked}\" was NOT applied: this terminal was already running and keeps its model. Start a new run to use \"{asked}\"."))
+}
+
+#[cfg(test)]
+#[test]
+fn a_model_a_running_terminal_cannot_take_is_said_plainly() {
+    assert!(model_not_applied("claude", Some("opus"), Some("sonnet")).is_some_and(|n| n.contains("NOT applied")));
+    assert!(model_not_applied("claude", Some("opus"), None).is_some());
+    assert!(model_not_applied("claude", Some("opus"), Some("Opus")).is_none());
+    assert!(model_not_applied("claude", None, Some("sonnet")).is_none());
+    assert!(model_not_applied("opencode_native", Some("x/y"), None).is_none());
+}
+
 pub fn visible_mismatch(
     requested_model: Option<&str>,
     resolved_model: Option<&str>,

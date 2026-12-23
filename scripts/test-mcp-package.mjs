@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
-const tmp = mkdtempSync(join(tmpdir(), 'puppet-master-mcp-package-'));
+const tmp = mkdtempSync(join(tmpdir(), 'potato-workspace-mcp-package-'));
 const portFile = join(tmp, 'bridge.port');
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 let bridge;
@@ -141,7 +141,7 @@ async function main() {
   const initialized = await request(mcp, state, 'initialize', {
     protocolVersion: '2024-11-05',
     capabilities: {},
-    clientInfo: { name: 'puppet-master-mcp-package-smoke', version: '0.0.0' },
+    clientInfo: { name: 'potato-workspace-mcp-package-smoke', version: '0.0.0' },
   });
   send(mcp, { jsonrpc: '2.0', method: 'notifications/initialized' });
   const tools = await request(mcp, state, 'tools/list', {});

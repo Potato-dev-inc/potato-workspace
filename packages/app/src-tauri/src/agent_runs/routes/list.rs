@@ -113,6 +113,7 @@ pub(super) fn list_agents(
     registry: &Arc<Mutex<crate::pty::PaneRegistry>>,
     explicit_project: bool,
     filter: AgentListFilter,
+    full: bool,
 ) -> Result<Value, OperationError> {
     let now_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -171,9 +172,61 @@ pub(super) fn list_agents(
         }
     }
     live_workers.extend(other);
-    // `agent_types`: what each agent type supports and which run mode is chosen (headless_verified,
-    // run_mode), so a lead sees the choice even when no worker is live.
-    Ok(json!({"workers": live_workers, "agent_types": crate::agent_run_mode::types_summary(), "standbys": standbys_json(explicit_project.then_some(project)), "standby_setup": STANDBY_SETUP_HINT}))
+    let mut listed = json!({"workers": live_workers, "standbys": standbys_json(explicit_project.then_some(project))});
+    if full {
+        // What each agent type supports and which run mode is chosen (headless_verified, run_mode).
+        listed["agent_types"] = crate::agent_run_mode::types_summary();
+        listed["standby_setup"] = json!(STANDBY_SETUP_HINT);
+    } else {
+        // The ids alone, so a lead can choose one even when no worker is live.
+        listed["agent_type_ids"] = crate::tui::agent_types_listing()["dispatchable_ids"].take();
+        listed["more"] = json!(MORE_HINT);
+    }
+    Ok(listed)
+}
+
+const MORE_HINT: &str = "list_agents({detail:\"full\"}) adds agent_types (what each type supports, its accounts), each agent's offered permission modes and how to set up standbys.";
+
+const TERMINAL_NOTE: &str = "An agent without permission_mode runs in a terminal (or its chat ended): only the person changes its mode.";
+
+/// The default listing: no nulls or empty fields, ids said once (`worker_id` is the handle, and the pane when `pane_id` is
+/// left out), and the text every row would repeat said once or left to `detail=full`. Runs after `mode_report`.
+pub(super) fn slim(listed: &mut Value) {
+    let mut in_terminal = false;
+    for worker in listed["workers"].as_array_mut().into_iter().flatten().filter_map(Value::as_object_mut) {
+        let id = worker.get("worker_id").cloned();
+        worker.retain(|key, value| !(matches!(key.as_str(), "handle" | "pane_id") && Some(&*value) == id.as_ref()));
+        if let Some(mode) = worker.get_mut("permission_mode").and_then(Value::as_object_mut) {
+            mode.remove("offered");
+            if mode.get("id").is_none_or(Value::is_null) {
+                in_terminal |= mode.contains_key("note");
+                mode.clear();
+            }
+        }
+    }
+    for standby in listed["standbys"].as_array_mut().into_iter().flatten().filter_map(Value::as_object_mut) {
+        standby.remove("use");
+    }
+    strip_empty(listed);
+    // `workers` is always there, also when nothing runs.
+    if listed.get("workers").is_none() {
+        listed["workers"] = json!([]);
+    }
+    if in_terminal {
+        listed["terminal_note"] = json!(TERMINAL_NOTE);
+    }
+}
+
+/// Drops nulls, empty strings, empty lists and empty objects, all the way down.
+pub fn strip_empty(value: &mut Value) {
+    match value {
+        Value::Object(object) => {
+            object.values_mut().for_each(strip_empty);
+            object.retain(|_, child| !(child.is_null() || child == "" || child == &json!([]) || child == &json!({})));
+        }
+        Value::Array(items) => items.iter_mut().for_each(strip_empty),
+        _ => {}
+    }
 }
 
 /// How an agent checks or sets up standbys (no default-list tool does; `workspace_config` is callable by name).
@@ -254,6 +307,9 @@ pub(super) fn run_worker_entry(
             .map(|pane| pane.status != "error")
             .unwrap_or(owned || !grant_required),
     });
+    if let Some(url) = view.watch_url.as_deref() {
+        entry["watch_url"] = json!(url);
+    }
     // What the agent that started it made it; a hidden run from before the field is a minion (Two types only).
     let kind = pane.as_ref().and_then(crate::agent_run_mode::listed_started_as).or_else(|| {
         let started = snapshot.worker.started.as_ref()?.started_as.clone();
@@ -286,6 +342,9 @@ pub(super) fn pane_worker_entry(pane: &crate::pty::PaneInfo, session_id: Option<
     if let (Some(kind), Some(map)) = (crate::agent_run_mode::listed_started_as(pane), entry.as_object_mut()) {
         map.insert("started_as".into(), json!(kind));
     }
+    if let Some(url) = crate::watch_page::url_for(&pane.id) {
+        entry["watch_url"] = json!(url);
+    }
     entry
 }
 
@@ -315,6 +374,57 @@ mod standby_list_tests {
         let here = standbys_of(&view, Some("C:/work/app"));
         assert_eq!(here.as_array().unwrap().len(), 1);
         assert_eq!(here[0]["name"], "Reviewer");
+    }
+
+    /// Ten workers (half chats, half terminals) as `routes.rs` answers them, with the text every row repeats.
+    fn ten_workers() -> Value {
+        let workers: Vec<Value> = (0..10)
+            .map(|i| {
+                let id = format!("57c03490-a9bd-4e4e-bde8-00000000000{i}");
+                let mode = if i % 2 == 0 {
+                    json!({"id": "default", "name": "Default", "allows": "Asks the person before it edits files or runs commands.", "offered": [{"id": "default", "name": "Default"}, {"id": "plan", "name": "Plan"}]})
+                } else {
+                    json!({"id": null, "name": null, "note": "No permission mode applies here."})
+                };
+                json!({"worker_id": id, "handle": id, "pane_id": if i == 9 { Value::Null } else { json!(id) }, "name": null, "backend": "claude", "workspace": "C:/work/app", "status": "running",
+                    "model": if i % 2 == 0 { json!("opus") } else { Value::Null }, "effort": null, "owned": true, "grant_required": false, "read_only_supported": true, "adoptable": true,
+                    "permission_mode": mode, "permission_change_pending": false})
+            })
+            .collect();
+        let view = HelpersView { helpers: vec![entry("Reviewer", "claude", None, "C:/work/app", HelperState::Ready)], max: 4, idle_minutes: 30, default_kind: Default::default(), never_close: false, two_types: false };
+        json!({"workers": workers, "standbys": standbys_of(&view, None), "agent_type_ids": ["claude", "codex"], "more": MORE_HINT})
+    }
+
+    #[test]
+    fn the_default_listing_stays_small_and_still_says_what_a_caller_chooses_by() {
+        let mut listed = ten_workers();
+        let before = listed.to_string().len();
+        slim(&mut listed);
+        let bytes = listed.to_string().len();
+        println!("list_agents, ten workers: {before} -> {bytes} bytes");
+        assert!(bytes < 3_600, "{bytes} bytes for ten workers");
+        let (chat, terminal) = (&listed["workers"][0], &listed["workers"][1]);
+        // To adopt: the id, what it is, whether it may be taken. To choose a new one: the type ids and the standbys.
+        for key in ["worker_id", "backend", "workspace", "status", "owned", "grant_required", "adoptable", "read_only_supported"] {
+            assert!(!chat[key].is_null() && !terminal[key].is_null(), "{key}");
+        }
+        assert_eq!((chat["permission_mode"]["id"].as_str(), chat["model"].as_str()), (Some("default"), Some("opus")));
+        assert!(chat["permission_mode"]["allows"].is_string() && chat["permission_mode"].get("offered").is_none());
+        assert!(terminal.get("permission_mode").is_none() && terminal.get("model").is_none());
+        assert_eq!(listed["terminal_note"], TERMINAL_NOTE);
+        assert_eq!(listed["agent_type_ids"][1], "codex");
+        assert_eq!((listed["standbys"][0]["name"].as_str(), listed["standbys"][0].get("use")), (Some("Reviewer"), None));
+        assert!(listed["more"].as_str().unwrap().contains("detail"));
+    }
+
+    #[test]
+    fn a_pane_that_is_not_the_workers_id_is_said_and_an_empty_listing_keeps_its_workers() {
+        let mut listed = json!({"workers": [{"worker_id": "run-1", "handle": "run-1", "pane_id": "pane-1"}], "standbys": []});
+        slim(&mut listed);
+        assert_eq!(listed, json!({"workers": [{"worker_id": "run-1", "pane_id": "pane-1"}]}));
+        let mut none = json!({"workers": [], "standbys": []});
+        slim(&mut none);
+        assert_eq!(none, json!({"workers": []}));
     }
 
     #[test]

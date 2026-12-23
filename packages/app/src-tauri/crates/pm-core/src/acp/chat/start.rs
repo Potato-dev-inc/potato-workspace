@@ -260,6 +260,7 @@ fn start_in(deps: &StartDeps, cfg: AgentConfig, request: StartRequest) -> Result
             crate::standby::seat_panes::note(chat.pane_id(), &claimed.meta.id);
             crate::acp::warm::set_helper_task_pane(&claimed.meta.id, chat.pane_id());
             chat.set_seat(Some(&claimed.meta.id));
+            super::rules::bar_at_start(&chat, request.parent_pane.as_deref());
             deps.host.panes_changed();
             return Ok(chat);
         }
@@ -320,6 +321,7 @@ fn start_in(deps: &StartDeps, cfg: AgentConfig, request: StartRequest) -> Result
     }
     let chat = build_registered_chat(deps, &pane_id, &label, &session, &folder, request.project.as_deref(), warm_claimed);
     chat.set_seat(helper_meta.as_ref().map(|meta| meta.id.as_str()));
+    super::rules::bar_at_start(&chat, request.parent_pane.as_deref());
     if let Some(started) = request.early_started.clone() {
         chat.set_started(started);
         if let Some(parent) = request.parent_pane.as_deref() {
@@ -349,6 +351,7 @@ fn start_in(deps: &StartDeps, cfg: AgentConfig, request: StartRequest) -> Result
         Some(wanted) => super::default_model::apply_standby_model(&chat, wanted),
         None => super::default_model::apply_at_start(&chat, request.model.as_deref(), request.is_helper),
     }
+    super::default_model::apply_env_effort(&chat, &*deps.env);
     // The pins of the project (model, mode, Force yes) and the agent's own Force yes switch (`rules.rs`).
     super::rules::apply_at_start(&chat, model.is_some());
     crate::startup_timing::mark(&pane_id, "chat_settings_applied");
@@ -507,6 +510,7 @@ pub fn restore_panes(deps: &StartDeps) -> Vec<String> {
             crate::hooks::get().pane_title_offer(&id, title, record.title_user);
         }
         chat.init_rules();
+        chat.restore_yolo_bar(record.yolo_bar);
         chat.set_started_by(record.started_by.as_deref());
         chat.restore_started(record.started_as.as_deref(), record.as_reason.as_deref());
         if let Some(kind) = record.started_as.as_deref() {

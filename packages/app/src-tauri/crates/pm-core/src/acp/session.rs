@@ -248,6 +248,8 @@ struct Core {
     desired_config: BTreeMap<String, Value>,
     /// A session mode picked with `session/set_mode` (put back after a restart, like `desired_config`).
     desired_mode: Option<String>,
+    /// The permission mode the agent itself opened a fresh session in, before anything was put back or picked.
+    start_mode: Option<String>,
     /// Read-only chat: every permission question that is not a read is rejected here, and no file write is served.
     read_only: bool,
     /// A permission question whose tool is a read, search, fetch or think is answered "allow once" here (the caller
@@ -362,6 +364,8 @@ impl AcpSession {
     }
 
     fn new_on(cfg: Arc<AgentConfig>, host: Arc<dyn HostEnv>, params: SessionParams, remote: Option<(crate::ssh::model::SshHost, String)>) -> Arc<AcpSession> {
+        // A new chat on this PC gets the tested adapter the person switched to (if any); a running chat keeps what it started with.
+        let cfg = if remote.is_none() { super::adapter_update::apply_active(cfg, &*host, super::adapter_update::PUBKEY_B64) } else { cfg };
         let (remote, remote_folder) = match remote {
             Some((h, f)) => (Some(h), f),
             None => (None, String::new()),
@@ -394,6 +398,7 @@ impl AcpSession {
                 turn: None,
                 desired_config: BTreeMap::new(),
                 desired_mode: None,
+                start_mode: None,
                 read_only: false,
                 auto_approve_reads: false,
                 auto_approved: Vec::new(),
@@ -798,6 +803,10 @@ impl AcpSession {
             }
             core.state.on_ready(&session_id, &info, matches!(kind, StartKind::Resumed | StartKind::Loaded));
             core.idle_since = Some(Instant::now());
+            // A restored session may report a mode picked earlier, so only a fresh one says what the default is.
+            if matches!(kind, StartKind::New) && core.start_mode.is_none() {
+                core.start_mode = super::chat::permission_mode::modes_in(core.state.config_options()).map(|m| m.current);
+            }
             core.stats.last_start = Some(StartTiming { resolve_ms, spawn_ms, initialize_ms, open_ms, restored: matches!(kind, StartKind::Resumed | StartKind::Loaded), ..StartTiming::default() });
             ev.push(SessionEvent::Started { how: kind, caps: Box::new(caps.clone()) });
             Some((core.desired_config.clone(), core.desired_mode.clone()))
@@ -1342,6 +1351,10 @@ impl AcpSession {
         &self.cwd
     }
 
+    pub fn start_mode(&self) -> Option<String> {
+        self.with_core(|core, _| core.start_mode.clone())
+    }
+
     pub fn is_read_only(&self) -> bool {
         self.with_core(|core, _| core.read_only)
     }
@@ -1779,19 +1792,18 @@ impl AcpSession {
             if let Some(me) = self.me.upgrade() {
                 let _ = thread::Builder::new().name("acp-auto-restart".into()).spawn(move || {
                     thread::sleep(AUTO_RESTART_BACKOFF);
-                    me.start_after_crash();
+                    me.start_after_crash(epoch);
                 });
             }
         }
     }
 
-    /// The automatic start after a crash: only when nothing else started the agent meanwhile. The start's own errors are
-    /// reported as any other start's.
-    fn start_after_crash(&self) {
+    /// The automatic start after the crash of `epoch`'s agent: only when nothing else started the agent meanwhile, even one
+    /// that has crashed again since. The start's own errors are reported as any other start's.
+    fn start_after_crash(&self, epoch: u64) {
         let go = self.with_core(|core, ev| {
-            // A connection still recorded means a person's message started an agent that is dead but whose exit is not handled yet; starting over now would
-            // bump the epoch and drop that exit, leaving its turn hanging.
-            if core.closed || core.held.is_some() || core.is_running() || core.starting || core.conn.is_some() {
+            // A moved epoch means a message already started another agent. `starting` covers a start that has not moved it yet.
+            if core.closed || core.held.is_some() || core.starting || core.state.epoch() != epoch {
                 return false;
             }
             ev.push(SessionEvent::AutoRestarted);

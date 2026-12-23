@@ -424,6 +424,11 @@ impl Session {
         self.world.registry.lock().panes.keys().cloned().collect()
     }
 
+    /// The pane header's Always allow switch (`pane_set_force_yes`).
+    pub fn set_force_yes(&self, pane_id: &str, on: bool) {
+        crate::commands::set_pane_force_yes(&self.world.registry, pane_id.to_string(), on);
+    }
+
     /// The approval / trust card the pane shows right now (what the desktop UI renders).
     pub fn card(&self, pane_id: &str) -> Option<Value> {
         crate::pane_prompt::detect(&self.world.registry, pane_id, false)

@@ -405,6 +405,7 @@ fn assign_pane(
     // Every run moves Preload to its folder, claimable or not (a run with a model has no key).
     crate::standby::note_run_project(&operation.project_path);
     if pane_created {
+        crate::acp::chat::rules::note_run_terminal(&pane_id, operation.parent_pane_id.as_deref());
         // Nested under the pane of the agent that asked for this run, when it ran from one.
         note_pane_parent(registry, operation.owner_session_id.as_deref(), operation.parent_pane_id.as_deref(), &pane_id);
         // What the agent that started this run made it (Two types): the pane keeps it beside the parent link.
@@ -433,6 +434,10 @@ fn assign_pane(
             ));
         }
         crate::mcp_sessions::register_owned_pane(session, &pane_id)?;
+        // A pane this run made, or a ready standby it claimed: a helper the connector started. Not an adopted user pane.
+        if pane_created || standby_claim.is_some() {
+            crate::watch_page::note_started(&pane_id);
+        }
     }
     *operation = crate::operations::reserve_pane(
         &operation.project_path,

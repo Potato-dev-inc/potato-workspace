@@ -101,6 +101,18 @@ pub struct ConsentInfo {
     /// For `answer_prompt`: the plain risk level of the prompt (`medium` or `high`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub risk: Option<String>,
+    /// For `control_chat`: what the connector wants to do (`send`, `follow_up`, `stop`, `mode`, `close`, `answer`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub op: Option<String>,
+    /// For `control_chat`: the exact message it wants to send, when it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// For `control_chat`: how many characters the whole message has, when `text` shows only its start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_total: Option<usize>,
+    /// For `control_chat`: the chat's folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
 }
 
 /// What a usage-limit card is about (`handoff::card`). Present only on cards Potato Workspace itself

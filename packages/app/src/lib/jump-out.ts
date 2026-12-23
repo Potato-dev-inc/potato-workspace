@@ -92,7 +92,9 @@ export function pickJumpOut(input: JumpInput): JumpPick {
       } else if (q && q.state === 'pending') {
         const kind: JumpKind | null = isConsent(q) ? 'consent' : isBudget(q) ? 'budget' : isLimit(q) || isIssueCard(q) || isCiCard(q) ? null : 'question';
         const drawn = (q.kind === ACP_PERMISSION || (!q.kind && !q.consent && !q.limit)) && drawnByPane(q.pane_id, input.shown, input.panes);
-        if (kind && !drawn) entry = { key: q.id, itemId: item.id, kind, risk: kind === 'consent' ? 'high' : undefined, since: q.created_at_ms, paneId: q.pane_id, question: q };
+        // A permission-mode ask is also drawn by the chat it is about (AcpChatDock).
+        const docked = (q.consent?.action === 'permission_mode' || q.consent?.action === 'control_chat') && !!q.consent.pane_id && input.shown.includes(q.consent.pane_id);
+        if (kind && !drawn && !docked) entry = { key: q.id, itemId: item.id, kind, risk: kind === 'consent' ? 'high' : undefined, since: q.created_at_ms, paneId: q.pane_id, question: q };
       }
     }
     if (!entry) continue;

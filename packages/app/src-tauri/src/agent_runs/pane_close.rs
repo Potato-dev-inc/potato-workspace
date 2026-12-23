@@ -142,6 +142,11 @@ pub fn maybe_dispose_on_dispatch_failure(
     snapshot: &OperationSnapshot,
     registry: &Arc<Mutex<PaneRegistry>>,
 ) -> Result<(), OperationError> {
+    // No pane ever started (the spawn itself failed): nothing can use the new copy, whatever keep_pane says.
+    if snapshot.pane_id.is_none() && snapshot.turn_index == 0 {
+        release_pristine_worktree(snapshot);
+        return Ok(());
+    }
     // keep_pane=true means the caller keeps the pane until close_agent, failures included
     // (a PROMPT_NOT_SUBMITTED pane is exactly what they want to look at and retry in).
     if !spawned_by_run(snapshot) || snapshot.keep_pane {
@@ -530,6 +535,18 @@ mod tests {
     fn a_failed_dispatch_does_not_leave_its_empty_worktree_behind() {
         let (project, worktree) = git_repo_with_worktree("handle");
         let mut snapshot = snapshot_with_pane(&project, "wt-pane", true, false);
+        snapshot.worker.worktree = Some(worktree.clone());
+        let registry = Arc::new(Mutex::new(PaneRegistry::default()));
+        maybe_dispose_on_dispatch_failure(&snapshot, &registry).unwrap();
+        assert!(!std::path::Path::new(&worktree.path).exists());
+        assert!(!branch_exists(&project, &worktree.branch));
+    }
+
+    #[test]
+    fn a_spawn_that_failed_leaves_no_worktree_even_with_keep_pane() {
+        let (project, worktree) = git_repo_with_worktree("handle");
+        let mut snapshot = snapshot_with_pane(&project, "never", false, true);
+        snapshot.pane_id = None;
         snapshot.worker.worktree = Some(worktree.clone());
         let registry = Arc::new(Mutex::new(PaneRegistry::default()));
         maybe_dispose_on_dispatch_failure(&snapshot, &registry).unwrap();

@@ -13,7 +13,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def default_command() -> tuple[str, list[str]]:
-    binary_name = "puppet-master-mcp.exe" if os.name == "nt" else "puppet-master-mcp"
+    binary_name = "potato-workspace-mcp.exe" if os.name == "nt" else "potato-workspace-mcp"
     updated_name = "potato-workspace-mcp-updated.exe" if os.name == "nt" else "potato-workspace-mcp-updated"
     debug_dir = REPO_ROOT / "packages/app/src-tauri/target/debug"
     available = [path for path in (debug_dir / binary_name, debug_dir / updated_name) if path.is_file()]

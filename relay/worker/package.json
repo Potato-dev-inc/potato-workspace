@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "The Puppet Master team relay as a Cloudflare Worker + Durable Objects (same wire protocol as relay/server).",
+  "description": "The Potato Workspace team relay as a Cloudflare Worker + Durable Objects (same wire protocol as relay/server).",
   "license": "SEE LICENSE IN LICENSE",
   "scripts": {
     "dev": "wrangler dev",

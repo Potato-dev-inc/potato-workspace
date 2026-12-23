@@ -1,7 +1,7 @@
-# Puppet Master hosted relay: what it needs
+# Potato Workspace hosted relay: what it needs
 
 This page is for the founder. It says what to buy, what to type, and what to decide before the
-"Puppet Master hosted relay" goes live. Nothing here has been deployed. No account, domain or key
+"Potato Workspace hosted relay" goes live. Nothing here has been deployed. No account, domain or key
 exists yet.
 
 The relay is a small mailbox. Teammates' apps leave sealed (end-to-end encrypted) messages in it and
@@ -144,7 +144,7 @@ The answer must be exactly `{"ok":true,"protocol":"pm-relay/1"}`. Also check tha
 curl -i https://<the address>/v1/_test/0000000000000000000000000/dump
 ```
 
-Last check: in Puppet Master, Settings, Team, put the address in "Relay address", create a team, invite a
+Last check: in Potato Workspace, Settings, Team, put the address in "Relay address", create a team, invite a
 second computer, and send a Heads-up. The status should read "Relay · live".
 
 ### Docker (for people who host it themselves)
@@ -185,7 +185,7 @@ To make the hosted relay the default, the change is small and should be made onl
    (empty string until the name exists).
 2. Start the "Relay address" box with that constant instead of `''`, so a new team uses it unless the
    person types another address.
-3. Change the help text next to it ("A hosted relay from Puppet Master is coming").
+3. Change the help text next to it ("A hosted relay from Potato Workspace is coming").
 
 No change is needed in the Rust code. No live address was added to the app.
 

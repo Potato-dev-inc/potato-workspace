@@ -515,6 +515,12 @@ fn with_the_setting_off_a_helpers_question_is_the_persons_alone() {
 }
 
 fn make_minion(rig: &Rig) {
+    make_outside_minion(rig);
+    rig.chat.set_nested_under(Some("parent-pane"));
+}
+
+/// A minion whose agent has no pane here (Codex or ChatGPT desktop calling `run_agent`).
+fn make_outside_minion(rig: &Rig) {
     rig.chat.set_started_by(Some("session-A"));
     rig.chat.set_started(crate::agent_run_mode::StartedRecord { as_used: "minion".into(), as_reason: "requested".into(), started_as: Some("minion".into()), ..Default::default() });
 }
@@ -542,6 +548,25 @@ fn a_minions_ordinary_ask_goes_only_to_its_agent_and_raises_nothing_for_the_pers
     let answered = call(&rig, "POST", "agents/answer", json!({ "handle": id, "prompt_id": prompt, "choice": "allow_once" }), Some("session-A")).unwrap().unwrap();
     assert_eq!(answered["answered"]["name"], "Allow Once");
     assert!(wait_until(30, || rig.of_texts_contain("chose:allow_once")), "the choice reached the minion: {:?}", rig.texts());
+}
+
+/// The founder's case: a PowerShell ask (tool kind `other`) of a helper started from outside had no card at all.
+#[test]
+fn the_ask_of_a_minion_with_no_agent_pane_here_is_a_card_the_person_can_answer() {
+    let _on = super::helper_answers::test_switch(true);
+    let rig = Rig::new("");
+    let id = rig.id();
+    make_outside_minion(&rig);
+    let asked = call(&rig, "POST", "agents/followup", json!({ "handle": id, "task": "permwith other cmd:python -m pip install opencc-python-reimplemented", "wait_ms": crate::test_support::wait::slow_ms(20000) }), Some("session-A")).unwrap().unwrap();
+    // The waiting agent is told it is blocked, and on what.
+    assert_eq!(asked["status"], "waiting_input");
+    assert!(asked["prompt"]["prompt_id"].is_string() && asked["prompt"]["options"].as_array().is_some_and(|o| !o.is_empty()), "{}", asked["prompt"]);
+    // And the person is asked too, with Allow and Deny.
+    assert_eq!(rig.chat.state()["status"], "waiting_input");
+    let cards = person_sees(&rig);
+    assert_eq!(cards.len(), 1, "{cards:?}");
+    assert!(cards[0].choices.iter().any(|c| c.id == "allow_once") && cards[0].choices.iter().any(|c| c.id.starts_with("reject")), "{cards:?}");
+    assert!(rig.chat.quiet_asks().is_empty());
 }
 
 #[test]
@@ -582,7 +607,7 @@ fn with_the_switch_off_a_minions_ask_is_refused_and_the_person_is_not_asked() {
 fn an_agent_may_steer_only_a_chat_it_started() {
     let rig = Rig::new("");
     let id = rig.id();
-    // Started by the person: another agent reads it but cannot change it.
+    // Started by the person: another agent reads it, and cannot change it until the person says yes on a card.
     for (path, body) in [
         ("agents/followup", json!({ "handle": id, "task": "stream 1" })),
         ("agents/send", json!({ "handle": id, "message": "hi" })),
@@ -590,8 +615,13 @@ fn an_agent_may_steer_only_a_chat_it_started() {
         ("agents/close", json!({ "handle": id })),
         ("agents/answer", json!({ "handle": id, "prompt_id": "x", "choice": "y" })),
     ] {
-        let result = call(&rig, "POST", path, body, Some("session-B")).unwrap();
-        assert_eq!(result.unwrap_err().code, "NOT_YOUR_CHAT", "{path}");
+        let result = call(&rig, "POST", path, body.clone(), Some("session-B")).unwrap();
+        assert_eq!(result.unwrap_err().code, "CONSENT_PENDING", "{path}");
+        // With the setting off nothing is asked and nothing is allowed: the old plain refusal.
+        crate::agent_authority::config::with_config(crate::agent_authority::config::Config { ask_before_agent_control: false, ..Default::default() }, || {
+            let result = call(&rig, "POST", path, body, Some("session-B")).unwrap();
+            assert_eq!(result.unwrap_err().code, "NOT_YOUR_CHAT", "{path}");
+        });
     }
     assert!(call(&rig, "GET", &format!("agents/{id}"), Value::Null, Some("session-B")).unwrap().is_ok(), "reading is open");
     // Its own chat: allowed.
@@ -903,6 +933,18 @@ fn followup_on_a_closed_chat_reopens_it_and_loads_the_agents_session() {
 }
 
 #[test]
+fn run_agent_naming_a_closed_chat_reopens_it_on_the_asked_model_not_a_terminal_under_its_name() {
+    let rig = Rig::new("");
+    let id = rig.id();
+    rig.say("stream 1");
+    on_pane_closed(&id);
+    let done = call(&rig, "POST", "agents/run", json!({ "worker_id": id, "task": "settings", "model": "b", "wait_ms": crate::test_support::wait::slow_ms(20000) }), None).expect("the chat takes it").unwrap();
+    assert_eq!(done["reopened"]["how"], "chat_reopened");
+    assert!(done["result"].as_str().is_some_and(|r| r.contains("model=b")), "{done}");
+    on_pane_closed(&id);
+}
+
+#[test]
 fn followup_on_a_closed_chat_without_a_session_id_says_so_instead_of_starting_fresh() {
     let rig = Rig::new("");
     let id = rig.id();
@@ -925,7 +967,8 @@ fn an_agent_may_steer_a_chat_the_person_put_under_its_pane_and_loses_it_when_it_
     for caller in [Some("pane-other"), None] {
         let _scope = RequestCaller::enter(caller.map(str::to_string));
         let result = call(&rig, "POST", "agents/interrupt", json!({ "handle": id }), Some("session-B")).unwrap();
-        assert_eq!(result.unwrap_err().code, "NOT_YOUR_CHAT", "{caller:?}");
+        // The person made this chat; another agent asks them (a card) instead of getting it.
+        assert_eq!(result.unwrap_err().code, "CONSENT_PENDING", "{caller:?}");
     }
     // The agent in the parent pane may send it the next task and stop it.
     {
@@ -939,7 +982,7 @@ fn an_agent_may_steer_a_chat_the_person_put_under_its_pane_and_loses_it_when_it_
     assert_eq!(rig.conversations.record(&id).unwrap().parent_pane_id, None);
     let _scope = RequestCaller::enter(Some("pane-boss".into()));
     let result = call(&rig, "POST", "agents/interrupt", json!({ "handle": id }), Some("session-B")).unwrap();
-    assert_eq!(result.unwrap_err().code, "NOT_YOUR_CHAT");
+    assert_eq!(result.unwrap_err().code, "CONSENT_PENDING");
 }
 
 // ---- spin-offs: message_parent, notes from the agent that spun one off, and what that agent may not do ----------------

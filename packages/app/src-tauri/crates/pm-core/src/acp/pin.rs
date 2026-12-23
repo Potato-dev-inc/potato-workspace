@@ -46,8 +46,33 @@ impl PinCheck {
     }
 }
 
-/// Checks the installed adapter against `pins`. All pins of one agent name the same package and entry.
+/// Checks the installed adapter against `pins`. Pins that name the same entry file are one group (any of their versions
+/// may be installed there). A copy approved by the tested-adapters list has its own folder, so it is its own group: the
+/// answer is the first group that passes, else the first group's answer.
 pub fn check(pins: &[AdapterPin], host: &dyn HostEnv) -> PinCheck {
+    let Some(first) = pins.first() else { return PinCheck::NotPinned };
+    if pins.iter().all(|p| p.entry == first.entry) {
+        return check_group(pins, host);
+    }
+    let mut groups: Vec<Vec<AdapterPin>> = Vec::new();
+    for pin in pins {
+        match groups.iter_mut().find(|g| g[0].entry == pin.entry) {
+            Some(group) => group.push(pin.clone()),
+            None => groups.push(vec![pin.clone()]),
+        }
+    }
+    let mut first_answer = None;
+    for group in &groups {
+        let answer = check_group(group, host);
+        if answer.is_ok() {
+            return answer;
+        }
+        first_answer.get_or_insert(answer);
+    }
+    first_answer.unwrap_or(PinCheck::NotPinned)
+}
+
+fn check_group(pins: &[AdapterPin], host: &dyn HostEnv) -> PinCheck {
     let Some(first) = pins.first() else { return PinCheck::NotPinned };
     let entry = PathBuf::from(expand(&first.entry, host));
     if !entry.is_file() {
@@ -75,7 +100,7 @@ pub fn check(pins: &[AdapterPin], host: &dyn HostEnv) -> PinCheck {
 
 /// Whether the adapter's entry file is not there (what `check` answers `Missing` for, minus the hash): no file is read.
 pub fn entry_missing(pins: &[AdapterPin], host: &dyn HostEnv) -> bool {
-    pins.first().is_some_and(|first| !PathBuf::from(expand(&first.entry, host)).is_file())
+    !pins.is_empty() && pins.iter().all(|first| !PathBuf::from(expand(&first.entry, host)).is_file())
 }
 
 /// The start-time hook: applies the agent's policy to the result.
@@ -83,7 +108,13 @@ pub fn enforce(cfg: &AgentConfig, host: &dyn HostEnv) -> Result<PinCheck, AcpErr
     if cfg.pin_policy == PinPolicy::Off {
         return Ok(PinCheck::NotPinned);
     }
-    let result = check(&cfg.pins, host);
+    // The copy that will run is the one the arguments name: only its pins count, so a failing tested copy can never pass on
+    // the strength of the shipped one.
+    let launched: Vec<AdapterPin> = match cfg.pins.iter().find(|p| cfg.args.iter().any(|a| *a == p.entry || *a == expand(&p.entry, host))) {
+        Some(hit) => cfg.pins.iter().filter(|p| p.entry == hit.entry).cloned().collect(),
+        None => cfg.pins.clone(),
+    };
+    let result = check(&launched, host);
     if result.is_ok() {
         return Ok(result);
     }

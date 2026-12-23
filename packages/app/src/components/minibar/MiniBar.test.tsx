@@ -11,9 +11,12 @@ const api = vi.hoisted(() => ({
   panes: [] as Array<Record<string, unknown>>,
   toastLeft: 0,
   setUiMode: vi.fn(async (_mode: string) => {}),
+  openSettings: vi.fn(async () => {}),
   focus: vi.fn(async (_id: string) => {}),
   kill: vi.fn(async (_id: string) => {}),
   fit: vi.fn(async (_w: number) => {}),
+  newAgent: vi.fn(async () => {}),
+  reopen: vi.fn(async (_id: string) => 'reopened-1'),
 }));
 
 vi.mock('../../lib/tauri', () => ({
@@ -24,6 +27,7 @@ vi.mock('../../lib/tauri', () => ({
     killPane: (id: string) => api.kill(id),
   },
 }));
+vi.mock('../../lib/closedChats', () => ({ tauriClosedChatsApi: { reopen: (id: string) => api.reopen(id) } }));
 vi.mock('../../lib/cockpit-api', () => ({
   cockpitApi: {
     miniBarToastLeft: async () => api.toastLeft,
@@ -31,6 +35,8 @@ vi.mock('../../lib/cockpit-api', () => ({
     miniBarFit: (w: number) => api.fit(w),
     onMiniBarShown: () => Promise.resolve(() => {}),
     setUiMode: (m: string) => api.setUiMode(m),
+    miniBarNewAgent: () => api.newAgent(),
+    openSettings: () => api.openSettings(),
   },
 }));
 
@@ -45,6 +51,8 @@ beforeEach(() => {
   api.kill.mockReset();
   api.kill.mockResolvedValue(undefined);
   api.fit.mockClear();
+  api.newAgent.mockClear();
+  api.reopen.mockClear();
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
@@ -68,7 +76,7 @@ describe('MiniBar', () => {
     act(() => root.render(createElement(MiniBar, { panes: [], toast: false, onFocusPane: () => {}, onNew: () => {}, onBack: () => {}, onUndo: () => {} })));
     expect(host.textContent).toContain('No agents yet');
     expect(button('Start one')).toBeTruthy();
-    expect(button('Back to one window')).toBeTruthy();
+    expect(button('One window')).toBeTruthy();
   });
 });
 
@@ -103,12 +111,12 @@ describe('MiniBarApp (the real window content)', () => {
     expect(api.focus).toHaveBeenCalledWith('c1');
   });
 
-  it('zero panes: "No agents yet" and Start one goes back to Orchestration', async () => {
+  it('zero panes: "No agents yet" and Start one opens the New agent page', async () => {
     act(() => root.render(createElement(MiniBarApp)));
     await flush();
     expect(host.textContent).toContain('No agents yet');
     act(() => button('Start one')!.click());
-    expect(api.setUiMode).toHaveBeenCalledWith('orchestration');
+    expect(api.newAgent).toHaveBeenCalledTimes(1);
   });
 
   it('the Undo toast shows after a switch, Undo restores Orchestration, and it goes away after its time', async () => {
@@ -128,8 +136,72 @@ describe('MiniBarApp (the real window content)', () => {
     api.panes = [pane('a1', 'claude', '/p')];
     act(() => root.render(createElement(MiniBarApp)));
     await flush();
-    act(() => button('Back to one window')!.click());
+    act(() => button('One window')!.click());
     expect(api.setUiMode).toHaveBeenCalledWith('orchestration');
+  });
+});
+
+describe('Separate windows wording', () => {
+  it('uses the same names in both languages and no jargon', async () => {
+    const { t } = await import('../../i18n');
+    const { useChinese, useEnglish } = await import('../../i18n/test-utils');
+    useEnglish();
+    expect(t('r24.pal.act:mode-ind.d')).toBe('Each agent in its own window');
+    expect(t('lookFeel.layout.label')).toBe('Window layout (for Separate windows)');
+    expect(t('minibar.fellBack')).toContain('Separate windows');
+    useChinese();
+    expect(t('r24.pal.act:mode-ind.d')).toBe('每個 AI 助理各用一個視窗');
+    expect(t('minibar.fellBack')).toContain('分開視窗');
+    expect(t('minibar.newTip')).toContain('單一視窗');
+    expect(t('minibar.closedChat', { name: 'X' })).toBe('已關閉 X');
+    useEnglish();
+  });
+});
+
+describe('MiniBarApp New and close', () => {
+  it('"+ New" and "Start one" start an agent (New agent page), not just One window', async () => {
+    api.panes = [pane('a1', 'claude', '/x/shop')];
+    act(() => root.render(createElement(MiniBarApp)));
+    await flush();
+    act(() => button('+ New')!.click());
+    expect(api.newAgent).toHaveBeenCalledTimes(1);
+    expect(api.setUiMode).not.toHaveBeenCalled();
+    expect(button('+ New')!.title).toBe('Opens One window on the New agent page');
+    api.panes = [];
+    act(() => root.unmount());
+    root = createRoot(host);
+    act(() => root.render(createElement(MiniBarApp)));
+    await flush();
+    act(() => button('Start one')!.click());
+    expect(api.newAgent).toHaveBeenCalledTimes(2);
+  });
+
+  it('closing a chat with the x offers Undo for 8 s, and Undo reopens that chat window', async () => {
+    api.panes = [{ ...pane('c1', 'claude', '/x/shop'), lane: 'acp', title: 'Round the total' }];
+    act(() => root.render(createElement(MiniBarApp)));
+    await flush();
+    api.panes = [];
+    act(() => (host.querySelector('.mb-chip-x') as HTMLElement).click());
+    await flush();
+    expect(host.querySelector('.mb-toast')?.textContent).toContain('Closed Round the total');
+    act(() => button('Undo')!.click());
+    await flush();
+    expect(api.reopen).toHaveBeenCalledWith('c1');
+    expect(api.focus).toHaveBeenCalledWith('reopened-1');
+  });
+
+  it('the Undo goes away after 8 s, and a terminal close offers none', async () => {
+    api.panes = [{ ...pane('c1', 'claude', '/x/shop'), lane: 'acp' }, pane('t1', 'codex', '/x/api')];
+    act(() => root.render(createElement(MiniBarApp)));
+    await flush();
+    act(() => (host.querySelectorAll('.mb-chip-x')[1] as HTMLElement).click());
+    await flush();
+    expect(host.querySelector('.mb-toast')).toBeNull();
+    act(() => (host.querySelector('.mb-chip-x') as HTMLElement).click());
+    await flush();
+    expect(host.querySelector('.mb-toast')).toBeTruthy();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(8100)));
+    expect(host.querySelector('.mb-toast')).toBeNull();
   });
 });
 
@@ -175,7 +247,7 @@ describe('MiniBar with many agents', () => {
     act(() => root.render(createElement(MiniBarApp)));
     await flush();
     expect(strip().contains(button('+ New')!)).toBe(false);
-    expect(strip().contains(button('Back to one window')!)).toBe(false);
+    expect(strip().contains(button('One window')!)).toBe(false);
   });
 
   it('asks the window for the width the chips need', async () => {
@@ -261,5 +333,25 @@ describe('MiniBar names and order', () => {
     chip.scrollIntoView = scroll;
     act(() => chip.focus());
     expect(scroll).toHaveBeenCalled();
+  });
+});
+
+describe('Settings button', () => {
+  it('is the first control of the bar, named for screen readers, and opens Settings', async () => {
+    await act(async () => root.render(createElement(MiniBarApp)));
+    await flush();
+    const first = host.querySelector('.mb button') as HTMLButtonElement;
+    expect(first.getAttribute('aria-label')).toBe('Settings');
+    expect(first.title).toBe('Settings');
+    await act(async () => first.click());
+    expect(api.openSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows with the Undo toast too', async () => {
+    api.toastLeft = 5000;
+    await act(async () => root.render(createElement(MiniBarApp)));
+    await flush();
+    expect(host.querySelector('.mb-toast')).not.toBeNull();
+    expect(host.querySelector('button[aria-label="Settings"]')).not.toBeNull();
   });
 });

@@ -52,6 +52,21 @@ export function isMinionPane(info: { started_as?: string | null }): boolean {
 }
 
 /**
+ * A minion stays out of the sidebar only while the agent that started it has a row to find it from. With none (started by an app
+ * outside this one, such as Codex desktop, or its agent is gone) it loses the minion mark and is an ordinary chat: no running
+ * agent is ever out of reach.
+ */
+export function promoteOrphanMinions<T extends PaneLike & { info: { started_as?: string | null } }>(list: ReadonlyArray<T>): T[] {
+  const byId = new Map(list.map((p) => [p.info.id, p] as const));
+  const tucked = (id: string): boolean => {
+    if (!isMinionPane(byId.get(id)!.info)) return false;
+    const parent = parentIn(byId, id);
+    return parent !== null && !tucked(parent);
+  };
+  return list.map((p) => (isMinionPane(p.info) && !tucked(p.info.id) ? { ...p, info: { ...p.info, started_as: null } } : p));
+}
+
+/**
  * Whether a chat is listed as an open agent in Search and the next/previous/jump keys. A minion's run is not (it lives under Background
  * tasks). A standby's own chat is not either, unless the person opened it (`openedIds`: the standbys' `open_pane`s).
  */

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { checkpointTitle, lastTurnStart } from './history-model';
+import { checkpointTitle, lastTurnStart, undoTarget } from './history-model';
 
 describe('checkpointTitle', () => {
   it('names who asked instead of "a prompt"', () => {
@@ -23,5 +23,23 @@ describe('lastTurnStart', () => {
       { id: 'c', turn: 2, kind: 'after' },
     ];
     expect(lastTurnStart(items)?.id).toBe('b');
+  });
+});
+
+describe('undoTarget', () => {
+  const at = (turn: number, kind: string) => ({ id: `${kind}${turn}`, turn, kind, atMs: turn });
+  const changed = { turn: 2, files: [{} as never] };
+  const nothing = { turn: 2, files: [] };
+
+  it('offers nothing after a turn that changed no file, with or without its own "before"', () => {
+    expect(undoTarget([at(2, 'after'), at(1, 'after'), at(1, 'before')], nothing)).toBeUndefined();
+    expect(undoTarget([at(2, 'after'), at(2, 'before'), at(1, 'after')], nothing)).toBeUndefined();
+    expect(undoTarget([at(2, 'after'), at(2, 'before')], changed)?.id).toBe('before2');
+  });
+
+  it('an older empty review says nothing about a newer turn, and an unknown one changes nothing', () => {
+    const items = [at(3, 'before'), at(2, 'after')];
+    expect(undoTarget(items, nothing)?.id).toBe('before3');
+    expect(undoTarget(items, null)?.id).toBe('before3');
   });
 });

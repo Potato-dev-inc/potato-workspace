@@ -1,6 +1,7 @@
 // Pure helpers for the History tab.
 import { paneHeading } from './titles';
 import type { Checkpoint } from '../../lib/cockpit-api';
+import type { TurnReviewData } from '../../lib/turn-review';
 import { t } from '../../i18n';
 
 /** "just now", "5 min ago", "3 h ago", "2 d ago". */
@@ -115,6 +116,17 @@ export function sharedFolderWarning(labels: string[]): string | null {
 /** The newest turn was undone (the turn review says when) and no turn has started since: "Undo last turn" has nothing left to do. */
 export function alreadyUndone(items: Pick<Checkpoint, 'kind' | 'atMs'>[], undoneAtMs: number | undefined): boolean {
   return undoneAtMs !== undefined && !items.some((c) => c.kind !== 'undo' && c.atMs > undoneAtMs);
+}
+
+/** Where "Undo last turn" goes back to; undefined when there is nothing to undo. */
+export function undoTarget<T extends Pick<Checkpoint, 'turn' | 'kind' | 'atMs'>>(
+  items: T[],
+  review: Pick<TurnReviewData, 'turn' | 'files' | 'undoneAtMs'> | null | undefined,
+): T | undefined {
+  if (alreadyUndone(items, review?.undoneAtMs)) return undefined;
+  // The newest turn changed no file: going back to its start would only take away what happened since.
+  const idle = review && !review.undoneAtMs && review.files.length === 0 && !items.some((c) => c.kind !== 'undo' && c.turn > review.turn);
+  return idle ? undefined : lastTurnStart(items);
 }
 
 /**

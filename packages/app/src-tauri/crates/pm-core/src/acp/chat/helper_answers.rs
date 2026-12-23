@@ -108,18 +108,41 @@ pub const WAKE_AFTER_MS: u64 = 60_000;
 /// While the agent is in the middle of a turn that can take the line, the note waits this long.
 pub const WAKE_BUSY_AFTER_MS: u64 = 180_000;
 
-/// The one app-written note that wakes the agent of a minion whose ask nobody answered.
-pub fn wake_note(minion: &str, handle: &str) -> String {
-    format!(
-        "[Potato Workspace] Your minion {minion} is waiting for an answer. Read its question with wait_agents or inspect_agent (handle {handle}), then answer it with answer_prompt. The person is not asked about this one."
-    )
+/// The one app-written note that wakes the agent of a minion whose ask nobody answered. `question` is the prompt id and the
+/// question with its options, already fenced as data (`None`: it could not be read, so the note says where to).
+pub fn wake_note(minion: &str, handle: &str, question: Option<(&str, &str)>) -> String {
+    match question {
+        Some((prompt_id, text)) => format!(
+            "[Potato Workspace] Your minion {minion} is waiting for an answer. Answer it with answer_prompt (handle {handle}, prompt_id {prompt_id}, choice: one option id below). The person is not asked about this one.\n{text}"
+        ),
+        None => format!(
+            "[Potato Workspace] Your minion {minion} is waiting for an answer. Read its question with wait_agents or inspect_agent (handle {handle}), then answer it with answer_prompt. The person is not asked about this one."
+        ),
+    }
 }
 
-/// The one app-written note that wakes the agent of a minion whose turn ended (instead of the agent polling wait_agents).
-pub fn finished_note(minion: &str, handle: &str, how: &str) -> String {
-    format!(
-        "[Potato Workspace] Your helper {minion} {how}; its result is ready. Read it once with wait_agents or inspect_agent (handle {handle}) and tell the person. Do not poll."
-    )
+/// A helper whose turn ended, as the finish note tells it.
+pub struct Ended {
+    pub name: String,
+    pub handle: String,
+    /// "finished", "failed" or "was stopped".
+    pub how: &'static str,
+    /// Its answer, already redacted, capped and fenced as data, and whether that is all of it. `None`: the agent has to read it.
+    pub answer: Option<(String, bool)>,
+}
+
+/// The one app-written note that wakes the agent of the helpers whose turns ended (instead of the agent polling wait_agents).
+pub fn finished_note(ended: &[Ended]) -> String {
+    let mut note = String::from("[Potato Workspace] ");
+    for Ended { name, handle, how, answer } in ended {
+        note.push_str(&match answer {
+            Some((text, true)) => format!("Your helper {name} {how} (handle {handle}). This is its whole answer, so do not read it again:\n{text}\n"),
+            Some((text, false)) => format!("Your helper {name} {how} (handle {handle}). This is the start of its answer; inspect_agent has the rest if you need it:\n{text}\n"),
+            None => format!("Your helper {name} {how} (handle {handle}). Read its result once with wait_agents or inspect_agent.\n"),
+        });
+    }
+    note.push_str("Tell the person what matters. Do not poll.");
+    note
 }
 
 /// What the minion's agent is told when the switch is off and an ask is refused.

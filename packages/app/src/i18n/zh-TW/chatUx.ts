@@ -84,5 +84,6 @@ export const chatUx: Partial<Record<EnglishKey, string>> = {
   'copyOffer.always': '一律提供',
   'copyOffer.never': '一律不提供',
   'chat.readyIdle': '已就緒。直接輸入就能自己用它。',
+  'chat.taskNotSent': '啟動這個聊天的任務並沒有送出。它原本在等你允許較寬鬆的模式，而按「允許」只會切換模式。請提出要求的 AI 助理再送一次，或你自己在這裡輸入。',
   'chat.loadingChat': '載入中…',
 };

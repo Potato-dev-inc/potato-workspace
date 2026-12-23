@@ -38,6 +38,8 @@ pub mod pane_keys;
 pub mod shell_gate;
 pub mod terminal_gate;
 #[cfg(test)]
+mod chat_control_tests;
+#[cfg(test)]
 mod tests;
 
 /// Setting A. Default: on.

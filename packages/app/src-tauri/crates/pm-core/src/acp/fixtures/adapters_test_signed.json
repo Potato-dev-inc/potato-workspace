@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "issued_at": 1800000000,
+  "agents": {
+    "codex": {
+      "package": "@agentclientprotocol/codex-acp",
+      "entry": "dist/index.js",
+      "versions": [
+        { "version": "1.1.4", "sha256": "7534a0ad3cc4c9affd0b2da5007fa53ea0f1d6fcd71b2c5ef202e2056a976a97", "tested": "2026-11-01", "min_cli": "0.150.0" },
+        { "version": "1.2.0", "sha256": "3485b9f8770852aeef65fa201e434ebcda8542ae95f402ac97b5227a475fc109", "integrity": "sha512-AAAA", "tested": "2026-12-10", "min_cli": "0.150.0", "max_cli": "0.170.0", "adds": ["New models in the model list"] },
+        { "version": "1.3.0", "sha256": "60d1850e9fcb9ee640cc63f38465f1366da0a1e2cccef4673399da7f40c19cf5", "tested": "2027-01-10", "min_cli": "0.200.0" }
+      ]
+    }
+  }
+}

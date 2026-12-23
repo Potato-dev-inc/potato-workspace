@@ -3,6 +3,9 @@
 
 use crate::agent_rules::{self, Pin};
 use crate::audit::{self, Kind, Who};
+use crate::pty::PaneRegistry;
+use parking_lot::Mutex;
+use std::sync::Arc;
 use serde_json::{json, Value};
 
 fn record(summary: &str, detail: Value) {
@@ -17,6 +20,7 @@ pub fn agent_rules_overview() -> Value {
     projects.extend(data.pin_projects.keys());
     json!({
         "forceYesAgents": data.force_yes_agents,
+        "yoloAgents": data.yolo_agents,
         "pinGlobal": data.pin_global,
         "projects": projects.into_iter().map(|key| json!({
             "project": key,
@@ -42,6 +46,20 @@ pub fn agent_rules_set_force_yes_agent(agent: String, on: bool) -> Result<bool, 
             if on { "You turned Force yes on for an agent" } else { "You turned Force yes off for an agent" },
             json!({ "event": if on { "force_yes_on" } else { "force_yes_off" }, "agent": agent.trim().to_lowercase(), "scope": "agent" }),
         );
+    }
+    Ok(on)
+}
+
+/// Settings > Agents > the agent > Yolo: every chat of that agent, whoever starts it, new and open ones. Only this window has it: it is in
+/// no bridge route, no MCP tool, no far-PC row and not in `agent_rules_effective`.
+#[tauri::command(async)]
+pub fn agent_rules_set_yolo_agent(agent: String, on: bool) -> Result<bool, String> {
+    if agent_rules::store().set_yolo_for_agent(&agent, on)? {
+        record(
+            if on { "You turned Yolo on for all chats of an agent" } else { "You turned Yolo off for all chats of an agent" },
+            json!({ "event": if on { "yolo_on" } else { "yolo_off" }, "agent": agent.trim().to_lowercase(), "scope": "agent" }),
+        );
+        crate::acp::chat::rules::yolo_switch_changed(&agent, on);
     }
     Ok(on)
 }
@@ -90,7 +108,11 @@ pub fn agent_rules_pin_set(project: Option<String>, pin: Pin) -> Result<Pin, Str
 
 /// The Force yes switch of one terminal pane (a chat's switch is `acp_chat_set_force_yes`).
 #[tauri::command]
-pub fn pane_set_force_yes(pane_id: String, on: bool) -> bool {
+pub fn pane_set_force_yes(state: tauri::State<'_, super::AppState>, pane_id: String, on: bool) -> bool {
+    set_pane_force_yes(&state.registry, pane_id, on)
+}
+
+pub(crate) fn set_pane_force_yes(registry: &Arc<Mutex<PaneRegistry>>, pane_id: String, on: bool) -> bool {
     let before = agent_rules::terminal::explicit(&pane_id);
     agent_rules::terminal::set(&pane_id, on);
     if before != Some(on) {
@@ -98,6 +120,11 @@ pub fn pane_set_force_yes(pane_id: String, on: bool) -> bool {
             if on { "You turned Force yes on in a terminal pane" } else { "You turned Force yes off in a terminal pane" },
             json!({ "event": if on { "force_yes_on" } else { "force_yes_off" }, "pane_id": pane_id }),
         );
+    }
+    // A prompt already on the screen raises no new event, so look at it now (same checks as a new one).
+    if on {
+        let registry = Arc::clone(registry);
+        std::thread::spawn(move || crate::pane_prompt::force_yes::try_answer(&registry, &pane_id));
     }
     on
 }

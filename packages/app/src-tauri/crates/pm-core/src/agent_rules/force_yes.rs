@@ -48,6 +48,8 @@ pub enum Why {
 const SECRET_WORDS: &[&str] = &[
     "password", "passwd", "passphrase", "credential", "secret", "token", "api key", "api_key", "apikey", "private key", "id_rsa", "id_ed25519",
     ".pem", ".pfx", ".env", "keychain", "otp", "2fa", "sign in", "sign-in", "login", "log in", "sudo", "authenticat",
+    // The file this switch itself is saved in: an agent in Yolo does not get to edit it unasked.
+    "agent_rules.json",
 ];
 
 /// Whether the question looks like one about a secret. Cautious on purpose: a false alarm only means the person is asked.

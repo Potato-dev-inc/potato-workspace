@@ -94,3 +94,14 @@ fn changing_the_table_changes_the_fingerprint_so_approval_is_asked_again() {
     assert_ne!(base, fp(MINIMAL), "adding the table");
     assert_ne!(base, fp(&with_table(&TABLE.replace("--stdio", "--other"))), "changing the program's arguments");
 }
+
+/// An approval is kept as a hash. If this fails after a new `[acp]` setting was added, leave that setting out of the
+/// JSON when it has its default value; do not just update the hash, or every approved chat agent loses its approval.
+#[test]
+fn an_app_update_does_not_change_the_fingerprint_of_an_approved_chat_agent() {
+    use sha2::{Digest, Sha256};
+    let def = parse_definition(&with_table("[acp]\ncommand = \"mycoder\"\nargs = [\"acp\"]\n")).unwrap();
+    let value = crate::tui::declarative::fingerprint::canonical_value(&def, Source::User, None, std::path::Path::new("mycoder.toml"));
+    let hash: String = Sha256::digest(value["acp"].to_string().as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(hash, "9d42768c37dd5df7813116a706c680be78178c1dc489a19f94c58881a66b74b9", "{}", value["acp"]);
+}

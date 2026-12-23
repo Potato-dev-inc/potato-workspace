@@ -60,7 +60,7 @@ describe('SidebarFooter', () => {
     // Browser comes first (the globe had no home), then the pages that have one.
     expect([...groups[0].querySelectorAll('[role="menuitem"]')].map((i) => i.textContent?.trim())).toEqual(['Browser', 'Project']);
     expect([...groups[1].querySelectorAll('[role="menuitem"]')].map((i) => i.textContent?.trim())).toEqual(['Review', 'Set up agents']);
-    expect([...groups[2].querySelectorAll('[role="radio"]')].map((r) => r.textContent?.trim())).toEqual(['One window', 'A window per agent']);
+    expect([...groups[2].querySelectorAll('[role="radio"]')].map((r) => r.textContent?.trim())).toEqual(['One window', 'Separate windows']);
   });
 
   it('no longer repeats Theme: it lives in Settings > Look and feel', () => {

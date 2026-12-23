@@ -5,15 +5,21 @@ import { listedInYourAgents, useAddedAgents } from '../../../lib/optInAgents';
 import type { SettingsEnv } from '../model';
 import { setOpenAgent, useOpenAgent } from './agentTarget';
 import { AgentList } from './AgentList';
+import { InstallsPanel } from './InstallsPanel';
 import { AgentPage, defaultPageApis, type AgentPageApis } from './AgentPage';
 import { defaultRowsApi, useAgentRows, type AgentRowsApi } from './useAgentRows';
 import './agents.css';
 
 export function AgentsView({ env, rowsApi = defaultRowsApi, pageApis = defaultPageApis }: { env: SettingsEnv; rowsApi?: AgentRowsApi; pageApis?: AgentPageApis }) {
-  const { rows, recheck } = useAgentRows(rowsApi);
+  const { rows, recheck, refreshChat } = useAgentRows(rowsApi);
   const added = useAddedAgents();
   const openId = useOpenAgent();
   const open = openId ? rows.find((r) => r.id === openId) : undefined;
-  if (open) return <AgentPage row={open} env={env} apis={pageApis} onBack={() => setOpenAgent(null)} onCheck={() => recheck(open.id)} />;
-  return <AgentList rows={rows.filter((r) => listedInYourAgents(r, added) || r.id === openId)} onOpen={setOpenAgent} onCheck={recheck} />;
+  if (open) return <AgentPage row={open} env={env} apis={pageApis} onBack={() => setOpenAgent(null)} onCheck={() => recheck(open.id)} onChatChanged={refreshChat} />;
+  return (
+    <>
+      <AgentList rows={rows.filter((r) => listedInYourAgents(r, added) || r.id === openId)} onOpen={setOpenAgent} onCheck={recheck} />
+      <InstallsPanel />
+    </>
+  );
 }

@@ -134,9 +134,11 @@ pub(crate) fn call_tool_with_sink(
     }
 
     let mut structured = serde_json::from_str::<Value>(&text).ok();
-    if let (Some(shape), Some(value)) = (shape, structured.as_mut()) {
-        brief::apply(value, shape);
-        text = value.to_string();
+    receipt::note(name, structured.as_ref());
+    if let Some(value) = structured.as_mut() {
+        if brief::tidy(name, value, shape) {
+            text = value.to_string();
+        }
     }
     let mut result = json!({ "content": [{ "type": "text", "text": text }] });
     if let Some(value) = structured {

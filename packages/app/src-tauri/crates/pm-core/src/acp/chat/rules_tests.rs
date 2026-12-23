@@ -21,14 +21,20 @@ struct Rig {
 impl Rig {
     /// `before_start` runs with the project folder before the chat starts (pins and fences are read at the start).
     fn new(opts: &str, before_start: impl FnOnce(&str)) -> Rig {
+        Rig::of("fake", opts, StartRequest::default(), before_start)
+    }
+
+    /// The fake agent under the id `agent` (the saved Yolo switches are one store for all tests, so each test has its own agent).
+    fn of(agent: &str, opts: &str, request: StartRequest, before_start: impl FnOnce(&str)) -> Rig {
+        let opts = &format!("id={agent};{opts}");
         let gate = crate::test_support::wait::process_permit();
         let dir = std::env::temp_dir().join(format!("pm-acp-rules-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         before_start(&dir.to_string_lossy());
         let conversations = conversations_in(&dir, opts);
         let deps = deps_for(&dir, &conversations);
-        let cfg = agents(opts, &dir).0["fake"].as_ref().clone();
-        let chat = start(&deps, cfg, StartRequest { agent_id: "fake".into(), folder: dir.clone(), explicit: true, ..Default::default() }).expect("the fake agent starts");
+        let cfg = agents(opts, &dir).0[agent].as_ref().clone();
+        let chat = start(&deps, cfg, StartRequest { agent_id: agent.into(), folder: dir.clone(), explicit: true, ..request }).expect("the fake agent starts");
         Rig { dir, chat, _gate: gate }
     }
 
@@ -264,15 +270,85 @@ fn yolo_does_not_cross_a_fence() {
     assert!(rig.asked(), "a command naming a fenced path is still the person's");
 }
 
+// ---- turning a level on while a card waits ---------------------------------------------------------------------
+
+fn open_card(rig: &Rig, ask: &str) -> String {
+    rig.chat.send(ask).unwrap();
+    assert!(rig.asked(), "{ask}");
+    rig.chat.state()["permissions"][0]["questionId"].as_str().unwrap().to_string()
+}
+
+fn question(id: &str) -> crate::questions::Question {
+    crate::questions::store().get(id, crate::questions::now_ms()).unwrap()
+}
+
 #[test]
-fn a_card_that_is_already_open_stays_the_persons_when_force_yes_is_turned_on() {
+fn turning_force_yes_on_answers_the_low_risk_card_that_is_already_waiting() {
     let rig = Rig::new("", |_| {});
-    rig.chat.send("permwith read path:src/main.rs").unwrap();
-    assert!(rig.asked());
+    let id = open_card(&rig, "permwith execute cmd:git status");
     rig.chat.set_force_yes(true);
-    // `set_force_yes` is synchronous and never touches a card that is already open, so the state can be read at once.
-    assert!(rig.chat.state()["permissions"][0]["questionId"].is_string(), "the open card is still there");
-    assert!(!rig.said("Auto-allowed"), "{:?}", rig.texts());
+    assert!(wait_until(30, || rig.said("outcome:selected option:allow_once")), "{:?}", rig.texts());
+    assert!(wait_until(30, || rig.said("Auto-allowed: Run git status")), "{:?}", rig.texts());
+    assert_eq!(question(&id).state, crate::questions::QuestionState::Answered, "the card reads as answered, not dismissed");
+    assert_eq!(question(&id).answer.unwrap().answered_by, "rules");
+    assert_eq!(rig.audit("auto_allowed"), 1);
+}
+
+#[test]
+fn a_risky_card_waits_under_force_yes_and_yolo_answers_it_at_once() {
+    let rig = Rig::new("", |_| {});
+    let id = open_card(&rig, "permwith execute cmd:rm -rf /");
+    rig.chat.set_force_yes(true);
+    assert_eq!(question(&id).state, crate::questions::QuestionState::Pending);
+    rig.chat.set_yolo(true);
+    assert!(wait_until(30, || rig.said("outcome:selected option:allow_once")), "{:?}", rig.texts());
+    assert_eq!(question(&id).state, crate::questions::QuestionState::Answered);
+}
+
+#[test]
+fn turning_yolo_on_leaves_the_waiting_cards_that_are_only_the_persons() {
+    for ask in ["permwith execute cmd:echo $PASSWORD", "permwith read path:.env", "permwith delete path:src/a.txt", "permwith move path:src/a.txt", "permwith other cmd:ls", "permwith switch_mode title:Leave plan mode", "permwith execute cmd:ls secrets"] {
+        let rig = Rig::new("", |project| {
+            agent_rules::store().add_fence(project, "secrets").unwrap();
+        });
+        // The first message carries the fence note in front of it.
+        rig.say("hello");
+        let id = open_card(&rig, ask);
+        rig.chat.set_force_yes(true);
+        rig.chat.set_yolo(true);
+        // Both switches decide before they return.
+        assert_eq!(question(&id).state, crate::questions::QuestionState::Pending, "{ask}");
+        assert_eq!(rig.audit("auto_allowed"), 0, "{ask}");
+    }
+}
+
+#[test]
+fn a_level_turned_on_or_off_while_a_turn_runs_counts_at_once() {
+    let rig = Rig::new("", |_| {});
+    // Right after the send, before or just after the agent asks: answered either way.
+    rig.chat.send("permwith execute cmd:rm -rf /").unwrap();
+    rig.chat.set_force_yes(true);
+    rig.chat.set_yolo(true);
+    assert!(wait_until(30, || rig.said("outcome:selected option:allow_once")), "{:?}", rig.texts());
+    assert_eq!(rig.audit("auto_allowed"), 1);
+    assert!(wait_until(30, || rig.chat.readiness() == super::Readiness::Ready));
+    rig.chat.set_force_yes(false);
+    open_card(&rig, "permwith execute cmd:git status");
+    assert_eq!(rig.audit("auto_allowed"), 1, "off is off at once");
+}
+
+#[test]
+fn a_helper_follows_its_own_switch_not_the_one_of_the_chat_that_started_it() {
+    let parent = Rig::new("", |_| {});
+    parent.chat.set_force_yes(true);
+    parent.chat.set_yolo(true);
+    let helper = Rig::new("", |_| {});
+    helper.chat.set_nested_under(Some(parent.chat.pane_id()));
+    let id = open_card(&helper, "permwith execute cmd:rm -rf /");
+    assert_eq!(question(&id).state, crate::questions::QuestionState::Pending, "the parent's yolo is not the helper's");
+    helper.chat.set_force_yes(true);
+    helper.chat.set_yolo(true);
+    assert!(wait_until(30, || helper.said("option:allow_once")), "{:?}", helper.texts());
 }
 
 // ---- Fences ----------------------------------------------------------------------------------------------------
@@ -341,4 +417,144 @@ fn a_chat_in_another_project_does_not_pick_up_this_projects_pins() {
     });
     let other = Rig::new("", |_| {});
     assert_eq!(other.chat.state()["forceYes"], false);
+}
+
+// ---- The agent's Yolo switch (Settings > Agents > the agent) --------------------------------------------------------
+
+const RISKY: &str = "permwith execute cmd:rm -rf /";
+
+/// What the Settings command does.
+fn flip(agent: &str, on: bool) {
+    agent_rules::store().set_yolo_for_agent(agent, on).unwrap();
+    super::rules::yolo_switch_changed(agent, on);
+}
+
+fn agent_id() -> String {
+    format!("yolo-{}", uuid::Uuid::new_v4().simple())
+}
+
+#[test]
+fn the_agents_switch_runs_a_new_chat_without_a_question_from_its_first_turn_and_off_asks_again() {
+    let agent = agent_id();
+    flip(&agent, true);
+    let rig = Rig::of(&agent, "", StartRequest::default(), |_| {});
+    rig.say(RISKY);
+    assert!(rig.said("option:allow_once"), "{:?}", rig.texts());
+    let state = rig.chat.state();
+    assert_eq!((state["yolo"].clone(), state["forceYes"].clone(), state["yoloFromSwitch"].clone()), (true.into(), true.into(), true.into()));
+    flip(&agent, false);
+    assert_eq!((rig.chat.state()["yolo"].clone(), rig.chat.state()["forceYes"].clone()), (false.into(), false.into()));
+    let id = open_card(&rig, RISKY);
+    // An open chat follows the switch, and what waits in it is answered.
+    flip(&agent, true);
+    assert_eq!(question(&id).state, crate::questions::QuestionState::Answered);
+    flip(&agent, false);
+}
+
+#[test]
+fn what_yolo_never_answers_still_asks_under_the_switch() {
+    let agent = agent_id();
+    flip(&agent, true);
+    for ask in ["permwith execute cmd:echo $PASSWORD", "permwith delete path:src/a.txt", "permwith execute cmd:ls secrets", "permwith edit path:agent_rules.json"] {
+        let rig = Rig::of(&agent, "", StartRequest::default(), |project| {
+            agent_rules::store().add_fence(project, "secrets").unwrap();
+        });
+        rig.say("hello");
+        open_card(&rig, ask);
+        assert_eq!(rig.audit("auto_allowed"), 0, "{ask}");
+    }
+    flip(&agent, false);
+}
+
+#[test]
+fn a_chat_the_person_set_by_hand_does_not_follow_the_switch() {
+    let agent = agent_id();
+    flip(&agent, true);
+    let off = Rig::of(&agent, "", StartRequest::default(), |_| {});
+    off.chat.set_level_by_hand(false, false);
+    assert!(!off.chat.yolo() && !off.chat.force_yes());
+    assert_eq!(off.audit("yolo_off"), 1);
+    open_card(&off, RISKY);
+    flip(&agent, false);
+    flip(&agent, true);
+    assert!(!off.chat.yolo(), "still off after the switch was turned on anew");
+    assert!(!off.chat.yolo_without_asking(), "an agent cannot get it back without a card");
+    // Kept with the conversation, so a restart does not turn it on again.
+    let saved = off.chat.conversations.as_ref().unwrap().record(off.chat.pane_id()).unwrap();
+    assert_eq!(saved.yolo_bar, Some(crate::acp::record::YoloBar::Person));
+
+    let on = Rig::of(&agent, "", StartRequest::default(), |_| {});
+    on.chat.set_level_by_hand(true, true);
+    flip(&agent, false);
+    assert!(on.chat.yolo() && !on.chat.yolo_from_switch(), "turned on by hand stays on");
+}
+
+#[test]
+fn a_borrowed_a_read_only_a_far_and_another_persons_chat_never_follow_the_switch() {
+    let agent = agent_id();
+    flip(&agent, true);
+    let lent = Rig::of(&agent, "", StartRequest::default(), |_| {});
+    assert!(lent.chat.yolo());
+    lent.chat.conversations.as_ref().unwrap().update(lent.chat.pane_id(), |r| r.account = Some("lend:g1".into()));
+    assert!(!lent.chat.yolo() && !lent.chat.force_yes());
+    open_card(&lent, RISKY);
+
+    let reading = Rig::of(&agent, "read_only=ask", StartRequest::default(), |_| {});
+    super::read_only::enable(&reading.chat).unwrap();
+    assert!(!reading.chat.yolo());
+
+    let theirs = {
+        let _request = super::rules::StartBar::foreign();
+        Rig::of(&agent, "", StartRequest::default(), |_| {})
+    };
+    open_card(&theirs, RISKY);
+    let saved = theirs.chat.conversations.as_ref().unwrap().record(theirs.chat.pane_id()).unwrap();
+    assert_eq!(saved.yolo_bar, Some(crate::acp::record::YoloBar::Excluded), "kept over a restart");
+    // A helper it starts, and that helper's helper, are not the person's either.
+    let helper = Rig::of(&agent, "", StartRequest { parent_pane: Some(theirs.chat.pane_id().into()), ..Default::default() }, |_| {});
+    let nested = Rig::of(&agent, "", StartRequest { parent_pane: Some(helper.chat.pane_id().into()), ..Default::default() }, |_| {});
+    assert!(!theirs.chat.yolo() && !helper.chat.yolo() && !nested.chat.yolo());
+    // So is a helper of a borrowed chat, though it runs on the person's own sign-in.
+    let of_lent = Rig::of(&agent, "", StartRequest { parent_pane: Some(lent.chat.pane_id().into()), ..Default::default() }, |_| {});
+    assert!(!of_lent.chat.yolo());
+    open_card(&of_lent, RISKY);
+    let own = Rig::of(&agent, "", StartRequest::default(), |_| {});
+    assert!(own.chat.yolo(), "the mark ends with the request");
+
+    let host = crate::ssh::model::SshHost::parse("box", "Box", "me@box.test", None, None).unwrap();
+    let params = crate::acp::session::SessionParams { key: "far".into(), cwd: own.dir.clone(), resume_session_id: None };
+    let cfg = agents(&format!("id={agent}"), &own.dir).0[&agent].clone();
+    let env = Arc::new(crate::test_support::chat_rig::Env { root: own.dir.clone() });
+    let session = crate::acp::session::AcpSession::new_remote(cfg, env, params, host, "/srv".into());
+    let far = AcpChat::build("far-yolo-test", "Far", session, Arc::new(super::QuietHost), None);
+    assert!(!far.yolo() && !far.force_yes());
+    flip(&agent, false);
+}
+
+#[test]
+fn helpers_of_a_borrowed_terminal_or_of_a_caller_nobody_can_place_never_follow_the_switch() {
+    use crate::pty::pane_parent::RequestCaller;
+    let agent = agent_id();
+    flip(&agent, true);
+    let started_from = |caller: Option<&str>| {
+        let _request = RequestCaller::enter(caller.map(str::to_string));
+        Rig::of(&agent, "", StartRequest { is_helper: true, ..Default::default() }, |_| {}).chat.yolo()
+    };
+    let id = || format!("term-{}", uuid::Uuid::new_v4());
+    assert!(started_from(Some(&id())), "the person's own terminal");
+    assert!(!started_from(None), "a headless run");
+
+    // A real spawn with a borrowed sign-in (it stops at the account, which this test program has none of).
+    let lent = id();
+    let args = crate::pty::SpawnPaneArgs { agent_type: "claude".into(), cwd: Some(std::env::current_dir().unwrap().to_string_lossy().into_owned()), cols: None, rows: None, extra_args: None, pane_id: Some(lent.clone()), read_only: false, account: Some("lend:g1".into()), guard_env: None };
+    assert!(crate::pty::registry_spawn_pane(&Arc::new(parking_lot::Mutex::new(crate::pty::PaneRegistry::new())), args).is_err());
+    assert!(!started_from(Some(&lent)));
+
+    // The terminal of a run: its parent is the one saved with the run.
+    let (own, mission, below_lent) = (id(), id(), id());
+    super::rules::note_run_terminal(&own, Some(&id()));
+    super::rules::note_run_terminal(&mission, None);
+    super::rules::note_run_terminal(&below_lent, Some(&lent));
+    assert_eq!([&own, &mission, &below_lent].map(|pane| started_from(Some(pane))), [true, false, false]);
+    flip(&agent, false);
 }

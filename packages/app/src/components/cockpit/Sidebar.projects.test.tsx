@@ -310,8 +310,8 @@ describe('sidebar: footer', () => {
     const seg = (label: string) => [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="radiogroup"] [role="radio"]')].find((b) => b.textContent === label)!;
     expect(document.querySelector('[role="menu"] [role="radiogroup"]')?.getAttribute('title')).toBe('Each agent gets its own window; the main window hides.');
     expect(seg('One window').getAttribute('aria-checked')).toBe('true');
-    expect(seg('A window per agent').getAttribute('aria-checked')).toBe('false');
-    await click(seg('A window per agent'));
+    expect(seg('Separate windows').getAttribute('aria-checked')).toBe('false');
+    await click(seg('Separate windows'));
     expect(c.setMode).toHaveBeenCalledWith('individual');
     expect(document.querySelector('[role="menu"]')).toBeNull();
     await click(byLabel('More'));

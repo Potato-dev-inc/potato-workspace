@@ -538,15 +538,8 @@ mod runtime {
         let app = app.clone();
         let select = select.map(str::to_string);
         std::thread::spawn(move || {
-            let mut created = false;
-            if let Some(window) = app.get_webview_window(COCKPIT_LABEL) {
-                show(&window, focus);
-            } else if build_cockpit_window(&app, cockpit_url(select.as_deref()), focus) {
-                created = true;
-            } else {
-                return;
-            }
-            if let Some(pane_id) = select {
+            let created = open_cockpit_window_now(&app, select.as_deref(), focus);
+            if let (Some(pane_id), Some(created)) = (select, created) {
                 if created {
                     // The page is still loading; the URL carries the selection, this covers a
                     // listener that is already up.
@@ -555,6 +548,20 @@ mod runtime {
                 let _ = app.emit("cockpit://select", serde_json::json!({ "pane_id": pane_id }));
             }
         });
+    }
+
+    /// Show the cockpit (building it if needed) before returning. `Some(created)`, or `None` when it could not be built.
+    /// The mode switch uses this one: a cockpit shown later from its own thread could land after the switch back to
+    /// Individual and stay on screen.
+    pub fn open_cockpit_window_now(app: &AppHandle, select: Option<&str>, focus: bool) -> Option<bool> {
+        if let Some(window) = app.get_webview_window(COCKPIT_LABEL) {
+            show(&window, focus);
+            Some(false)
+        } else if build_cockpit_window(app, cockpit_url(select), focus) {
+            Some(true)
+        } else {
+            None
+        }
     }
 
     /// Hide the cockpit (individual mode); its panes keep running.
@@ -755,7 +762,7 @@ mod runtime {
 }
 
 pub use runtime::{
-    ask_settings_to_move_inline, close_warm_pane_window, current_anchor, destroy_pane_windows, hide_cockpit_window, on_close_requested, open_cockpit_settings, open_cockpit_window, open_pane_window,
+    ask_settings_to_move_inline, close_warm_pane_window, current_anchor, destroy_pane_windows, hide_cockpit_window, on_close_requested, open_cockpit_settings, open_cockpit_window, open_cockpit_window_now, open_pane_window,
     open_artifact_window, open_tab_window, close_tab_window, open_pane_window_hidden, open_settings_window, open_warm_pane_window, open_worker_host_window, outer_rect, peek_slot, reserve_slots, show_pop_out,
 };
 

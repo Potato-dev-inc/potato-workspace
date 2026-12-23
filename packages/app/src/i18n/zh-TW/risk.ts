@@ -33,6 +33,10 @@ export const risk: Partial<Record<EnglishKey, string>> = {
   'risk.signIn.defaultOne': '預設帳號',
 
   'risk.stuck': '{name} 好像卡住了：{summary}。',
+  'risk.stuckWhy.repeated_error': '同樣的錯誤出現了 {n} 次',
+  'risk.stuckWhy.repeated_action': '同樣的步驟重複了 {n} 次',
+  'risk.stuckWhy.no_progress': '幾分鐘內做了 {n} 輪，卻沒有進展',
+  'risk.stuckWhy.stalled': '已經 {n} 分鐘沒有新的內容',
 
   'risk.error.startAgain': '重新開始',
   'risk.error.install': '安裝',

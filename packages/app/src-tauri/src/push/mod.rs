@@ -443,6 +443,7 @@ fn classify_question(question: &crate::questions::Question, label: String) -> (K
         let target = truncate_chars(&consent.target, 40);
         let sentence = match consent.action.as_str() {
             "answer_prompt" => format!("{requester} wants to answer in {target}"),
+            "permission_mode" => format!("{requester} wants to switch an agent to {target}"),
             _ => format!("{requester} wants to control {target}"),
         };
         return (Kind::Consent, requester, Some(sentence));

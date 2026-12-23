@@ -13,7 +13,7 @@ pub fn set_resource_dir(dir: PathBuf) {
     let _ = RESOURCE_DIR.set(dir);
 }
 
-const BUNDLE_NAME: &str = "puppet-master-cli.bundle.mjs";
+const BUNDLE_NAME: &str = "potato-workspace-cli.bundle.mjs";
 
 /// Candidate locations for a standalone watcher script, most specific first.
 fn candidates() -> Vec<PathBuf> {
@@ -317,7 +317,7 @@ mod tests {
 
     #[test]
     fn reformat_keeps_the_entry_chosen_by_the_app() {
-        let bundle = "C:/Users/me/AppData/Roaming/app/cli/puppet-master-cli.bundle.mjs";
+        let bundle = "C:/Users/me/AppData/Roaming/app/cli/potato-workspace-cli.bundle.mjs";
         let original = format!("node {bundle} watch op-3 --project-path /p");
         assert_eq!(existing_entry(&original), Some(PathBuf::from(bundle)));
         let spaced = "node 'C:/Users/You Pc/cli/x.mjs' watch op-3";

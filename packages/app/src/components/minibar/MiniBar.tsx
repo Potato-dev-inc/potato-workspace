@@ -15,7 +15,11 @@ export interface MiniBarProps {
   onWantWidth?: (px: number) => void;
   onNew: () => void;
   onBack: () => void;
+  /** Opens Settings (its own window in Individual mode). Absent: no Settings button. */
+  onSettings?: () => void;
   onUndo: () => void;
+  /** A line that says what just happened (a chat was closed), with Undo when it can be undone. Shown in place of the mode toast. */
+  notice?: { text: string; onUndo?: () => void } | null;
   /** The friendly name of an agent id (the registry's label). Absent: the id, tidied. */
   labelOf?: (agentId: string) => string;
 }
@@ -37,7 +41,7 @@ export function needsYouFirst(panes: PaneInfo[]): PaneInfo[] {
 }
 
 /** The strip that stays on screen in Individual mode: a chip per agent, New, Back, and the 8 s Undo. */
-export function MiniBar({ panes, toast, onFocusPane, onClosePane, onWantWidth, onNew, onBack, onUndo, labelOf = agentName }: MiniBarProps) {
+export function MiniBar({ panes, toast, onFocusPane, onClosePane, onWantWidth, onNew, onBack, onSettings, onUndo, notice, labelOf = agentName }: MiniBarProps) {
   const t = useT();
   const barRef = useRef<HTMLDivElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
@@ -57,7 +61,7 @@ export function MiniBar({ panes, toast, onFocusPane, onClosePane, onWantWidth, o
     const strip = stripRef.current;
     if (strip && bar && onWantWidth && strip.scrollWidth > 0) onWantWidth(bar.clientWidth - strip.clientWidth + strip.scrollWidth);
     measure();
-  }, [panes, toast, onWantWidth, measure]);
+  }, [panes, toast, notice, onWantWidth, measure]);
 
   useEffect(() => {
     window.addEventListener('resize', measure);
@@ -85,18 +89,26 @@ export function MiniBar({ panes, toast, onFocusPane, onClosePane, onWantWidth, o
 
   return (
     <div className="mb" role="toolbar" aria-label={t('r21.sw.individualMode')} ref={barRef}>
-      {toast ? (
+      {onSettings && (
+        <button type="button" className="mb-btn mb-btn--icon" title={t('sidebar.settings')} aria-label={t('sidebar.settings')} onClick={onSettings}>
+          <svg width={16} height={16} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="8" cy="8" r="2.1" />
+            <path d="M7 1.6h2l.4 1.7 1.3.6 1.5-.9 1.4 1.4-.9 1.5.6 1.3 1.7.4v2l-1.7.4-.6 1.3.9 1.5-1.4 1.4-1.5-.9-1.3.6L9 14.4H7l-.4-1.7-1.3-.6-1.5.9-1.4-1.4.9-1.5-.6-1.3-1.7-.4V7l1.7-.4.6-1.3-.9-1.5 1.4-1.4 1.5.9 1.3-.6z" />
+          </svg>
+        </button>
+      )}
+      {toast || notice ? (
         <div className="mb-toast" role="status">
-          <span>{t('r21.sw.eachAgentNowHas')}</span>
-          <button type="button" className="mb-link" onClick={onUndo}>
-            Undo
-          </button>
+          <span title={notice?.text ?? t('r21.sw.eachAgentNowHas')}>{notice?.text ?? t('r21.sw.eachAgentNowHas')}</span>
+          {(!notice || notice.onUndo) && <button type="button" className="mb-link" onClick={notice?.onUndo ?? onUndo}>
+            {t('minibar.undo')}
+          </button>}
         </div>
       ) : panes.length === 0 ? (
         <>
-          <span className="mb-empty">{t('r21.sw.noAgentsYet')}</span>
-          <button type="button" className="mb-btn" onClick={onNew}>
-            Start one
+          <span className="mb-empty" title={t('r21.sw.noAgentsYet')}>{t('r21.sw.noAgentsYet')}</span>
+          <button type="button" className="mb-btn" title={t('minibar.newTip')} onClick={onNew}>
+            {t('minibar.start')}
           </button>
         </>
       ) : (
@@ -114,7 +126,7 @@ export function MiniBar({ panes, toast, onFocusPane, onClosePane, onWantWidth, o
                       type="button"
                       className="mb-chip"
                       // The whole name and folder, for when the chip is cut short.
-                      title={`${name === agent ? '' : `${name} · `}${agent}${proj ? ` · ${proj}` : ''}: ${needs ? 'needs you' : p.status.replace('_', ' ')}${p.lane === 'acp' ? ' · Chat' : ''}`}
+                      title={`${name === agent ? '' : `${name} · `}${agent}${proj ? ` · ${proj}` : ''}: ${t(`minibar.state.${p.status}`)}${p.lane === 'acp' ? ` · ${t('minibar.chat')}` : ''}`}
                       data-needs={needs ? '' : undefined}
                       onFocus={(e) => e.currentTarget.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })}
                       onClick={() => onFocusPane(p.id)}
@@ -127,7 +139,7 @@ export function MiniBar({ panes, toast, onFocusPane, onClosePane, onWantWidth, o
                       <button
                         type="button"
                         className="mb-chip-x"
-                        aria-label={`Close ${name}${proj ? ` ${proj}` : ''}`}
+                        aria-label={t('minibar.closeAgent', { name: `${name}${proj ? ` ${proj}` : ''}` })}
                         title={t('r21.sw.closeThisAgent')}
                         onClick={(e) => {
                           e.stopPropagation();
@@ -142,12 +154,12 @@ export function MiniBar({ panes, toast, onFocusPane, onClosePane, onWantWidth, o
               })}
             </div>
           </div>
-          <button type="button" className="mb-btn" onClick={onNew}>
-            + New
+          <button type="button" className="mb-btn" title={t('minibar.newTip')} onClick={onNew}>
+            {t('minibar.new')}
           </button>
         </>
       )}
-      <button type="button" className="mb-btn" onClick={onBack}>
+      <button type="button" className="mb-btn" title={t('minibar.backTip')} aria-label={t('minibar.backTip')} onClick={onBack}>
         {t('lookFeel.backToWindow')}
       </button>
     </div>

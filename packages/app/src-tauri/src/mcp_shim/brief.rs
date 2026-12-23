@@ -1,12 +1,13 @@
 //! `detail: "brief"` and `max_result_chars` on the tools that return runs.
 //!
-//! The default stays `full` (every field, as before). `brief` keeps what a caller reads next: the
+//! The default stays `full`: every field, each said once ([`dedupe`]), and the whole answer. `brief` keeps what a caller reads next: the
 //! handle, status, result, `verified` with its reason, the non-default `guarantees`, warnings, the
 //! model that ran and what to call next. It leaves out nulls, empty lists, the ids and the receipt
 //! the other fields already say. A long `result` is cut at `max_result_chars` (default 12000 in
 //! brief) with `result_truncated: true` and a `more` handle to read the rest.
 
 use super::*;
+use puppet_master_app_lib::agent_runs::strip_empty;
 
 pub(crate) const DEFAULT_BRIEF_RESULT_CHARS: usize = 12_000;
 
@@ -38,6 +39,75 @@ pub(crate) fn take_shape(tool: &str, args: &mut Value) -> Result<Option<Shape>, 
         },
     };
     Ok(Some(Shape { brief, max_result_chars }))
+}
+
+/// Tidies the result of a tool that returns runs, then applies `shape`. Returns whether the tool is one of them.
+pub(crate) fn tidy(tool: &str, value: &mut Value, shape: Option<Shape>) -> bool {
+    match tool {
+        "close_agent" => *value = closed_run(value),
+        "run_agent" | "wait_agents" | "followup_task" | "send_agent" | "inspect_agent" | "answer_prompt" | "interrupt_agent" | "cancel_agent" => {
+            dedupe(value);
+            if let Some(agents) = value.get_mut("agents").and_then(Value::as_array_mut) {
+                agents.iter_mut().for_each(dedupe);
+            }
+            if let Some(shape) = shape {
+                apply(value, shape);
+            }
+        }
+        _ => return false,
+    }
+    true
+}
+
+/// Receipt fields the run carries itself. The skills tell agents to read `outcome`, `fallback` and `not_verified` in the
+/// receipt, so those stay there.
+const RECEIPT_REPEATS: [&str; 5] = ["guarantees", "lane_used", "lane_reason", "lane_fallback", "auto_approved"];
+
+/// Drops what a run says twice, word for word: `verified_note`, the run's own `not_verified`, [`RECEIPT_REPEATS`], and the
+/// receipt's copy of the answer. A copy that differs in anything stays.
+fn dedupe(run: &mut Value) {
+    let Some(object) = run.as_object_mut() else { return };
+    if object.contains_key("verified_note") && object.get("verified_note") == object.get("verified_reason") {
+        object.remove("verified_note");
+    }
+    let Some(mut receipt) = object.remove("receipt") else { return };
+    if let Some(fields) = receipt.as_object_mut() {
+        if object.contains_key("not_verified") && object.get("not_verified") == fields.get("not_verified") {
+            object.remove("not_verified");
+        }
+        fields.retain(|key, said| !RECEIPT_REPEATS.contains(&key.as_str()) || object.get(key) != Some(said));
+        let answer = object.get("result").and_then(Value::as_str).map(str::trim);
+        if let Some(structured) = fields.get_mut("structured_result").and_then(Value::as_object_mut) {
+            // The summary is the start of the answer, cut with "…" when it is long.
+            let summary = structured.get("summary").and_then(Value::as_str).map(|text| text.trim_end_matches('…').trim());
+            if summary.zip(answer).is_some_and(|(summary, answer)| answer.starts_with(summary)) {
+                structured.remove("summary");
+            }
+        }
+    }
+    object.insert("receipt".into(), receipt);
+}
+
+/// What `close_agent` answers: that it closed, and anything still open. The caller has read the answer already, so only
+/// its size and where to read it again are said.
+fn closed_run(run: &Value) -> Value {
+    if run.get("handle").is_none() {
+        return run.clone();
+    }
+    let mut out = serde_json::Map::new();
+    for key in ["handle", "operation_id", "name", "status", "revision", "verified_reason", "pane_id", "pane_open", "pane_closing", "pane_note", "error", "warnings"] {
+        out.insert(key.into(), run.get(key).cloned().unwrap_or(Value::Null));
+    }
+    // An unreviewed worktree outlives the agent, so it is still said.
+    out.insert("worktree".into(), run.pointer("/receipt/worktree").cloned().unwrap_or(Value::Null));
+    if let Some(text) = run.get("result").and_then(Value::as_str).filter(|text| !text.is_empty()) {
+        out.insert("result_chars".into(), json!(text.chars().count()));
+        out.insert("more".into(), json!({ "tool": "inspect_agent", "args": { "handle": run.get("handle") } }));
+    }
+    let mut out = Value::Object(out);
+    strip_empty(&mut out);
+    out["verified"] = run.get("verified").cloned().unwrap_or(Value::Null);
+    out
 }
 
 /// Applies `shape` to a tool result (one run, or a list of runs under `agents`).
@@ -90,7 +160,7 @@ fn brief_run(run: &Value) -> Value {
     // `verified` is shown even when null: a caller must see that nothing was verified.
     out.insert("verified".into(), get("verified"));
     out.insert("guarantees".into(), non_default_guarantees(run.get("guarantees")));
-    for key in ["warnings", "error", "prompt", "lane_used", "lane_reason", "lane_fallback", "adjusted", "next", "watch_command", "pane_id", "standby"] {
+    for key in ["warnings", "error", "prompt", "lane_used", "lane_reason", "lane_fallback", "adjusted", "next", "watch_command", "watch_url", "pane_id", "standby", "permission_mode", "effort", "permission_change_pending", "permission_change_requested"] {
         out.insert(key.into(), get(key));
     }
     let model = run
@@ -141,34 +211,6 @@ fn non_default_guarantees(guarantees: Option<&Value>) -> Value {
         out.insert("model".into(), model.clone());
     }
     Value::Object(out)
-}
-
-/// Drops nulls, empty strings, empty lists and empty objects, all the way down.
-pub(crate) fn strip_empty(value: &mut Value) {
-    match value {
-        Value::Object(object) => {
-            for child in object.values_mut() {
-                strip_empty(child);
-            }
-            object.retain(|_, child| !is_empty(child));
-        }
-        Value::Array(items) => {
-            for child in items.iter_mut() {
-                strip_empty(child);
-            }
-        }
-        _ => {}
-    }
-}
-
-fn is_empty(value: &Value) -> bool {
-    match value {
-        Value::Null => true,
-        Value::String(text) => text.is_empty(),
-        Value::Array(items) => items.is_empty(),
-        Value::Object(object) => object.is_empty(),
-        _ => false,
-    }
 }
 
 #[cfg(test)]

@@ -21,6 +21,7 @@ use crate::operations::OperationError;
 use crate::pty::PaneRegistry;
 use parking_lot::Mutex;
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use std::sync::Arc;
 
 /// How long an agent should wait before asking again.
@@ -49,7 +50,8 @@ pub(super) fn target_label(pane_id: Option<&str>, registry: Option<&Registry>) -
 pub const UNKNOWN_REQUESTER: &str = "Another agent";
 
 fn requester_label(session: &str) -> String {
-    mcp_sessions::session_client_name(session).unwrap_or_else(|| UNKNOWN_REQUESTER.to_string())
+    // The name is what the program says about itself: capped, so a long one can never stop a card from being raised.
+    mcp_sessions::session_client_label(session).map(|n| n.chars().take(80).collect()).unwrap_or_else(|| UNKNOWN_REQUESTER.to_string())
 }
 
 fn needs_a_person(relation: &Relation) -> bool {
@@ -62,11 +64,15 @@ fn pending(ask: &Ask, id: &str) -> OperationError {
         Action::AnswerPrompt => format!("answer a question in {}", ask.target),
         Action::ConfigChange => consent::change_phrase(&ask.target),
         Action::BackgroundCommand => format!("run {} in the background", ask.target),
+        Action::PermissionMode => format!("switch that agent to {}", ask.target),
+        Action::ControlChat => format!("take control of the chat {}", ask.target),
     };
     let (why, instead) = match ask.action {
         Action::ConfigChange if ask.target == consent::START_OR_STEER => ("a program the app could not place needs a person's yes to do that", ""),
         Action::ConfigChange => ("a command from an agent window may not change the app by itself", ""),
         Action::BackgroundCommand => ("a command that keeps running needs the person's yes (once, or for this whole chat)", ""),
+        Action::ControlChat => ("the person started that chat, so a card on their screen asks them", " Your own agents (started with run_agent) never need this."),
+        Action::PermissionMode => ("only the person can give an agent more freedom than their usual setting", " Or call it again without permission_mode to work in the mode it has now."),
         _ => ("that pane was not started by you", " If you do not need that pane, start your own agent with run_agent instead."),
     };
     let mut error = OperationError::new(
@@ -83,7 +89,7 @@ fn pending(ask: &Ask, id: &str) -> OperationError {
         "action": ask.action.as_str(),
         "retry_after_ms": RETRY_AFTER_MS,
         "pane_id": ask.pane_id,
-        "answered_where": "the Inbox in the Potato Workspace window",
+        "answered_where": "a card in the Potato Workspace window (and the Inbox, and the person's paired phone)",
     });
     error
 }
@@ -98,11 +104,83 @@ fn refused(ask: &Ask, id: &str) -> OperationError {
     error
 }
 
+/// An agent wants the chat `pane_id` in a mode looser than the person's default. Asked whatever the settings say: no
+/// switch turns this card off. Allow once covers one switch by this caller to this mode.
+pub fn check_permission_mode(session: &str, pane_id: &str, mode_id: &str, mode_name: &str, risk: &str) -> Result<(), OperationError> {
+    run(
+        Ask {
+            session: session.to_string(),
+            subject: pane_id.to_string(),
+            pane_id: Some(pane_id.to_string()),
+            action: Action::PermissionMode,
+            prompt_key: mode_id.to_string(),
+            requester: requester_label(session),
+            target: mode_name.to_string(),
+            risk: Some(risk.to_string()),
+            risk_headline: None,
+            chat_request: None,
+        },
+        questions_now(),
+    )
+    .map(|_| ())
+}
+
+/// An agent wants Yolo in the chat `pane_id`: a card every time, for that one chat. `chat` names it and its agent for the card.
+pub fn check_yolo(session: &str, pane_id: &str, chat: &str, folder: &str) -> Result<(), OperationError> {
+    run(
+        Ask {
+            session: session.to_string(),
+            subject: pane_id.to_string(),
+            pane_id: Some(pane_id.to_string()),
+            action: Action::PermissionMode,
+            prompt_key: consent::YOLO.to_string(),
+            requester: requester_label(session),
+            target: "Yolo".to_string(),
+            risk: Some("high".to_string()),
+            risk_headline: None,
+            chat_request: Some(consent::ChatRequest::new(consent::YOLO, Some(chat), Some(folder))),
+        },
+        questions_now(),
+    )
+    .map(|_| ())
+}
+
+/// A connector (an agent this app did not start) wants to steer, stop or close a chat the PERSON started. Asked only while
+/// setting A is on (it is by default); a chat on another computer is never controllable this way. `op` is `send`, `follow_up`,
+/// `stop`, `mode`, `close` or `answer`; `text` is the exact message, if any. Allow once covers one identical request.
+pub fn check_chat_control(session: &str, chat_pane: &str, title: &str, folder: Option<&str>, op: &str, text: Option<&str>) -> Result<(), OperationError> {
+    if crate::acp::chat::is_remote_pane(chat_pane) {
+        return Err(OperationError::new("REMOTE_PANE", crate::acp::chat::REMOTE_PANE_REFUSED, false));
+    }
+    run(
+        Ask {
+            session: session.to_string(),
+            subject: chat_pane.to_string(),
+            pane_id: Some(chat_pane.to_string()),
+            action: Action::ControlChat,
+            // The whole request decides which card it is: the same request again finds its card, a different one gets a new card.
+            prompt_key: format!("{op}\x1f{:x}", Sha256::digest(text.unwrap_or_default().as_bytes())),
+            requester: requester_label(session),
+            target: title.to_string(),
+            risk: None,
+            risk_headline: None,
+            chat_request: Some(consent::ChatRequest::new(op, text, folder)),
+        },
+        questions_now(),
+    )
+    .map(|_| ())
+}
+
 pub(super) fn run(ask: Ask, now: u64) -> Result<Basis, OperationError> {
     match consent::decide(&ask, now) {
         Verdict::Allowed(basis) => Ok(basis),
         Verdict::Pending(id) => Err(pending(&ask, &id)),
         Verdict::Denied(id) => Err(refused(&ask, &id)),
+        Verdict::TooMany => Err(OperationError::new(
+            "CONSENT_DENIED",
+            "Too many requests are already waiting for the person's answer, so this one was not even asked and nothing was done. Do not retry in a loop: wait until the person has answered the earlier ones (a few minutes), then ask again.",
+            true,
+        )),
     }
 }
 
@@ -157,6 +235,7 @@ pub(crate) fn check_take_over_at(
         target: target.clone(),
         risk: None,
         risk_headline: None,
+        chat_request: None,
     };
     let basis = run(ask, now)?;
     let how = match basis {
@@ -218,6 +297,7 @@ pub fn check_answer(
         target: target_label(Some(pane_id), registry),
         risk: Some(level.to_string()),
         risk_headline: risk_headline.map(|h| h.chars().take(120).collect()),
+        chat_request: None,
     };
     run(ask, questions_now())?;
     Ok(())

@@ -171,6 +171,10 @@ export interface StartRequest {
   prompt: string;
   /** The model to start on; absent: the agent's own default. */
   model?: string;
+  /** The permission mode (an id the agent lists) the person picked on the page; absent: the chat starts on the agent's own. */
+  mode?: string;
+  /** The effort (an id the agent lists) the person picked; absent: the agent's own. */
+  effort?: string;
   /**
    * Started from a workflow: the chat folds the brief (the start of `prompt`) into a "Using workflow" card, and this chat is that
    * workflow's front (slug and front role), so its live view shows in the chat. The name is the plan's, for both.

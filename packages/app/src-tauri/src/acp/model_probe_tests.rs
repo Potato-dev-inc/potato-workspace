@@ -104,6 +104,37 @@ fn an_agent_with_no_model_setting_is_remembered_as_having_none() {
     assert_eq!(probe.reads.load(Ordering::SeqCst), 1);
 }
 
+#[test]
+fn the_mode_and_effort_settings_are_kept_with_the_list_and_a_one_choice_setting_is_not() {
+    let mode = json!({"id": "mode", "category": "mode", "type": "select", "currentValue": "a", "options": [{"value": "a", "name": "Ask"}, {"value": "b", "name": "Plan"}]});
+    let effort = json!({"id": "effort", "category": "thought_level", "type": "select", "currentValue": "m", "options": [{"value": "m", "name": "Medium"}, {"value": "h", "name": "High"}]});
+    let thin = json!({"id": "x", "category": "mode", "type": "select", "options": [{"value": "a", "name": "A"}]});
+    let cache = ModelCache::at(temp_file());
+    let probe = Fake::new("1.0.0", Ok(vec![model(&["a", "b"]), mode.clone(), thin, effort.clone()]));
+    cache.resolve(&*probe, "agy", None);
+    assert_eq!(cache.extras("Agy"), vec![mode, effort]);
+}
+
+#[test]
+fn an_empty_mode_and_effort_answer_is_never_final() {
+    let mode = json!({"id": "mode", "category": "mode", "type": "select", "currentValue": "a", "options": [{"value": "a", "name": "Build"}, {"value": "b", "name": "Plan"}]});
+    let cache = ModelCache::at(temp_file());
+    // The first read came before the agent listed its settings.
+    let probe = Fake::new("1.0.0", Ok(vec![model(&["a", "b"])]));
+    cache.resolve(&*probe, "agy", None);
+    assert!(cache.extras("agy").is_empty());
+    // A little later the agent lists them: the cache asks again instead of keeping the empty answer.
+    probe.now.fetch_add(EMPTY_RECHECK_MS + 1, Ordering::SeqCst);
+    *probe.answer.lock() = Ok(vec![model(&["a", "b"]), mode.clone()]);
+    cache.resolve(&*probe, "agy", None);
+    assert_eq!(cache.extras("agy"), vec![mode]);
+    assert_eq!(probe.reads.load(Ordering::SeqCst), 2);
+    // With settings known it is final (no more probes).
+    probe.now.fetch_add(EMPTY_RECHECK_MS * 100, Ordering::SeqCst);
+    cache.resolve(&*probe, "agy", None);
+    assert_eq!(probe.reads.load(Ordering::SeqCst), 2);
+}
+
 // ---- the real session machinery, against the fake ACP agent ------------------------------------------------------------
 
 struct Home(PathBuf);

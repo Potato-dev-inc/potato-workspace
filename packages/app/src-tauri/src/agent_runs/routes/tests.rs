@@ -302,13 +302,26 @@ mod list_without_a_project {
 
     fn handles(project: &str, session: Option<&str>, explicit: bool, filter: AgentListFilter) -> Vec<String> {
         let registry = Arc::new(Mutex::new(crate::pty::PaneRegistry::new()));
-        let listed = list_agents(project, session, &registry, explicit, filter).unwrap();
+        let listed = list_agents(project, session, &registry, explicit, filter, false).unwrap();
         listed["workers"]
             .as_array()
             .unwrap()
             .iter()
             .filter_map(|w| w["handle"].as_str().map(str::to_string))
             .collect()
+    }
+
+    #[test]
+    fn what_each_agent_type_supports_comes_only_when_it_is_asked_for() {
+        let dir = std::env::temp_dir().join(format!("pm-list-{}", uuid::Uuid::new_v4()));
+        let registry = Arc::new(Mutex::new(crate::pty::PaneRegistry::new()));
+        let list = |full| list_agents(&dir.to_string_lossy(), None, &registry, true, AgentListFilter::default(), full).unwrap();
+        let (short, full) = (list(false), list(true));
+        assert!(short.get("agent_types").is_none() && short.get("standby_setup").is_none());
+        assert!(short["agent_type_ids"].as_array().unwrap().iter().any(|id| id == "claude"), "{short}");
+        assert!(full["agent_types"].as_array().unwrap().iter().any(|row| row["id"] == "claude" && row.get("caps").is_some()));
+        assert!(full["standby_setup"].is_string());
+        println!("list_agents, no workers: {} -> {} bytes", full.to_string().len(), short.to_string().len());
     }
 
     #[test]

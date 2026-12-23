@@ -93,6 +93,10 @@ pub struct AgentRunView {
     pub wake_reason: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub watch_command: Option<String>,
+    /// A read-only page where the person can watch this helper beside the chat they are in (Settings > Watch page, off by
+    /// default). Only for a helper this connector started with a pane; absent otherwise. Offer it as a link: it cannot act.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watch_url: Option<String>,
     /// Caveats on a finished run. They never change `status`; read them before trusting `result`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<RunWarning>,
@@ -214,6 +218,8 @@ impl From<OperationSnapshot> for AgentRunView {
             snapshot.agent_run_id.clone()
         };
         let turn_id = format!("turn-{}", snapshot.turn_index);
+        // A finished run keeps its link while its pane stays open; a pane closed on finish has nothing left to watch.
+        let watch_url = snapshot.pane_id.as_deref().filter(|_| !snapshot.worker.pane_disposed).and_then(crate::watch_page::url_for);
         let warnings = run_warnings(&snapshot);
         let stalled_minutes = crate::agent_runs::stall::minutes_for_snapshot(&snapshot);
         if snapshot.status.terminal() {
@@ -357,6 +363,7 @@ impl From<OperationSnapshot> for AgentRunView {
             result_unchanged: None,
             wake_reason: None,
             // A settled turn has nothing left to wake on, so the caller needs no second call.
+            watch_url,
             watch_command: (!snapshot.status.terminal()).then(|| {
                 crate::watch_command::format_watch_command(
                     operation_id.as_str(),

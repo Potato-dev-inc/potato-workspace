@@ -119,6 +119,30 @@ export function buildRemoteNewAgent(options: PcNewAgentOptions, deps: RemoteDeps
         }
         if (!ok) deps.notify?.(t('chatFirst.modelNotSet', { model: req.model }));
       }
+      // The permission mode and effort the person picked, by the far chat's own setting names (read from the same answer).
+      if ((req.mode || req.effort) && req.runAs === 'chat') {
+        let list: { id?: unknown; category?: unknown }[] = [];
+        try {
+          const wire = (await client.modelOptions(req.agentId)) as { settings?: unknown } | null;
+          if (Array.isArray(wire?.settings)) list = wire.settings;
+        } catch {
+          /* told below */
+        }
+        for (const [category, value, what] of [['mode', req.mode, 'pane.chipPermissions'], ['thought_level', req.effort, 'pane.chipEffort']] as const) {
+          if (!value) continue;
+          const id = list.find((s) => s.category === category)?.id;
+          let ok = false;
+          try {
+            if (typeof id === 'string') {
+              await client.setConfig(paneId, id, value);
+              ok = true;
+            }
+          } catch {
+            /* told below */
+          }
+          if (!ok) deps.notify?.(t('newAgent.settingNotSet', { what: t(what) }));
+        }
+      }
     }
     try {
       await client.sendMessage(paneId, req.prompt);

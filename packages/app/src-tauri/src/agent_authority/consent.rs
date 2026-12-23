@@ -30,6 +30,10 @@ const ACTION_TAKE_OVER: &str = "take_over";
 const ACTION_ANSWER: &str = "answer_prompt";
 const ACTION_CONFIG: &str = "config_change";
 const ACTION_BACKGROUND: &str = "background_command";
+const ACTION_MODE: &str = "permission_mode";
+/// The "mode" of a [`Action::PermissionMode`] card that asks for the app's own Yolo in one chat (no agent's mode is meant by it).
+pub const YOLO: &str = "yolo";
+const ACTION_CONTROL_CHAT: &str = "control_chat";
 /// How long the agent's call can stay unanswered before the card expires.
 const CARD_TIMEOUT_S: u64 = 600;
 
@@ -41,6 +45,10 @@ pub enum Action {
     ConfigChange,
     /// An agent wants to start a command that keeps running in the background (`start_terminal`, `agent_terminals`).
     BackgroundCommand,
+    /// An agent wants a helper in a permission mode looser than the person's default (`permission_mode`).
+    PermissionMode,
+    /// A connector (another app's agent) wants to steer, stop or close a chat the PERSON started (`gate::check_chat_control`).
+    ControlChat,
 }
 
 impl Action {
@@ -50,6 +58,8 @@ impl Action {
             Self::AnswerPrompt => ACTION_ANSWER,
             Self::ConfigChange => ACTION_CONFIG,
             Self::BackgroundCommand => ACTION_BACKGROUND,
+            Self::PermissionMode => ACTION_MODE,
+            Self::ControlChat => ACTION_CONTROL_CHAT,
         }
     }
 }
@@ -71,7 +81,40 @@ pub struct Ask {
     /// For `answer_prompt`: `medium` or `high`, and the plain headline ("Delete a folder").
     pub risk: Option<String>,
     pub risk_headline: Option<String>,
+    /// For `control_chat`: what it wants to do and the exact message, if any.
+    pub chat_request: Option<ChatRequest>,
 }
+
+/// What a connector wants to do to a chat: `send`, `follow_up`, `stop`, `mode`, `close` or `answer`, and its message text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatRequest {
+    pub op: String,
+    /// Only the start of the message (`SHOWN_TEXT_CHARS`): the whole text is never stored, the card is bound to it by hash (`gate::check_chat_control`).
+    pub text: Option<String>,
+    /// How many characters the whole message has.
+    pub total_chars: usize,
+    /// The chat's folder, for the card.
+    pub folder: Option<String>,
+}
+
+impl ChatRequest {
+    /// Keeps only what the card shows; the caller binds the full text by hash.
+    pub fn new(op: &str, text: Option<&str>, folder: Option<&str>) -> Self {
+        Self { op: op.to_string(), text: text.map(shown_text), total_chars: text.map_or(0, |t| t.chars().count()), folder: folder.map(str::to_string) }
+    }
+}
+
+/// The card shows at most this much of a message (the whole text still decides which card it is, by hash).
+const SHOWN_TEXT_CHARS: usize = 1500;
+/// The Inbox line and the phone push carry a shorter start (a question's context is capped at 1000 characters).
+const CONTEXT_TEXT_CHARS: usize = 300;
+/// At most this many unanswered take-control cards per client, and in all: a flood never fills the store or hides other cards.
+const MAX_CHAT_CARDS_PER_CLIENT: usize = 3;
+#[cfg(not(test))]
+const MAX_CHAT_CARDS: usize = 20;
+/// The tests share one store and leave cards open, so the total cap is out of their way (the per-client cap is tested).
+#[cfg(test)]
+const MAX_CHAT_CARDS: usize = 100_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Basis {
@@ -85,6 +128,8 @@ pub enum Verdict {
     /// A card is waiting for the person. The id is the question's.
     Pending(String),
     Denied(String),
+    /// Too many requests are waiting for the person (or the store is full): this one was not even asked.
+    TooMany,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -109,6 +154,8 @@ struct Ledger {
     always: HashSet<(String, String)>,
     /// Chats (their pane ids) where the person said "allow for this chat" to background commands.
     chats: HashSet<String>,
+    /// (agent identity, chat) pairs the person allowed "for this chat" to control it: forgotten when the chat closes (`forget_chat`) or the app restarts.
+    chat_grants: HashSet<(String, String)>,
 }
 
 static LEDGER: Lazy<Mutex<Ledger>> = Lazy::new(|| Mutex::new(Ledger::default()));
@@ -141,6 +188,9 @@ pub fn decide(ask: &Ask, now: u64) -> Verdict {
     if ask.action == Action::BackgroundCommand && ask.risk.is_none() && ledger.chats.contains(&ask.subject) {
         return Verdict::Allowed(Basis::Always);
     }
+    if ask.action == Action::ControlChat && ledger.chat_grants.contains(&grant) {
+        return Verdict::Allowed(Basis::Always);
+    }
     if let Some(slot) = ledger.slots.get_mut(&key) {
         if let Some(question) = questions::store().get(&slot.question_id, now) {
             match question.state {
@@ -151,6 +201,10 @@ pub fn decide(ask: &Ask, now: u64) -> Verdict {
                     match choice {
                         Some(CHOICE_ALWAYS) if ask.action == Action::TakeOver => {
                             ledger.always.insert(grant);
+                            return Verdict::Allowed(Basis::Always);
+                        }
+                        Some(CHOICE_ALWAYS) if ask.action == Action::ControlChat => {
+                            ledger.chat_grants.insert(grant);
                             return Verdict::Allowed(Basis::Always);
                         }
                         Some(CHOICE_ALWAYS) if ask.action == Action::BackgroundCommand && ask.risk.is_none() => {
@@ -171,19 +225,50 @@ pub fn decide(ask: &Ask, now: u64) -> Verdict {
         }
         ledger.slots.remove(&key);
     }
+    // One card per client and chat: a new request from the same client replaces its older unanswered card, so cards never stack.
+    if ask.action == Action::ControlChat {
+        let older: Vec<String> = ledger.slots.iter().filter(|(k, _)| k.session == key.session && k.subject == key.subject && k.action == key.action).map(|(_, slot)| slot.question_id.clone()).collect();
+        for id in older {
+            // A no stands for this client and chat, whatever it asks next (until the card is forgotten).
+            if let Some(q) = questions::store().get(&id, now) {
+                let said_no = q.state == QuestionState::Cancelled || (q.state == QuestionState::Answered && q.answer.as_ref().and_then(|a| a.choice_id.as_deref()) == Some(CHOICE_DENY));
+                if said_no {
+                    return Verdict::Denied(q.id);
+                }
+            }
+            questions::store().expire(&id, now);
+        }
+        ledger.slots.retain(|k, _| !(k.session == key.session && k.subject == key.subject && k.action == key.action));
+    }
+    if ask.action == Action::ControlChat {
+        let waiting: Vec<&Key> = ledger.slots.iter().filter(|(k, slot)| k.action == Action::ControlChat && questions::store().get(&slot.question_id, now).is_some_and(|q| q.state == QuestionState::Pending)).map(|(k, _)| k).collect();
+        if waiting.len() >= MAX_CHAT_CARDS || waiting.iter().filter(|k| k.session == key.session).count() >= MAX_CHAT_CARDS_PER_CLIENT {
+            return Verdict::TooMany;
+        }
+    }
     match raise(ask, now) {
         Some(id) => {
             ledger.slots.insert(key, Slot { question_id: id.clone(), consumed: false });
             Verdict::Pending(id)
         }
         // The store is full of unanswered questions: say "no" rather than let the call through.
-        None => Verdict::Denied(String::new()),
+        None => Verdict::TooMany,
     }
+}
+
+/// The mode id a looser-mode request for chat `pane` is waiting on the person for (its card is still open), if any.
+pub fn pending_mode(pane: &str, now: u64) -> Option<String> {
+    let ledger = LEDGER.lock();
+    ledger.slots.iter().find(|(key, slot)| key.action == Action::PermissionMode && key.subject == pane && !slot.consumed && questions::store().get(&slot.question_id, now).is_some_and(|q| q.state == QuestionState::Pending)).map(|(key, _)| key.prompt.clone())
 }
 
 /// A chat ended: "allow for this chat" ends with it.
 pub fn forget_chat(chat_pane: &str) {
-    LEDGER.lock().chats.remove(chat_pane);
+    let mut ledger = LEDGER.lock();
+    ledger.chats.remove(chat_pane);
+    ledger.chat_grants.retain(|(_, chat)| chat != chat_pane);
+    // The answered card must not re-grant it on the next call.
+    ledger.slots.retain(|k, _| !(k.action == Action::ControlChat && k.subject == chat_pane));
 }
 
 /// What a card asks for when a program nobody could place starts or steers agents (setting "Ask me before other tools start agents" on).
@@ -217,6 +302,18 @@ fn config_change_reason(ask: &Ask) -> String {
     }
 }
 
+fn shown_text(text: &str) -> String {
+    clip(text, SHOWN_TEXT_CHARS)
+}
+
+fn clip(text: &str, max: usize) -> String {
+    if text.chars().count() > max {
+        format!("{}…", text.chars().take(max).collect::<String>())
+    } else {
+        text.to_string()
+    }
+}
+
 fn card_words(ask: &Ask) -> (String, String, Vec<Choice>) {
     let choice = |id: &str, label: &str| Choice { id: id.into(), label: label.into() };
     let who = in_sentence(&ask.requester);
@@ -242,6 +339,48 @@ fn card_words(ask: &Ask) -> (String, String, Vec<Choice>) {
                 format!("{who} wants to run a command in the background: {}", ask.target),
                 ask.risk_headline.clone().unwrap_or_default(),
                 choices,
+            )
+        }
+        Action::PermissionMode if ask.prompt_key == YOLO => {
+            let chat = ask.chat_request.as_ref().and_then(|r| r.text.as_deref()).unwrap_or("this chat");
+            (
+                format!("Allow {who} to turn on Yolo in {}?", clip(chat, 120)),
+                format!("Yolo lets this one chat run commands and change or delete files without asking you, until you turn it off. {} is what the program that asks calls itself; it is not proof.", clip(&ask.requester, 100)),
+                vec![choice(CHOICE_ONCE, "Allow"), choice(CHOICE_DENY, "Deny")],
+            )
+        }
+        // Words for the Inbox and the phone; the app shows its own sentence from `consent.action` (`ConsentCard`).
+        Action::PermissionMode => (
+            format!("Allow {who} to switch this agent to \"{}\"?", ask.target),
+            "That lets it do more without asking you than your usual setting. Allow only switches it right away; the task it asked with is not sent, so it has to ask again. Otherwise it stays as it is.".to_string(),
+            vec![choice(CHOICE_ONCE, "Allow"), choice(CHOICE_DENY, "Deny")],
+        ),
+        Action::ControlChat => {
+            let request = ask.chat_request.as_ref();
+            let what = match request.map(|r| r.op.as_str()) {
+                Some("send") => "send it a message",
+                Some("follow_up") => "start its next turn with a message",
+                Some("stop") => "stop what it is doing",
+                Some("mode") => "change its permission mode",
+                Some("close") => "close it",
+                Some("answer") => "answer a question in it",
+                _ => "control it",
+            };
+            let mut context = format!("Chat: {}. {} (the name is what that program says about itself; it is not proof) wants to {what}.", clip(&ask.target, 100), clip(&ask.requester, 100));
+            if let Some(r) = request.filter(|r| r.text.is_some()) {
+                let text = r.text.as_deref().unwrap_or_default();
+                context.push_str(&format!(" Its message: \"{}\"", clip(text, CONTEXT_TEXT_CHARS)));
+                if r.total_chars > CONTEXT_TEXT_CHARS {
+                    context.push_str(&format!(" (message continues, {} characters in total)", r.total_chars));
+                }
+            }
+            context.push_str(" It did not start this chat.");
+            // A question's context is capped (1000): the card itself shows the message, so cut the line, never the card.
+            let context = clip(&context, 990);
+            (
+                format!("Allow {who} to take control of this chat?"),
+                context,
+                vec![choice(CHOICE_ONCE, "Allow once"), choice(CHOICE_ALWAYS, "Allow for this chat"), choice(CHOICE_DENY, "Deny")],
             )
         }
         Action::AnswerPrompt => (
@@ -278,11 +417,20 @@ fn raise(ask: &Ask, now: u64) -> Option<String> {
                     target: ask.target.clone(),
                     pane_id: ask.pane_id.clone(),
                     risk: ask.risk.clone(),
+                    op: ask.chat_request.as_ref().map(|r| r.op.clone()),
+                    text: ask.chat_request.as_ref().and_then(|r| r.text.clone()),
+                    text_total: ask.chat_request.as_ref().filter(|r| r.total_chars > SHOWN_TEXT_CHARS).map(|r| r.total_chars),
+                    folder: ask.chat_request.as_ref().and_then(|r| r.folder.clone()),
                 }),
                 limit: None,
             },
             now,
         )
+        // Only a full store means "too many"; any other refusal is a bug that must not pose as one.
+        .map_err(|e| {
+            debug_assert!(e.code == "TOO_MANY_QUESTIONS", "consent card refused: {}", e.message);
+            e
+        })
         .ok()?;
     // A question's push has no buttons: it opens the app. That is the whole point.
     crate::push::notify_question(&created);
@@ -294,6 +442,31 @@ fn raise(ask: &Ask, now: u64) -> Option<String> {
         questions::routes::publish_changed();
     }
     Some(created.id)
+}
+
+/// The person said yes: switch that chat now, to exactly the mode on the card, once. Only the ledger says which (the
+/// card's own words are never read back). A chat that cannot take it now (busy, gone) leaves the yes for the caller's next call.
+fn apply_mode(question_id: &str) {
+    let waiting = LEDGER.lock().slots.iter().find(|(key, slot)| key.action == Action::PermissionMode && slot.question_id == question_id && !slot.consumed).map(|(key, _)| key.clone());
+    let Some(key) = waiting else { return };
+    if key.prompt == YOLO {
+        // Used up whether or not the chat is still there: this yes never waits for a later call.
+        if let Some(slot) = LEDGER.lock().slots.get_mut(&key).filter(|slot| slot.question_id == question_id) {
+            slot.consumed = true;
+        }
+        if let Some(chat) = crate::acp::chat::get(&key.subject).filter(|chat| !chat.is_closed()) {
+            chat.allow_yolo();
+        }
+        return;
+    }
+    let chat = crate::acp::chat::get(&key.subject).filter(|chat| !chat.is_closed());
+    let applied = chat.is_some_and(|chat| chat.permission_modes().is_some_and(|modes| chat.set_config(&modes.option_id, &key.prompt).is_ok()));
+    // Used up only once it took: a caller's retry meanwhile finds the yes and sets the same mode, never a second card.
+    if applied {
+        if let Some(slot) = LEDGER.lock().slots.get_mut(&key).filter(|slot| slot.question_id == question_id) {
+            slot.consumed = true;
+        }
+    }
 }
 
 /// Called by the questions store after a person answered or dismissed a card. Writes the audit line
@@ -310,7 +483,7 @@ pub fn on_resolved(question: &Question) {
         (QuestionState::Cancelled, _) => "dismissed",
         _ => return,
     };
-    if decision == "always" && info.action == ACTION_TAKE_OVER {
+    if decision == "always" && (info.action == ACTION_TAKE_OVER || info.action == ACTION_CONTROL_CHAT) {
         // The grant goes to the agent whose call raised this card (its slot), never to the pane alone.
         let asked = LEDGER
             .lock()
@@ -321,8 +494,13 @@ pub fn on_resolved(question: &Question) {
         if let Some((session, subject)) = asked {
             // Resolved outside the ledger lock: it reads the connection table.
             let grant = grant_key(&session, &subject);
-            LEDGER.lock().always.insert(grant);
+            let mut ledger = LEDGER.lock();
+            // "Allow for this chat" covers every later request of that client on that chat, whatever the message.
+            if info.action == ACTION_CONTROL_CHAT { ledger.chat_grants.insert(grant) } else { ledger.always.insert(grant) };
         }
+    }
+    if decision == "allow_once" && info.action == ACTION_MODE {
+        apply_mode(&question.id);
     }
     let who_asked = in_sentence(&info.requester);
     let (allowed, refused) = if info.action == ACTION_ANSWER {
@@ -334,6 +512,8 @@ pub fn on_resolved(question: &Question) {
         (format!("to {}", change_phrase(&info.target)), if info.target == START_OR_STEER { format!("{who_asked} starting or steering agents") } else { format!("{who_asked} changing {}", info.target) })
     } else if info.action == ACTION_BACKGROUND {
         (format!("to run {} in the background", info.target), format!("{who_asked} running {} in the background", info.target))
+    } else if info.action == ACTION_MODE {
+        (format!("to switch an agent to {}", info.target), format!("{who_asked} switching an agent to {}", info.target))
     } else {
         (format!("to control {}", info.target), format!("{who_asked} controlling {}", info.target))
     };
@@ -372,6 +552,7 @@ mod reason_tests {
             target: "your settings".into(),
             risk: None,
             risk_headline: Some("It wants to change: language".into()),
+            chat_request: None,
         }
     }
 

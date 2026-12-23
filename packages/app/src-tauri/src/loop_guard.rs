@@ -247,6 +247,12 @@ struct PaneTrack {
     running_since: Option<u64>,
     last_new_at: u64,
     seen_this_run: HashSet<String>,
+    /// Counts the times something new appeared; never reset, so a dismissed stall can be told from a new one.
+    output_seq: u64,
+    /// `output_seq` when the person dismissed a stall.
+    stall_dismissed: Option<u64>,
+    /// A chat's last seen progress count (`Feed::progress`).
+    chat_mark: Option<u64>,
     last_lines: Vec<String>,
     active: Option<Active>,
 }
@@ -295,7 +301,7 @@ impl Guard {
         let track = self.panes.entry(pane_id.to_string()).or_default();
 
         // New lines since the previous observation.
-        let lines: Vec<&str> = tail.lines().map(str::trim).filter(|l| !l.is_empty() && !kinds.is_chrome(l)).collect();
+        let lines: Vec<&str> = tail.lines().map(str::trim).filter(|l| !l.is_empty() && !kinds.is_chrome(l) && *l != crate::pty::SCREEN_NOTE.trim_end()).collect();
         let mut counts: HashMap<String, usize> = HashMap::new();
         let mut fresh: Vec<&str> = Vec::new();
         let mut remaining = track.prev.clone();
@@ -325,6 +331,9 @@ impl Guard {
             track.running_since = Some(now);
             track.last_new_at = now;
             track.seen_this_run.clear();
+        } else if status == PaneStatus::Running && prev_status == Some(PaneStatus::WaitingInput) {
+            // The time it waited for the person's answer is not a stall.
+            track.last_new_at = now;
         }
 
         for line in fresh {
@@ -346,6 +355,7 @@ impl Guard {
             }
             if status == PaneStatus::Running && track.seen_this_run.insert(normalize(line, true)) {
                 track.last_new_at = now;
+                track.output_seq += 1;
             }
         }
 
@@ -363,6 +373,22 @@ impl Guard {
         }
         track.status = Some(status);
 
+        Self::settle(pane_id, track, &settings, now)
+    }
+
+    /// A chat pane has no screen to read: its own progress count says when something new happened.
+    pub fn progress(&mut self, pane_id: &str, mark: u64, now: u64) -> Vec<Event> {
+        if !self.settings.enabled {
+            return Vec::new();
+        }
+        let settings = self.settings;
+        let track = self.panes.entry(pane_id.to_string()).or_default();
+        if track.chat_mark == Some(mark) {
+            return Vec::new();
+        }
+        track.chat_mark = Some(mark);
+        track.last_new_at = now;
+        track.output_seq += 1;
         Self::settle(pane_id, track, &settings, now)
     }
 
@@ -406,13 +432,13 @@ impl Guard {
 
     /// Suppress the current episode. A later episode (after the signal clears) still alerts.
     pub fn dismiss(&mut self, pane_id: &str) -> bool {
-        match self.panes.get_mut(pane_id).and_then(|t| t.active.as_mut()) {
-            Some(active) => {
-                active.dismissed = true;
-                true
-            }
-            None => false,
+        let Some(track) = self.panes.get_mut(pane_id) else { return false };
+        let Some(active) = track.active.as_mut() else { return false };
+        active.dismissed = true;
+        if active.signal.kind == LoopKind::Stalled {
+            track.stall_dismissed = Some(track.output_seq);
         }
+        true
     }
 
     fn settle(pane_id: &str, track: &mut PaneTrack, settings: &Settings, now: u64) -> Vec<Event> {
@@ -426,8 +452,10 @@ impl Guard {
                     since: d.since,
                     summary: d.summary,
                 };
-                track.active = Some(Active { signal: signal.clone(), dismissed: false });
-                vec![Event::Raised(signal)]
+                // A dismissed stall with nothing new since stays dismissed, also after a wait for an answer.
+                let dismissed = signal.kind == LoopKind::Stalled && track.stall_dismissed == Some(track.output_seq);
+                track.active = Some(Active { signal: signal.clone(), dismissed });
+                if dismissed { Vec::new() } else { vec![Event::Raised(signal)] }
             }
             (None, true) => {
                 track.active = None;
@@ -558,6 +586,12 @@ fn deliver(events: Vec<Event>) {
 pub fn observe_pane(pane_id: &str, agent_type: &str, tail: &str, status: PaneStatus) {
     let kinds = ProfileKinds(crate::tui::profile_for(agent_type));
     let events = GUARD.lock().observe(pane_id, tail, status, &kinds, now_ms());
+    deliver(events);
+}
+
+/// Called by the activity ticker once per tick for each chat pane.
+pub fn note_progress(pane_id: &str, mark: u64) {
+    let events = GUARD.lock().progress(pane_id, mark, now_ms());
     deliver(events);
 }
 

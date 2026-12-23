@@ -59,6 +59,7 @@ fn run(
             inject_budget_parent(&mut body, std::env::var(PARENT_RUN_ENV).ok());
             super::super::long_wait::launch_and_wait("/agents/run", body, cancel_rx)
                 .map(|response| {
+                    let _held = review_by.is_some().then(|| super::super::receipt::Hold::of(&response));
                     super::super::review::attach_review(response, review_by.as_ref(), project.as_ref(), |request| {
                         bridge_request("POST", "/agents/review", Some(request))
                     })
@@ -99,6 +100,7 @@ fn run(
                 .get("task")
                 .and_then(Value::as_str)
                 .map_or(true, str::is_empty)
+                && body.get("permission_mode").is_none()
             {
                 return Err("missing required argument: message or task".into());
             }
@@ -138,6 +140,9 @@ fn run(
                 if args.get(key).and_then(Value::as_bool) == Some(true) {
                     query.push(format!("{key}=true"));
                 }
+            }
+            if args.get("detail").and_then(Value::as_str) == Some("full") {
+                query.push("detail=full".into());
             }
             if let Some(ms) = args.get("ended_within_ms").and_then(Value::as_u64) {
                 query.push(format!("ended_within_ms={ms}"));

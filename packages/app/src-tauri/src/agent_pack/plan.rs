@@ -478,7 +478,7 @@ fn missing_dirs(path: &Path) -> Vec<PathBuf> {
     out
 }
 
-fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
+pub(super) fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("could not create {}: {e}", parent.display()))?;
     }
@@ -611,8 +611,8 @@ pub fn refresh_stale(specs: &[AgentSpec], opts: &Options) -> Result<Vec<String>,
     if rec.entries.is_empty() {
         return Ok(Vec::new());
     }
+    let mut done = super::legacy_key::drop_old_key_entries(&mut rec, &opts.state_dir);
     let mut plan = build(specs, opts, &rec);
-    let mut done = Vec::new();
     for g in plan.mcp.iter_mut().filter(|g| g.status == "ready" && g.change == FileKind::Update && !g.key_only) {
         apply_mcp_group(g, opts, &mut rec);
         if g.written {
@@ -670,7 +670,7 @@ fn remove_dirs_if_empty(mut dirs: Vec<String>) {
     }
 }
 
-fn format_of(name: &str) -> crate::tui::declarative::schema::McpHostFormat {
+pub(super) fn format_of(name: &str) -> crate::tui::declarative::schema::McpHostFormat {
     use crate::tui::declarative::schema::McpHostFormat as F;
     match name {
         "json" => F::Json,

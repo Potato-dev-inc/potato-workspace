@@ -131,6 +131,9 @@ pub fn capture(dir: &Path) -> Result<TreeSnapshot, &'static str> {
         if code.contains('R') || code.contains('C') {
             let _ = entries.next();
         }
+        if crate::git_exclude::is_app_file(&path) {
+            continue;
+        }
         let stat = std::fs::metadata(root.join(&path))
             .map(|meta| {
                 let modified = meta

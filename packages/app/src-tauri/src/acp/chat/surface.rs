@@ -16,7 +16,8 @@
 //!   can answer. With it, the choice must be one of the options the agent offered, and the answer goes through the
 //!   question store like the person's own, with an audit line naming the caller.
 //! * **Whose chat.** An agent may steer, answer, stop or close only a chat it started itself. A chat started by the
-//!   person (or by another agent) is `NOT_YOUR_CHAT` for it; reading it is open. A caller without an MCP session (the
+//!   another agent is `NOT_YOUR_CHAT` for it; reading it is open. One the person started on this computer asks them first (a pop-up
+//!   card: `CONSENT_PENDING` until they answer, `CONSENT_DENIED` after no; `agent_authority::gate::check_chat_control`). A caller without an MCP session (the
 //!   command line) is not restricted by this rule, but the answer switch applies to it all the same.
 //! * **Generic.** Nothing here names an agent.
 
@@ -105,7 +106,7 @@ fn is_final(status: &str) -> bool {
     matches!(status, "completed" | "failed" | "cancelled")
 }
 
-fn cut(text: &str, max: usize) -> String {
+pub(super) fn cut(text: &str, max: usize) -> String {
     if text.chars().count() <= max {
         return text.to_string();
     }
@@ -114,7 +115,7 @@ fn cut(text: &str, max: usize) -> String {
 }
 
 /// The newest turn's words: the agent's last message after the person's last message.
-fn last_turn(items: &[ChatItem]) -> (Option<String>, Option<String>) {
+pub(super) fn last_turn(items: &[ChatItem]) -> (Option<String>, Option<String>) {
     let mut reply: Option<String> = None;
     let mut problem: Option<String> = None;
     for item in items.iter().rev() {
@@ -263,6 +264,9 @@ pub fn view(chat: &AcpChat) -> Value {
         "at_ms": end.at_ms,
     })).unwrap_or(Value::Null);
     let mut warnings = chat.choice_warnings();
+    if chat.task_not_sent() {
+        warnings.push(format!("TASK_NOT_SENT: the task that started this chat was never sent. It waited for the person to allow a looser permission mode, and allowing only switches the mode. Nothing is running. To send it, call followup_task with handle {} and the task, or run_agent again with the same idempotency_key and permission_mode.", chat.pane_id()));
+    }
     if read_only_proof.as_ref().is_some_and(|p| p.changed()) {
         warnings.push("READ_ONLY_VIOLATED: this run was read-only, but the project folder changed while it ran (see guarantees.read_only.changed_paths). Nothing was reverted.".to_string());
     }
@@ -302,7 +306,6 @@ pub fn view(chat: &AcpChat) -> Value {
         "pane_open": !chat.is_closed(),
         "pane_policy": "stays_open_until_you_close_it",
         "in_terminal": in_terminal,
-        "model": model.map(Value::String).unwrap_or(Value::Null),
         "reasoning": reasoning.map(Value::String).unwrap_or(Value::Null),
         "background_running": !running.is_empty(),
         "background_task_count": running.len(),
@@ -317,6 +320,10 @@ pub fn view(chat: &AcpChat) -> Value {
         "auto_approve": if chat.session().auto_approve_reads() { "reads" } else { "ask" },
         "auto_approved": chat.session().auto_approved(),
     });
+    // permission_mode, effort, model and permission_change_pending: read live (`mode_report`).
+    if let Some(map) = shown.as_object_mut() {
+        map.extend(super::mode_report::chat_fields(chat));
+    }
     if let Some(note) = chat.lane_note() {
         lanes::merge_note(&mut shown, &note);
     }
@@ -347,12 +354,33 @@ pub fn view(chat: &AcpChat) -> Value {
             map.insert("stalled_minutes".into(), json!(minutes));
         }
     }
+    // A helper the connector started, while it is open and the person turned the watch page on: the read-only link.
+    if let (false, Some(url), Some(map)) = (chat.is_closed(), crate::watch_page::url_for(chat.pane_id()), shown.as_object_mut()) {
+        map.insert("watch_url".into(), json!(url));
+    }
     // The receipt says what the app answered for the caller, so it can be checked afterwards.
     let approved = shown.get("auto_approved").cloned().unwrap_or(Value::Null);
     if let Some(receipt) = shown.get_mut("receipt").and_then(Value::as_object_mut) {
         receipt.insert("auto_approved".into(), approved);
     }
     shown
+}
+
+/// The last answers of chats an agent closed, newest last: `close_agent` says little and `inspect_agent` still has it all.
+/// shortcut: in memory and the last 32 only, keep them on disk when someone needs one after an app restart.
+static CLOSED_VIEWS: parking_lot::Mutex<Vec<Value>> = parking_lot::Mutex::new(Vec::new());
+const KEPT_CLOSED: usize = 32;
+
+fn keep_closed(done: &Value) {
+    let mut kept = CLOSED_VIEWS.lock();
+    kept.retain(|old| old["handle"] != done["handle"]);
+    kept.push(done.clone());
+    let extra = kept.len().saturating_sub(KEPT_CLOSED);
+    kept.drain(..extra);
+}
+
+fn closed_view(handle: &str) -> Option<Value> {
+    CLOSED_VIEWS.lock().iter().find(|view| view["handle"] == handle.trim()).cloned()
 }
 
 fn inspect(chat: &AcpChat) -> Value {
@@ -389,16 +417,31 @@ fn who(session: Option<&str>) -> Who {
     }
 }
 
-/// An agent (a caller with an MCP session) may change only a chat it started.
-fn owned(chat: &AcpChat, session: Option<&str>) -> Result<(), OperationError> {
+/// What a caller does to a chat: `send`, `follow_up`, `stop`, `mode`, `close` or `answer`, and its message. Only the card words use it.
+struct Doing<'a>(&'a str, Option<&'a str>);
+
+/// An agent (a caller with an MCP session) may change only a chat it started. A chat the PERSON started is theirs to hand over:
+/// the caller gets a card on their screen (`CONSENT_PENDING`) instead of control.
+fn owned(chat: &AcpChat, session: Option<&str>, doing: Doing) -> Result<(), OperationError> {
     match (session, chat.started_by()) {
         (None, _) => Ok(()),
         (Some(me), Some(owner)) if me == owner || crate::mcp_sessions::same_coordinator(me, &owner) => Ok(()),
         // A chat the person dragged under an agent is that agent's helper: the agent in that very pane may steer it. The
         // pane is the one the router found from the connection's own process (never a header the caller wrote).
         (Some(_), _) if nested_under_caller(chat, crate::pty::pane_parent::request_caller().as_deref()) => Ok(()),
+        // Only the person's own chats on this computer can be handed over; the gate itself refuses a far one again.
+        (Some(me), None) if !chat.is_remote() && crate::agent_authority::config::ask_before_agent_control() => {
+            crate::agent_authority::gate::check_chat_control(me, chat.pane_id(), &chat_title(chat), Some(&chat.project()), doing.0, doing.1)
+        }
         (Some(_), _) => Err(not_your_chat("This chat session was not started by you, so you may read it but not steer, answer, stop or close it.")),
     }
+}
+
+/// The chat as the person sees it in the sidebar: its own title, else its folder's name, never the bare agent name.
+fn chat_title(chat: &AcpChat) -> String {
+    let title = crate::ambient::store::get(chat.pane_id()).map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
+    let folder = || std::path::Path::new(&chat.project()).file_name().map(|n| n.to_string_lossy().into_owned()).filter(|n| !n.is_empty());
+    title.or_else(folder).unwrap_or_else(|| "this chat".to_string())
 }
 
 /// The chat is nested directly under `caller`, the pane the request came from.
@@ -423,6 +466,79 @@ fn send_failure(error: SendError) -> OperationError {
         SendError::Busy => err("AGENT_BUSY", "The agent is working on a turn. Use send_message to steer it, or wait_agents and then followup_task.", true),
         SendError::Gone => err("AGENT_CLOSED", "That chat session was closed.", false),
         SendError::Refused(why) => err("MESSAGE_REFUSED", why, true),
+    }
+}
+
+/// The agent a helper chat is nested under, reading it through a tool. The finish note waits while this is alive; `show` notes
+/// the end of a turn that is in the answer. Only [`ack`] makes it delivered: a call that was cancelled answers nobody.
+struct Reading {
+    chat: std::sync::Arc<AcpChat>,
+    parent: String,
+    /// The turn the agent called from.
+    turn: Option<u64>,
+}
+
+impl Reading {
+    /// `None`: the caller is not the agent this chat is nested under.
+    fn open(chat: &std::sync::Arc<AcpChat>, session: Option<&str>) -> Option<Reading> {
+        let parent = chat.nested_under()?;
+        let is_parent = match (caller_pane_of(session), session) {
+            (Some(pane), _) => pane == parent,
+            // Its pane is not known: it is the agent when it started the chat and no other connection says it runs in that pane.
+            (None, Some(me)) => chat.started_by().is_some_and(|owner| owner == me || crate::mcp_sessions::same_coordinator(me, &owner)) && crate::mcp_sessions::session_of_pane(&parent).is_none(),
+            (None, None) => false,
+        };
+        is_parent.then(|| {
+            chat.reader_opened();
+            Reading { chat: chat.clone(), turn: running_turn(&parent), parent }
+        })
+    }
+
+    /// `view` is the answer of this call. While background work runs it is not the whole answer.
+    fn show(&self, view: &Value) {
+        let ended = view.get("status").and_then(Value::as_str).is_some_and(is_final) && view.get("background_running").and_then(Value::as_bool) != Some(true);
+        if let (true, Some(mine), Some(turn)) = (ended, self.turn, view.get("turn").and_then(Value::as_u64)) {
+            self.chat.turn_shown(turn, mine);
+        }
+    }
+
+    /// The agent has what it was shown. An agent that is not in the turn it called from (the person stopped it) is not there
+    /// to read it: better one note too many than a lost result.
+    fn delivered(&self) -> bool {
+        let shown = self.chat.shown_turn().filter(|(_, reader)| self.turn == Some(*reader));
+        shown.map(|(turn, _)| self.chat.turn_delivered(turn)).is_some()
+    }
+}
+
+impl Drop for Reading {
+    fn drop(&mut self) {
+        self.chat.reader_closed();
+    }
+}
+
+/// The tool program: these ends went out in its answer (`got`), or it still holds them for an answer it is putting together.
+/// Counts only from the agent above each chat.
+fn ack(body: &[u8], deps: &StartDeps, session: Option<&str>) -> Option<Reply> {
+    let value = body_json(body)?;
+    let got = value.get("got").and_then(Value::as_bool) == Some(true);
+    for chat in value.get("handles")?.as_array()?.iter().filter_map(Value::as_str).filter_map(chat_of) {
+        let Some(reading) = Reading::open(&chat, session) else { continue };
+        if got && reading.delivered() {
+            view_closing_when_done(&chat, deps, false);
+        }
+    }
+    Some(Ok(json!({ "ok": true })))
+}
+
+fn running_turn(pane: &str) -> Option<u64> {
+    let snapshot = get(pane)?.session().snapshot();
+    matches!(snapshot.phase, Phase::Working | Phase::NeedsInput).then_some(snapshot.turn)
+}
+
+/// A turn an agent just started or steered is owed to the agent above the chat; one from the command line is the person's.
+fn note_asked(chat: &AcpChat, session: Option<&str>) {
+    if session.is_some() || caller_pane_of(session).is_some() {
+        chat.owe_turn();
     }
 }
 
@@ -512,6 +628,14 @@ pub trait LaneLookup {
     fn registered(&self, agent: &str) -> bool {
         crate::tui::is_registered(agent)
     }
+    /// Settings > Agents > Show terminals (also true while Chat is off).
+    fn terminals_shown(&self) -> bool {
+        true
+    }
+    /// A terminal run of this agent would start (see `show_terminals::terminal_works`).
+    fn terminal_works(&self, _agent: &str) -> bool {
+        true
+    }
 }
 
 /// The real settings.
@@ -533,6 +657,12 @@ impl LaneLookup for Live {
     fn opencode_major(&self) -> Option<u32> {
         crate::opencode::edition::installed_major()
     }
+    fn terminals_shown(&self) -> bool {
+        crate::show_terminals::shown()
+    }
+    fn terminal_works(&self, agent: &str) -> bool {
+        crate::show_terminals::terminal_works(agent)
+    }
 }
 
 /// [`intercept_noted`] with the agent facts looked up through `lookup`.
@@ -545,7 +675,8 @@ pub fn intercept_noted_with(method: &str, segments: &[&str], query: &str, body: 
 
 fn intercept_rest(method: &str, segments: &[&str], query: &str, body: &[u8], deps: &StartDeps, session: Option<&str>) -> Option<Reply> {
     match (method, segments) {
-        ("POST", ["agents", "wait"]) => wait(body, deps),
+        ("POST", ["agents", "wait"]) => wait(body, deps, session),
+        ("POST", ["agents", "ack"]) => ack(body, deps, session),
         // A spin-off tells the agent that spun it off (its own pane, found from the connection's process, never a header).
         ("POST", ["agents", "message-parent"]) => {
             let value = body_json(body).unwrap_or(Value::Null);
@@ -575,7 +706,7 @@ fn intercept_rest(method: &str, segments: &[&str], query: &str, body: &[u8], dep
         ("POST", ["agents", "cancel" | "interrupt"]) => {
             let value = body_json(body)?;
             let chat = chat_of(&text_of(&value, "handle").or_else(|| text_of(&value, "pane_id"))?)?;
-            Some(owned(&chat, session).and_then(|()| {
+            Some(owned(&chat, session, Doing("stop", None)).and_then(|()| {
                 chat.cancel().map_err(|e| err("ACP_CANCEL_FAILED", e.to_string(), true))?;
                 Ok(view(&chat))
             }))
@@ -583,7 +714,7 @@ fn intercept_rest(method: &str, segments: &[&str], query: &str, body: &[u8], dep
         ("POST", ["agents", "close"]) => {
             let value = body_json(body)?;
             let chat = chat_of(&text_of(&value, "handle")?)?;
-            Some(owned(&chat, session).and_then(|()| super::spin_off::refuse_close(&chat, session)).and_then(|()| {
+            Some(owned(&chat, session, Doing("close", None)).and_then(|()| super::spin_off::refuse_close(&chat, session)).and_then(|()| {
                 let last = view(&chat);
                 crate::pty::registry_kill_pane_and_wait(&deps.registry, chat.pane_id(), Some("closed by an agent")).map_err(|e| err("CLOSE_FAILED", e, true))?;
                 deps.host.panes_changed();
@@ -591,10 +722,18 @@ fn intercept_rest(method: &str, segments: &[&str], query: &str, body: &[u8], dep
                 if let Some(map) = done.as_object_mut() {
                     map.insert("pane_open".into(), json!(false));
                 }
+                keep_closed(&done);
                 Ok(done)
             }))
         }
-        ("GET", ["agents", handle]) => chat_of(handle).map(|chat| Ok(inspect(&chat))),
+        ("GET", ["agents", handle]) => chat_of(handle)
+            .map(|chat| {
+                let reading = Reading::open(&chat, session);
+                let shown = inspect(&chat);
+                reading.iter().for_each(|r| r.show(&shown));
+                Ok(shown)
+            })
+            .or_else(|| closed_view(handle).map(Ok)),
         ("GET", ["agents", handle, "transcript"]) => {
             let chat = chat_of(handle)?;
             let after = query.trim_start_matches('?').split('&').find_map(|pair| pair.strip_prefix("after=")).and_then(|v| v.parse::<usize>().ok()).unwrap_or(0);
@@ -637,7 +776,10 @@ fn reopen(handle: &str, deps: &StartDeps, session: Option<&str>) -> Option<Resul
     }
     super::restore_panes(deps);
     match chat_of(handle) {
-        Some(chat) => Some(Ok(chat)),
+        Some(chat) => {
+            note_watchable(&chat, session);
+            Some(Ok(chat))
+        }
         None => failed("The closed chat could not be reopened.".into()),
     }
 }
@@ -648,6 +790,35 @@ fn with_reopened(mut answer: Value, handle: &str) -> Value {
         map.insert("reopened".into(), json!({ "how": "chat_reopened", "previous_pane_id": handle, "previous_handle": handle, "note": "The chat was closed; reopened it under the same handle, and the agent's earlier session loads with this message so it remembers the conversation." }));
     }
     answer
+}
+
+/// A chat the connector started or brought back (a caller with an MCP session) may be watched; one the person started never is.
+/// It is forgotten when the pane leaves the registry (`engine_hooks::pane_forgotten`), like a terminal helper.
+fn note_watchable(chat: &AcpChat, session: Option<&str>) {
+    if session.is_some() {
+        crate::watch_page::note_started(chat.pane_id());
+    }
+}
+
+/// `spawn_agent` while terminals are off: the new agent is an empty chat of the caller's, driven with `run_agent(pane_id, task)`.
+pub fn spawn_chat(agent: &str, folder: Option<String>, account: Option<String>, deps: &StartDeps, session: Option<&str>) -> Result<String, OperationError> {
+    let Some(cfg) = crate::acp::config::find_builtin(agent) else {
+        return Err(crate::show_terminals::refusal_for(agent, &format!("{agent} cannot run as a chat")));
+    };
+    if crate::acp::install::is_missing(&cfg, &*deps.env) {
+        return Err(super::decide::add_on_missing(agent));
+    }
+    let folder = folder.filter(|f| !f.trim().is_empty()).unwrap_or_else(|| deps.registry.lock().project_path.clone());
+    let chat = super::start::start(deps, cfg, StartRequest { agent_id: agent.to_string(), folder: folder.into(), explicit: true, account, is_helper: true, parent_pane: caller_pane_of(session), ..Default::default() })
+        .map_err(|error| err(error.code, error.message, false))?;
+    chat.set_started_by(session);
+    note_watchable(&chat, session);
+    crate::bridge::pane_util::note_pane_parent(&deps.registry, session, crate::pty::pane_parent::request_caller().as_deref(), chat.pane_id());
+    let parent = deps.registry.lock().panes.get(chat.pane_id()).and_then(|p| p.info.parent_pane_id.clone());
+    chat.persist_link(session, parent.as_deref());
+    deps.host.panes_changed();
+    deps.host.state_changed(chat.pane_id(), &chat.state());
+    Ok(chat.pane_id().to_string())
 }
 
 /// A chat that could not take the requested settings is closed and its unused conversation dropped.
@@ -733,20 +904,53 @@ pub fn chat_cannot_do(value: &Value) -> Vec<&'static str> {
     fields
 }
 
-/// `run_agent`s already started as a chat: (MCP session, idempotency key) -> the chat's handle.
+/// `run_agent`s already started as a chat: (MCP session, idempotency key) -> the chat's handle. Closed chats stay in the list
+/// (bounded), so a retry after the pane closed is told so and never starts a second chat.
 static STARTED_BY_KEY: parking_lot::Mutex<Vec<((Option<String>, String), String)>> = parking_lot::Mutex::new(Vec::new());
+/// Keys whose chat is being started right now, and what wakes a retry that waits for it.
+static STARTING: parking_lot::Mutex<Vec<(Option<String>, String)>> = parking_lot::Mutex::new(Vec::new());
+static STARTING_DONE: parking_lot::Condvar = parking_lot::Condvar::new();
+const KEPT_KEYS: usize = 500;
 
-fn remembered_chat(session: Option<&str>, key: &str) -> Option<std::sync::Arc<AcpChat>> {
-    let handle = STARTED_BY_KEY.lock().iter().find(|((s, k), _)| s.as_deref() == session && k == key).map(|(_, h)| h.clone())?;
-    chat_of(&handle).filter(|chat| !chat.is_closed())
+/// Held from the first look at a key until its chat is started: a retry of the same call (the caller's read timed out
+/// while the chat was still coming up) waits here and then finds the chat, instead of starting a second one.
+struct Starting((Option<String>, String));
+
+impl Starting {
+    fn claim(session: Option<&str>, key: &str) -> Self {
+        let id = (session.map(str::to_string), key.to_string());
+        let mut starting = STARTING.lock();
+        while starting.contains(&id) {
+            STARTING_DONE.wait(&mut starting);
+        }
+        starting.push(id.clone());
+        Self(id)
+    }
+}
+
+impl Drop for Starting {
+    fn drop(&mut self) {
+        STARTING.lock().retain(|id| *id != self.0);
+        STARTING_DONE.notify_all();
+    }
+}
+
+fn remembered_handle(session: Option<&str>, key: &str) -> Option<String> {
+    STARTED_BY_KEY.lock().iter().find(|((s, k), _)| s.as_deref() == session && k == key).map(|(_, h)| h.clone())
 }
 
 fn remember_chat(session: Option<&str>, key: &str, handle: &str) {
     let mut started = STARTED_BY_KEY.lock();
     started.retain(|((s, k), _)| !(s.as_deref() == session && k == key));
     started.push(((session.map(str::to_string), key.to_string()), handle.to_string()));
-    // Entries of chats that are gone leave with the next start.
-    started.retain(|(_, h)| get(h).is_some());
+    if started.len() > KEPT_KEYS {
+        started.remove(0);
+    }
+}
+
+/// The chat behind the key went away before it did anything (a mode that could not be had): the same call starts afresh.
+fn forget_chat(session: Option<&str>, key: &str) {
+    STARTED_BY_KEY.lock().retain(|((s, k), _)| !(s.as_deref() == session && k == key));
 }
 
 /// The checks a `run_agent`/`followup_task` body names, validated against the folder.
@@ -763,10 +967,20 @@ fn run(body: &[u8], query: &str, deps: &StartDeps, session: Option<&str>, lookup
     let task = text_of(&value, "task");
     // Adopting a chat that exists: the task is its next message.
     if let Some(id) = ["worker_id", "pane_id", "handle"].iter().find_map(|key| text_of(&value, key)) {
-        if let Some(chat) = chat_of(&id) {
+        let found = chat_of(&id);
+        // A closed chat comes back as the same conversation (as followup_task does), never as a terminal under its name; the
+        // model the call names is applied to it.
+        if task.is_some() && found.as_ref().is_none_or(|chat| chat.is_closed()) {
+            match reopen(&id, deps, session) {
+                Some(Ok(chat)) => return (Some(followup(&chat, &value, session, true, &deps.registry).map(|answer| with_reopened(answer, &id))), None),
+                Some(Err(error)) => return (Some(Err(error)), None),
+                None => {}
+            }
+        }
+        if let Some(chat) = found {
             return (
                 Some(match task {
-                    Some(_) => owned(&chat, session).and_then(|()| followup(&chat, &value, session, true, &deps.registry)),
+                    Some(_) => followup(&chat, &value, session, true, &deps.registry),
                     None => Err(crate::agent_runs::task_required_error()),
                 }),
                 None,
@@ -775,9 +989,23 @@ fn run(body: &[u8], query: &str, deps: &StartDeps, session: Option<&str>, lookup
         // Adopting a terminal pane or worker is not a new run: nothing to say about the lane.
         return (None, None);
     }
-    // The same call again (a retry after a timeout): the chat it started, not a second one.
+    // The same call again (a retry after a timeout): the chat it started, not a second one. A start still in flight is waited for.
     let key = text_of(&value, "idempotency_key");
-    if let Some(chat) = key.as_deref().and_then(|key| remembered_chat(session, key)) {
+    let claim = key.as_deref().map(|key| Starting::claim(session, key));
+    if let Some(handle) = key.as_deref().and_then(|key| remembered_handle(session, key)) {
+        let Some(chat) = chat_of(&handle).filter(|chat| !chat.is_closed()) else {
+            return (Some(Ok(json!({
+                "handle": handle,
+                "status": "closed",
+                "pane_open": false,
+                "note": "This idempotency_key already started that chat, and it has closed. Nothing new was started. followup_task with that handle brings it back; use a new idempotency_key to start another.",
+            }))), None);
+        };
+        // A start that waited for the person's yes sent nothing: the same call again goes on from there.
+        if chat.session().snapshot().turn == 0 && text_of(&value, "permission_mode").is_some() {
+            return (Some(followup(&chat, &value, session, true, &deps.registry)), None);
+        }
+        let reading = Reading::open(&chat, session);
         if value.get("background").and_then(Value::as_bool) != Some(true) {
             match wait_ms_of(&value, default_wait_ms(session)) {
                 Ok(ms) => {
@@ -786,7 +1014,16 @@ fn run(body: &[u8], query: &str, deps: &StartDeps, session: Option<&str>, lookup
                 Err(e) => return (Some(Err(e)), None),
             }
         }
-        return (Some(Ok(with_started_note(view(&chat), &value, session))), None);
+        let shown = view(&chat);
+        reading.iter().for_each(|r| r.show(&shown));
+        return (Some(Ok(with_started_note(shown, &value, session))), None);
+    }
+    // The key already started a run in the terminal (a start that fell back): that route answers it again, no chat is added.
+    if let Some(key) = key.as_deref() {
+        let folder = text_of(&value, "project_path").unwrap_or_else(|| deps.registry.lock().project_path.clone());
+        if crate::operations::find_by_idempotency_key(&folder, key).ok().flatten().is_some() {
+            return (None, None);
+        }
     }
     // The caller's own standby seat of this agent type takes the task, whatever lane wording the caller used ("opencode",
     // "opencode_native", lane "terminal"): the seat is a chat, so the run is a chat on the seat's agent.
@@ -799,6 +1036,10 @@ fn run(body: &[u8], query: &str, deps: &StartDeps, session: Option<&str>, lookup
     let decided = super::decide::decide(&value, &ctx);
     let super::decide::Decided { agent, config, labs_on, hint: cannot_chat_hint, route } = decided;
     let read_only_requested = value.get("read_only").and_then(Value::as_bool) == Some(true);
+    let permission_mode = text_of(&value, "permission_mode");
+    if read_only_requested && permission_mode.is_some() {
+        return (Some(Err(err("INVALID_ARGUMENT", "read_only already picks the permission mode: pass one of read_only and permission_mode, not both", false))), None);
+    }
     let (explicit, reason, adjusted) = match route {
         super::decide::Route::Refused(error) => return (Some(Err(error)), None),
         super::decide::Route::Terminal { reason, adjusted } => return (None, Some(lanes::LaneNote::terminal(&reason).with_adjusted(adjusted))),
@@ -810,7 +1051,8 @@ fn run(body: &[u8], query: &str, deps: &StartDeps, session: Option<&str>, lookup
     };
     let Some(task) = task else { return (Some(Err(crate::agent_runs::task_required_error())), None) };
     // Whether a failure to start gives the terminal a go (auto and the saved choice), or is the caller's error (lane: "acp").
-    let chat_only = config.as_ref().is_some_and(|c| c.chat_only);
+    // With terminals off there is no terminal to fall back to, exactly like an agent that only chats.
+    let chat_only = !lookup.terminals_shown() || config.as_ref().is_some_and(|c| c.chat_only);
     let fallback = !explicit && !chat_only;
     let folder = text_of(&value, "project_path").or_else(|| query.trim_start_matches('?').split('&').find_map(|p| p.strip_prefix("project_path=").map(str::to_string))).unwrap_or_else(|| deps.registry.lock().project_path.clone());
     let folder = std::path::PathBuf::from(folder);
@@ -851,6 +1093,7 @@ fn run(body: &[u8], query: &str, deps: &StartDeps, session: Option<&str>, lookup
         }
     };
     chat.set_started_by(session);
+    note_watchable(&chat, session);
     // `keep_pane: false` (said by the caller, or by the person's own "keep open" choice): the pane closes when the task is done.
     // A spin-off is the person's own chat and a standby's own place stays; neither closes by itself.
     chat.set_close_when_done(closes_when_done(&value, chat.seat().is_some()));
@@ -937,9 +1180,41 @@ fn run(body: &[u8], query: &str, deps: &StartDeps, session: Option<&str>, lookup
     if let Some(key) = &key {
         remember_chat(session, key, chat.pane_id());
     }
+    // Before the first message: the task never runs in another mode than the one asked for.
+    if let Some(wanted) = &permission_mode {
+        // A spin-off takes no later task from its agent, so a start that had to wait for the person could never go on.
+        let would_wait = chat.is_spin_off() && chat.permission_modes().is_some_and(|m| m.find(wanted).is_some_and(|(id, _)| *id != m.current && !super::permission_mode::within(id, chat.default_permission_mode().as_deref())));
+        if would_wait {
+            abandon_chat(deps, &chat, "a spin-off cannot start in a looser permission mode");
+            return (Some(Err(err("PERMISSION_MODE_UNSUPPORTED", "A spin-off is the person's own chat: start it without permission_mode and they pick a looser mode there.", false))), None);
+        }
+        if let Err(error) = set_permission_mode(&chat, wanted, session) {
+            // Yolo not granted (a no that still stands, too many cards): the helper just works in its normal mode, and the answer says so.
+            if wanted.eq_ignore_ascii_case(crate::agent_authority::consent::YOLO) {
+                let mut warnings = chat.choice_warnings();
+                warnings.push(format!("YOLO_NOT_ON: {} The task runs in the agent's normal mode.", error.message));
+                chat.set_choice_warnings(warnings);
+            } else {
+                // Waiting for (or refused by) the person keeps the chat, where the card is. A mode that cannot be had leaves none.
+                if error.code.starts_with("CONSENT_") {
+                    chat.set_task_held(true);
+                    deps.host.state_changed(chat.pane_id(), &chat.state());
+                } else {
+                    abandon_chat(deps, &chat, "the requested permission mode could not be used");
+                    if let Some(key) = &key {
+                        forget_chat(session, key);
+                    }
+                }
+                return (Some(Err(error)), None);
+            }
+        }
+    }
+    let reading = Reading::open(&chat, session);
     if let Err(error) = chat.send(&task) {
         return (Some(Err(send_failure(error))), None);
     }
+    note_asked(&chat, session);
+    drop(claim);
     let background = value.get("background").and_then(Value::as_bool).unwrap_or(false);
     if !background {
         let wait_ms = match wait_ms_of(&value, default_wait_ms(session)) {
@@ -948,7 +1223,9 @@ fn run(body: &[u8], query: &str, deps: &StartDeps, session: Option<&str>, lookup
         };
         wait_status(&chat, &default_until(), wait_ms);
     }
-    (Some(Ok(with_started_note(view_closing_when_done(&chat, deps), &value, session))), None)
+    let shown = view_closing_when_done(&chat, deps, reading.is_some());
+    reading.iter().for_each(|r| r.show(&shown));
+    (Some(Ok(with_started_note(shown, &value, session))), None)
 }
 
 /// A new run closes its pane when done: the request says `keep_pane: false`, it is not a spin-off (the person's own chat) and it
@@ -960,18 +1237,22 @@ pub(crate) fn closes_when_done(value: &Value, on_a_standby_seat: bool) -> bool {
 
 /// [`view`], and a chat that was to close when done (`keep_pane: false`) and has finished its task is closed now: the
 /// answer says so (`pane_open: false`, `pane_policy: closed_when_done`). Nothing else closes a pane the caller did not ask about.
-fn view_closing_when_done(chat: &AcpChat, deps: &StartDeps) -> Value {
+/// `on_receipt`: the agent above reads this, so the chat closes once it has the answer ([`ack`]). Until then a note can go out.
+fn view_closing_when_done(chat: &AcpChat, deps: &StartDeps, on_receipt: bool) -> Value {
     let mut shown = view(chat);
     let done = shown.get("status").and_then(Value::as_str).is_some_and(|s| s == "completed" || s == "failed" || s == "cancelled");
     let busy = shown.get("background_running").and_then(Value::as_bool) == Some(true);
     if !chat.close_when_done() || chat.is_closed() || !done || busy {
         return shown;
     }
-    if crate::pty::registry_kill_pane_and_wait(&deps.registry, chat.pane_id(), Some("closed when done")).is_err() {
-        return shown;
+    if !on_receipt {
+        if crate::pty::registry_kill_pane_and_wait(&deps.registry, chat.pane_id(), Some("closed when done")).is_err() {
+            return shown;
+        }
+        deps.host.panes_changed();
     }
-    deps.host.panes_changed();
     if let Some(map) = shown.as_object_mut() {
+        map.remove("watch_url");
         map.insert("pane_open".into(), json!(false));
         map.insert("pane_policy".into(), json!("closed_when_done"));
         map.insert("pane_note".into(), json!("pane closed: the run said keep_pane false, so it closed when the task finished. Start a new run to continue."));
@@ -1023,7 +1304,7 @@ fn caller_pane_of(session: Option<&str>) -> Option<String> {
     crate::pty::pane_parent::request_caller().or_else(|| session.and_then(crate::mcp_sessions::claimed_session_pane))
 }
 
-fn wait(body: &[u8], deps: &StartDeps) -> Option<Reply> {
+fn wait(body: &[u8], deps: &StartDeps, session: Option<&str>) -> Option<Reply> {
     let value = body_json(body)?;
     let handles: Vec<String> = value.get("handles")?.as_array()?.iter().filter_map(Value::as_str).map(str::to_string).collect();
     let chats: Vec<Option<std::sync::Arc<AcpChat>>> = handles.iter().map(|h| chat_of(h)).collect();
@@ -1054,6 +1335,7 @@ fn wait(body: &[u8], deps: &StartDeps) -> Option<Reply> {
     // A completed turn does not mean the work is done when the adapter reports background tasks
     // still running. Callers that want the old turn-only answer pass wait_for_background: false.
     let wait_for_background = value.get("wait_for_background").and_then(Value::as_bool).unwrap_or(true);
+    let readings: Vec<Option<Reading>> = chats.iter().map(|c| Reading::open(c, session)).collect();
     #[derive(Clone, Default)]
     struct PromptClock {
         key: Option<(u64, u64)>,
@@ -1147,7 +1429,8 @@ fn wait(body: &[u8], deps: &StartDeps) -> Option<Reply> {
         }
         std::thread::sleep(POLL);
     }
-    let agents: Vec<Value> = chats.iter().map(|c| view_closing_when_done(c, deps)).collect();
+    let agents: Vec<Value> = chats.iter().zip(&readings).map(|(c, reading)| view_closing_when_done(c, deps, reading.is_some())).collect();
+    readings.iter().zip(&agents).for_each(|(reading, shown)| reading.iter().for_each(|r| r.show(shown)));
     Some(Ok(json!({
         "agents": agents,
         "reason": reason,
@@ -1160,15 +1443,30 @@ fn wait(body: &[u8], deps: &StartDeps) -> Option<Reply> {
 /// `followup_task` (`next_turn`: a new turn, then waits like a first run) and `send_message` (steers the turn that
 /// runs).
 fn followup(chat: &std::sync::Arc<AcpChat>, value: &Value, session: Option<&str>, next_turn: bool, registry: &parking_lot::Mutex<crate::pty::PaneRegistry>) -> Reply {
-    owned(chat, session)?;
-    let task = text_of(value, "task").or_else(|| text_of(value, "message")).ok_or_else(|| err("INVALID_TASK", "task is required", false))?;
+    let permission_mode = text_of(value, "permission_mode").filter(|_| next_turn);
+    let task = text_of(value, "task").or_else(|| text_of(value, "message"));
+    let doing = match (&task, &permission_mode) {
+        (Some(text), _) => Doing(if next_turn { "follow_up" } else { "send" }, Some(text)),
+        (None, Some(_)) => Doing("mode", None),
+        (None, None) => Doing("send", None),
+    };
+    owned(chat, session, doing)?;
+    if task.is_none() && permission_mode.is_none() {
+        return Err(err("INVALID_TASK", "task is required", false));
+    }
     if chat.is_closed() {
         return Err(err("AGENT_CLOSED", "That chat session was closed.", false));
     }
     // The person drives a spin-off: an agent cannot start its next turn. A message is a visible note "from <the agent>".
     if next_turn {
         super::spin_off::refuse_followup(chat, session)?;
-    } else if session.is_some() && chat.is_spin_off() {
+        if let Some(wanted) = &permission_mode {
+            set_permission_mode(chat, wanted, session)?;
+        }
+    }
+    // `followup_task(handle, permission_mode)` with no task changes the mode and starts nothing.
+    let Some(task) = task else { return Ok(view(chat)) };
+    if !next_turn && session.is_some() && chat.is_spin_off() {
         let from = crate::pty::pane_parent::request_caller().or_else(|| chat.nested_under()).map(|pane| super::spin_off::pane_name(registry, &pane)).unwrap_or_else(|| "the agent that spun this chat off".to_string());
         let note = super::spin_off::note_from_parent(chat, &from, &task)?;
         let mut done = view(chat);
@@ -1191,9 +1489,10 @@ fn followup(chat: &std::sync::Arc<AcpChat>, value: &Value, session: Option<&str>
         let checks = checks_of(value, &folder)?;
         chat.replace_checks(checks);
     }
+    let reading = Reading::open(chat, session);
     if next_turn {
         match chat.send(&task) {
-            Ok(_) => {}
+            Ok(_) => note_asked(chat, session),
             Err(SendError::Busy) => return Err(send_failure(SendError::Busy)),
             Err(other) => return Err(send_failure(other)),
         }
@@ -1204,21 +1503,103 @@ fn followup(chat: &std::sync::Arc<AcpChat>, value: &Value, session: Option<&str>
     } else if chat.readiness() == Readiness::Ready {
         // Nothing runs: a message is a new turn.
         chat.send(&task).map_err(send_failure)?;
+        note_asked(chat, session);
     } else {
         match chat.steer(&task) {
-            Some(Ok(())) => {}
+            Some(Ok(())) => note_asked(chat, session),
             Some(Err(why)) => return Err(err("STEER_FAILED", why, true)),
             None => return Err(err("STEER_UNSUPPORTED", "This agent cannot take a message while it works. Wait for the turn to end, then followup_task.", true)),
         }
     }
-    Ok(if next_turn { with_started_note(view(chat), value, session) } else { view(chat) })
+    let shown = view(chat);
+    reading.iter().for_each(|r| r.show(&shown));
+    Ok(if next_turn { with_started_note(shown, value, session) } else { shown })
+}
+
+/// `permission_mode` of `run_agent` / `followup_task`: switch the chat, or say why not. The same or a stricter mode than
+/// the person's default applies at once; a looser or unknown one only after their yes on a card in that chat. Every
+/// caller here is an agent (a request with no session too): the person has their own picker.
+fn set_permission_mode(chat: &AcpChat, wanted: &str, session: Option<&str>) -> Result<(), OperationError> {
+    use super::permission_mode as mode;
+    if chat.session().is_read_only() {
+        return Err(err("INVALID_ARGUMENT", "This chat is read-only, which already picks its permission mode.", false));
+    }
+    if wanted.eq_ignore_ascii_case(crate::agent_authority::consent::YOLO) {
+        return ask_for_yolo(chat, session);
+    }
+    let Some(modes) = chat.permission_modes() else {
+        // An agent with no modes of its own still has the app's Yolo to turn off.
+        if chat.yolo() && mode::rank(wanted).is_some_and(|r| r < 4) {
+            chat.agent_turns_yolo_off();
+            return Ok(());
+        }
+        return Err(err("PERMISSION_MODE_UNSUPPORTED", format!("{} offers no permission modes of its own; only \"yolo\" works here (the person is asked).", chat.label()), false));
+    };
+    let listed = modes.offered.iter().map(|(id, name)| format!("{id} ({name})")).collect::<Vec<_>>().join(", ");
+    let Some((id, name)) = modes.find(wanted).cloned() else {
+        let mut e = err("UNKNOWN_PERMISSION_MODE", format!("{} has no permission mode {wanted:?}. It offers: {listed}, and yolo.", chat.label()), false);
+        e.context = json!({ "available": modes.offered.iter().map(|(id, name)| json!({ "id": id, "name": name })).collect::<Vec<_>>() });
+        return Err(e);
+    };
+    // Any mode that asks more than Yolo ends Yolo at once, whatever becomes of the rest of the request.
+    if mode::rank(&id) != Some(4) {
+        chat.agent_turns_yolo_off();
+    }
+    if id == modes.current {
+        return Ok(());
+    }
+    // Checked before the card, so a yes is never spent on a call that could not work.
+    if chat.session().snapshot().turn_in_flight() {
+        return Err(send_failure(SendError::Busy));
+    }
+    if !mode::within(&id, chat.default_permission_mode().as_deref()) {
+        let risk = mode::risk(&id);
+        crate::agent_authority::gate::check_permission_mode(session.unwrap_or_default(), chat.pane_id(), &id, &name, risk).map_err(|mut e| {
+            if e.code == "CONSENT_PENDING" {
+                e.message = format!("Waiting for the person: they are asked on a card in that chat whether it may switch to {name}. It is still in {}, and no task was sent. It switches as soon as they say yes. Do not retry in a loop; later call followup_task with handle {}, your task and permission_mode again.", modes.name_of(&modes.current), chat.pane_id());
+            }
+            if let Some(context) = e.context.as_object_mut() {
+                context.insert("handle".into(), json!(chat.pane_id()));
+                context.insert("permission_mode".into(), json!({ "requested": id.clone(), "in_effect": modes.current.clone() }));
+            }
+            e
+        })?;
+    }
+    chat.set_config(&modes.option_id, &id).map_err(|e| match e {
+        crate::acp::error::AcpError::Busy => send_failure(SendError::Busy),
+        other => err("PERMISSION_MODE_FAILED", format!("The agent did not take the mode {name}: {other}"), true),
+    })?;
+    // The agent's own word, not the request: no task goes out in a mode nobody asked for.
+    match chat.permission_modes() {
+        Some(now) if now.current == id => Ok(()),
+        now => Err(err("PERMISSION_MODE_FAILED", format!("The agent did not take the mode {name}; it is in {}. No task was sent.", now.map_or_else(|| "an unknown mode".to_string(), |m| m.name_of(&m.current))), true)),
+    }
+}
+
+/// `permission_mode: "yolo"`: the app's own Yolo in this one chat, always after the person's yes on a card (none when it is on already).
+/// Waiting is not an error: it changes nothing about the agent's own mode, so the task runs as usual meanwhile and the answer
+/// carries `permission_change_pending`.
+fn ask_for_yolo(chat: &AcpChat, session: Option<&str>) -> Result<(), OperationError> {
+    if chat.yolo_without_asking() {
+        return Ok(());
+    }
+    let named = format!("{} ({})", chat_title(chat), chat.label());
+    match crate::agent_authority::gate::check_yolo(session.unwrap_or_default(), chat.pane_id(), &named, &chat.project()) {
+        Ok(()) => chat.allow_yolo(),
+        Err(waiting) if waiting.code == "CONSENT_PENDING" => {}
+        Err(refused) => return Err(refused),
+    }
+    Ok(())
 }
 
 fn answer(chat: &AcpChat, value: &Value, session: Option<&str>) -> Reply {
-    owned(chat, session)?;
+    owned(chat, session, Doing("answer", None))?;
     super::spin_off::refuse_answer(chat, session)?;
     let prompt = text_of(value, "prompt_id").ok_or_else(|| err("INVALID_ARGUMENT", "answer_prompt needs prompt_id", false))?;
     let choice = text_of(value, "choice").ok_or_else(|| err("INVALID_ARGUMENT", "answer_prompt needs choice", false))?;
+    if crate::questions::store().get(&prompt, crate::questions::now_ms()).is_some_and(|q| q.consent.is_some()) {
+        return Err(err("AGENT_ANSWER_NEEDS_PERSON", "Only the person can answer this card, in the Potato Workspace window or on their phone. Nothing was answered. Wait for them; do not retry in a loop.", false));
+    }
     match chat.answer_for_agent(&prompt, &choice, who(session)) {
         Ok(name) => {
             let mut done = view(chat);

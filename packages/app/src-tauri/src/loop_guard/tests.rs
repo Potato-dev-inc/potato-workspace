@@ -357,3 +357,69 @@ fn normalisation_ignores_numbers_paths_timestamps_and_hashes() {
     assert_eq!(a, b);
     assert_eq!(normalize("\u{280b} Thinking\u{2026} (12s)", false), normalize("\u{2819} Thinking\u{2026} (13s)", false));
 }
+
+// ---- chat panes and dismissing ----------------------------------------------------------------
+
+const MIN: u64 = 60_000;
+
+fn chat_rig() -> Rig {
+    let mut rig = Rig::new();
+    rig.see(&[crate::pty::SCREEN_NOTE.trim_end()], PaneStatus::Running, 1000);
+    rig
+}
+
+impl Rig {
+    /// One tick of a chat pane `advance_ms` later, with this progress count.
+    fn chat(&mut self, mark: u64, advance_ms: u64) {
+        self.now += advance_ms;
+        let mut events = self.guard.progress("p1", mark, self.now);
+        events.extend(self.guard.tick(self.now));
+        self.events.extend(events);
+    }
+}
+
+#[test]
+fn a_chat_that_keeps_producing_is_not_stalled() {
+    let mut rig = chat_rig();
+    for mark in 1..=60 {
+        rig.chat(mark, MIN);
+    }
+    assert!(rig.raised().is_empty(), "{:?}", rig.events);
+}
+
+#[test]
+fn a_silent_chat_is_stalled_and_never_shows_the_screen_note() {
+    let mut rig = chat_rig();
+    rig.chat(1, 1000);
+    rig.chat(1, 21 * MIN);
+    assert_eq!(rig.raised().len(), 1, "{:?}", rig.events);
+    assert!(rig.raised()[0].evidence_lines.is_empty(), "{:?}", rig.raised()[0].evidence_lines);
+}
+
+#[test]
+fn a_dismissed_stall_returns_only_after_new_output_and_another_stall() {
+    let mut rig = chat_rig();
+    rig.chat(1, 1000);
+    rig.chat(1, 21 * MIN);
+    assert!(rig.guard.dismiss("p1"));
+    // A wait for the person and back, then a new turn: nothing new was said.
+    for between in [PaneStatus::WaitingInput, PaneStatus::Idle] {
+        rig.see(&[], between, 1000);
+        rig.see(&[], PaneStatus::Running, 1000);
+        rig.chat(1, 30 * MIN);
+        assert!(rig.guard.status("p1").is_none());
+    }
+    assert_eq!(rig.raised().len(), 1, "{:?}", rig.events);
+    rig.chat(2, 1000);
+    rig.chat(2, 21 * MIN);
+    assert_eq!(rig.raised().len(), 2, "{:?}", rig.events);
+}
+
+#[test]
+fn time_spent_waiting_for_an_answer_is_not_a_stall() {
+    let mut rig = chat_rig();
+    rig.see(&[], PaneStatus::WaitingInput, MIN);
+    rig.see(&[], PaneStatus::Running, 30 * MIN);
+    rig.chat(1, 1000);
+    assert!(rig.raised().is_empty(), "{:?}", rig.events);
+}

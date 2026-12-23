@@ -10,7 +10,7 @@ const allRows = SECTIONS.flatMap((s) => s.rows.map((r) => ({ section: s.id, row:
 /** Every row id that existed before the move (115 of them, plus Add an agent and Your agents). */
 const PINNED_IDS = [
   'account-labs', 'accounts', 'phone-devices', 'companion-vault-labs', 'discord-bot-labs', 'agent-rules', 'less-motion', 'speak-results', 'strong-contrast', 'text-size', 'add-agent', 'agent-default-models', 'agent-lane', 'agent-list', 'agent-pack', 'ask-bar', 'assign-issue', 'away-minutes',
-  'bridge-endpoint', 'bring-old-chats', 'budget-turns', 'project-budget', 'right-size', 'chat-addons', 'chat-search-index',
+  'bridge-endpoint', 'watch-page', 'bring-old-chats', 'budget-turns', 'project-budget', 'right-size', 'chat-addons', 'chat-search-index',
   'checkpoints', 'close-helpers-with-agent', 'close-to-tray', 'collision', 'confirm-close', 'copy-offer', 'crews-page', 'definitions', 'desktop-potato-labs', 'devices-labs', 'far-pcs-labs', 'pcdoor-labs', 'ssh-chat-labs', 'diagnostic-file', 
   'discord-alerts', 'early-versions', 'handoff-mode', 'helper-answers', 'helper-default-models', 'helper-tools', 
   'individual-window-layout', 'jump-out', 'keep-awake', 'language', 'keep-going', 'keep-helpers-open', 'key-anthropic', 'key-openai', 'key-openrouter',
@@ -44,7 +44,7 @@ const PLACEMENT: [string, string, string[]][] = [
   ['agents', 'Your own agents', ['definitions']],
   ['helpers', 'How helpers run', ['keep-helpers-open', 'close-helpers-with-agent', 'helper-default-models']],
   ['helpers', 'Limits', ['most-helpers-at-once', 'stuck-helper-minutes']],
-  ['helpers', 'Let agents ask each other', ['agent-pack']],
+  ['helpers', 'Let agents ask each other', ['agent-pack', 'watch-page']],
   ['look', 'Appearance', ['theme', 'mode-switch-animation', 'individual-window-layout', 'usage-bar', 'usage-login-reads']],
   ['look', 'Comfort', ['text-size', 'strong-contrast', 'less-motion', 'speak-results']],
   ['look', 'You', ['your-name']],

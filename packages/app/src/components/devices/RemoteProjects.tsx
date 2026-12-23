@@ -16,7 +16,7 @@ import { paneRowFacts } from '../cockpit/rail/rowFacts';
 import { multiLoginAgents, paneHeading } from '../cockpit/titles';
 import { paneNames } from '../cockpit/model';
 import { requestPaneAction } from '../../lib/pane-actions';
-import { descendants, groupHelperTree, isMinionPane, type HelperNode } from '../../lib/pane-helpers';
+import { descendants, groupHelperTree, isMinionPane, promoteOrphanMinions, type HelperNode } from '../../lib/pane-helpers';
 import { useHelpersInSidebar } from '../../lib/helpersInSidebar';
 import { helpersOfFront } from '../../lib/workflow-model';
 import { useWorkflowsEnabled } from '../../lib/workflow-live';
@@ -163,7 +163,7 @@ export function RemoteProjects({
         // chat and a minion never listed, helpers nested under their chat (status groups first), the workflow row under its front.
         const all = mine.flatMap((e) => e.rows);
         const rowByKey = new Map(all.map((r) => [r.key, r] as const));
-        const paneAll = all.map((r) => paneOf(device.node, device.name, r));
+        const paneAll = promoteOrphanMinions(all.map((r) => paneOf(device.node, device.name, r)));
         const names = paneNames(paneAll, agentLabel, false);
         // The owning PC's own number wins: this PC counts a different set of chats and would name the same chat "Claude 11" for "Claude 5".
         for (const r of all) {

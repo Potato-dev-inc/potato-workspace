@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 mod claude;
 mod codex;
+pub(crate) mod legacy;
 pub mod declarative;
 mod opencode;
 mod stale;

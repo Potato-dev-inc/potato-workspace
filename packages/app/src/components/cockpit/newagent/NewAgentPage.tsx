@@ -21,7 +21,7 @@ import { lastRealFolder, projectOfCwd, readStoredCopyPreference, supportsCopies,
 import { folderName, pathKey, useSidebarProjects } from '../../../lib/sidebarProjects';
 import { IconChevronDown, IconFolder, IconPlus } from '../Icons';
 import { useT } from '../../../i18n';
-import { splitByChat } from '../../../lib/chatFirst';
+import { chatWay, splitByChat } from '../../../lib/chatFirst';
 import { useShowTerminals } from '../../../lib/showTerminals';
 import { NeedTerminalsLine } from '../NeedTerminalsLine';
 import type { ProjectChoice } from '../NewAgentMenu';
@@ -66,6 +66,7 @@ import { DisabledReason } from '../../common/DisabledReason';
 import { ModelPicker } from '../../common/ModelPicker';
 import { readPickedModel, tauriAgentDefaultsApi, presetOnly, tauriModelOptionsApi, useAgentDefaults, useModelOptions, writePickedModel, type AgentDefaultsApi, type ModelOptionsApi } from '../../../lib/modelOptions';
 import { isStartBlock } from './start';
+import { StartSettings } from './StartSettings';
 import '../../../styles/cockpit-newagent.css';
 import { RecentChats } from './RecentChats';
 import { requestBringChats } from '../../../lib/chatImport';
@@ -498,6 +499,13 @@ export function NewAgentPage({ agents: agentsGiven, panes, needs, selectedCwd = 
   // A chat sets its model once it starts, so it always can. A terminal pane needs the agent's own launch flag.
   const showModel = !!choice && !place && (runAs === 'chat' || (modelList.status === 'ready' && modelList.options.terminal));
 
+  // The agent's own permission and effort lists (chat only: a terminal takes them from the person inside it). What was picked is kept per agent and sign-in.
+  const agentSettings = !wf && !place && runAs === 'chat' && modelList.status === 'ready' ? modelList.options.settings : undefined;
+  const [settingPick, setSettingPick] = useState<{ slot: string; mode?: string; effort?: string } | null>(null);
+  const picked: { mode?: string; effort?: string } = settingPick?.slot === modelSlot ? settingPick : {};
+  const startMode = agentSettings?.mode && picked.mode && picked.mode !== agentSettings.mode.current && agentSettings.mode.choices.some((c) => c.value === picked.mode) ? picked.mode : undefined;
+  const startEffort = agentSettings?.effort && picked.effort && picked.effort !== agentSettings.effort.current && agentSettings.effort.choices.some((c) => c.value === picked.effort) ? picked.effort : undefined;
+
   const addon = runAs === 'chat' ? chatAddon : undefined;
   const installFirst = needsInstall(addon);
   const placeWhy = place && choice ? place.whyNot(choice.agentId) : null;
@@ -515,6 +523,11 @@ export function NewAgentPage({ agents: agentsGiven, panes, needs, selectedCwd = 
     remote.onWarm(choice.agentId, folder.path);
     // Only a change of agent or folder asks again.
   }, [warmAgent]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A row that would start as a chat whose add-on is not here must not read "ready": the next thing shown is the install card.
+  const needsAddon = (c: AgentChoice): boolean =>
+    c.state === 'ready' && !c.noChat && !place && (chatFirst || runPick !== 'terminal') && chatAvailable(lanes, c.agentId) && chatWay(true, addonFor(addons.byAgent, c.agentId)) === 'addon';
+  const dotOf = (c: AgentChoice) => (needsAddon(c) ? 'missing' : c.state);
 
   // One row of the agent picker (a plain agent or one under a sign-in). The same row is used in "Use my own agents".
   const renderChoice = (c: AgentChoice, mine = false) => (
@@ -535,12 +548,12 @@ export function NewAgentPage({ agents: agentsGiven, panes, needs, selectedCwd = 
       >
         <span className="ck-na-item-main">
           <span className="ck-na-item-row">
-            <span className={`ck-na-dot is-${c.state}`} aria-hidden="true" />
+            <span className={`ck-na-dot is-${dotOf(c)}`} aria-hidden="true" />
             <AgentLogo id={c.agentId} name={c.label} size={13} decorative className="ck-na-logo" />
             <span>{mine ? t('myAgents.row', { agent: c.agentLabel ?? c.label }) : c.label}</span>
           </span>
         </span>
-        <span className="ck-na-item-hint">{place?.whyNot(c.agentId) ?? (mine ? c.hint : (c.note ?? hintOf(c.state)))}</span>
+        <span className="ck-na-item-hint">{place?.whyNot(c.agentId) ?? (mine ? c.hint : (c.note ?? (needsAddon(c) ? t('newAgent.hintAddon') : hintOf(c.state))))}</span>
       </button>
   );
 
@@ -570,6 +583,8 @@ export function NewAgentPage({ agents: agentsGiven, panes, needs, selectedCwd = 
         prompt: first,
         ...(workflow ? { workflow } : {}),
         ...(showModel && model ? { model } : {}),
+        ...(startMode ? { mode: startMode } : {}),
+        ...(startEffort ? { effort: startEffort } : {}),
       });
       // Whole-horde mode: the helpers start right after the front, under its chat.
       if (wf && wf.plan.start_mode === 'horde' && folder?.path && typeof result === 'string' && api.workflowHelpers) {
@@ -866,7 +881,7 @@ export function NewAgentPage({ agents: agentsGiven, panes, needs, selectedCwd = 
                 label={t('newAgent.agentLabel', { name: choice?.label ?? t('newAgent.agentNone') })}
                 trigger={
                   <>
-                    <span className={`ck-na-dot is-${choice?.state ?? 'missing'}`} aria-hidden="true" />
+                    <span className={`ck-na-dot is-${choice ? dotOf(choice) : 'missing'}`} aria-hidden="true" />
                     {choice && <AgentLogo id={choice.agentId} name={choice.label} size={13} decorative className="ck-na-logo" />}
                     <span className="ck-na-chip-text">{choice?.label ?? t('newAgent.noAgentReady')}</span>
                     <IconChevronDown />
@@ -915,6 +930,17 @@ export function NewAgentPage({ agents: agentsGiven, panes, needs, selectedCwd = 
                     setModelPick({ slot: modelSlot, value: next });
                     if (!remote) writePickedModel(choice.agentId, choice.accountId, next);
                   }}
+                />
+              )}
+
+              {choice && agentSettings && (agentSettings.mode || agentSettings.effort) && (
+                <StartSettings
+                  agentLabel={choice.label}
+                  mode={agentSettings.mode}
+                  effort={agentSettings.effort}
+                  picked={picked}
+                  onPick={(kind, value) => setSettingPick({ slot: modelSlot, ...(settingPick?.slot === modelSlot ? settingPick : {}), [kind]: value })}
+                  off={busy ? t('newAgent.blockStarting') : null}
                 />
               )}
 

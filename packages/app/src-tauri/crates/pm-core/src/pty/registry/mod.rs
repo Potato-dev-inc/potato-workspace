@@ -37,7 +37,7 @@ mod resize_race_tests;
 pub use command::*;
 pub use pane_io::*;
 pub use spawn::*;
-pub use virtual_pane::{insert_virtual_pane, VirtualPaneHandles, VirtualPaneSpec};
+pub use virtual_pane::{insert_virtual_pane, VirtualPaneHandles, VirtualPaneSpec, SCREEN_NOTE};
 
 const SCROLLBACK_CAP: usize = 10_000;
 /// Default quiet window before a running pane reads idle; a profile may shorten it (`TuiProfile::idle_after`).
@@ -247,6 +247,7 @@ impl PaneRegistry {
         pane_io::forget_resize_gate(id);
         crate::hooks::get().force_yes_forget(id);
         crate::flight::closed(id);
+        crate::hooks::get().pane_forgotten(id);
         self.panes.remove(id)
     }
 
@@ -260,6 +261,7 @@ impl PaneRegistry {
             super::stream_pos::forget(id);
             pane_io::forget_resize_gate(id);
             crate::flight::closed(id);
+            crate::hooks::get().pane_forgotten(id);
         }
         std::mem::take(&mut self.panes).into_values().collect()
     }

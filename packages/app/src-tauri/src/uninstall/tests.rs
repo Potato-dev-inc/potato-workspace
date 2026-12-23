@@ -61,8 +61,8 @@ pub fn specs() -> Vec<AgentSpec> {
     ]
 }
 
-pub const CLAUDE_JSON: &str = "{\n  \"numStartups\": 12,\n  \"mcpServers\": {\n    \"their-server\": {\n      \"command\": \"node\",\n      \"args\": [\"theirs.js\"]\n    },\n    \"potato-workspace\": {\n      \"command\": \"C:/Program Files/Potato Workspace/puppet-master-mcp.exe\"\n    },\n    \"pm-toolbelt-fetch\": {\n      \"command\": \"uvx\"\n    }\n  }\n}\n";
-pub const CODEX_TOML: &str = "model = \"gpt-5\"\n\n[mcp_servers.their-server]\ncommand = \"theirs\"\n\n[mcp_servers.potato-workspace]\ncommand = \"C:/Program Files/Potato Workspace/puppet-master-mcp.exe\"\n";
+pub const CLAUDE_JSON: &str = "{\n  \"numStartups\": 12,\n  \"mcpServers\": {\n    \"their-server\": {\n      \"command\": \"node\",\n      \"args\": [\"theirs.js\"]\n    },\n    \"potato-workspace\": {\n      \"command\": \"C:/Program Files/Potato Workspace/potato-workspace-mcp.exe\"\n    },\n    \"pm-toolbelt-fetch\": {\n      \"command\": \"uvx\"\n    }\n  }\n}\n";
+pub const CODEX_TOML: &str = "model = \"gpt-5\"\n\n[mcp_servers.their-server]\ncommand = \"theirs\"\n\n[mcp_servers.potato-workspace]\ncommand = \"C:/Program Files/Potato Workspace/potato-workspace-mcp.exe\"\n";
 pub const CURSOR_JSON: &str = "{\n  \"mcpServers\": {\n    \"mine\": { \"command\": \"mine\" },\n    \"potato-workspace\": { \"command\": \"x\" }\n  }\n}\n";
 pub const OPENCODE_JSON: &str = "{\n  \"theme\": \"dark\",\n  \"mcp\": {\n    \"other\": { \"type\": \"local\", \"command\": [\"other\"] },\n    \"potato-workspace\": { \"type\": \"local\", \"command\": [\"x\"] }\n  }\n}\n";
 pub const BLOCK_MD: &str = "# My project\n\nMy own notes.\n\n<!-- potato-workspace:memory:start -->\nremember this\n<!-- potato-workspace:memory:end -->\n";

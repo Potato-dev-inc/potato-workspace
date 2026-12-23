@@ -14,7 +14,7 @@
 //   Rust  src/<mod>/...      -> `cargo test --lib <mod>::`, plus every top-level module that mentions `crate::<mod>`
 //         src/lib.rs, Cargo.toml, Cargo.lock, build.rs, tauri.conf.json, integrations/**, shared fixtures
 //                            -> all library tests
-//         src/mcp_shim/**, src/bin/**   -> `cargo test --bin puppet-master-mcp`
+//         src/mcp_shim/**, src/bin/**   -> `cargo test --bin potato-workspace-mcp`
 //         tests/fake_tui_*.rs, src/fake_tui/**   -> the end-to-end target (only with --e2e)
 //   TS    *.ts / *.tsx under packages/app   -> `vitest related` (follows imports), and tsc
 //         other files under packages/app/src (css, json)  -> the tests that name the file
@@ -195,7 +195,7 @@ if (plan.rustAll) steps.push({ label: 'rust  all library tests', kind: 'cargo', 
 else if (rustFilters.length) {
   steps.push({ label: `rust  ${rustFilters.length} module(s): ${rustFilters.join(' ')}`, kind: 'cargo', args: ['test', '--lib', '--', ...rustFilters] });
 }
-if (plan.mcpBin) steps.push({ label: 'rust  puppet-master-mcp tests', kind: 'cargo', args: ['test', '--bin', 'puppet-master-mcp'] });
+if (plan.mcpBin) steps.push({ label: 'rust  potato-workspace-mcp tests', kind: 'cargo', args: ['test', '--bin', 'potato-workspace-mcp'] });
 if (plan.e2e) {
   if (withE2e) {
     steps.push({

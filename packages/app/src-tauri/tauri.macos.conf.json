@@ -5,9 +5,10 @@
     "createUpdaterArtifacts": false,
     "resources": {
       "resources/mcp-stdio.bundle.cjs": "mcp-stdio.bundle.cjs",
-      "resources/puppet-master-cli.bundle.mjs": "puppet-master-cli.bundle.mjs",
+      "resources/potato-workspace-cli.bundle.mjs": "potato-workspace-cli.bundle.mjs",
       "resources/bin/cloudflared*": "bin/",
       "resources/pwa-dist/": "pwa-dist/",
+      "resources/watch-dist/": "watch-dist/",
       "resources/relay-worker/": "relay-worker/",
       "resources/adapters/": "adapters/",
       "resources/definitions/*.toml": "definitions/",

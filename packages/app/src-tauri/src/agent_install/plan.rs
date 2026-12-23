@@ -135,13 +135,13 @@ impl Tools {
 
 /// `winget install --id <id> -e --source winget`. No `--accept-*` flags: the agreements are shown in
 /// the visible window and the person answers them.
-fn winget_args(id: &str) -> Vec<String> {
+pub(crate) fn winget_args(id: &str) -> Vec<String> {
     ["install", "--id", id, "-e", "--source", "winget"].iter().map(|s| s.to_string()).collect()
 }
 
 /// `install -g <package>`; on a Linux PC `install -g --prefix <home>/.local <package>`, so the program lands in `<home>/.local/bin` and
 /// nothing needs root.
-fn npm_args(package: &str, home: Option<&str>) -> Vec<String> {
+pub(crate) fn npm_args(package: &str, home: Option<&str>) -> Vec<String> {
     let mut args: Vec<String> = ["install", "-g"].iter().map(|s| s.to_string()).collect();
     if let Some(home) = home {
         args.push("--prefix".into());
@@ -192,7 +192,7 @@ fn npm_uninstall_args(package: &str, home: Option<&str>) -> Vec<String> {
 
 /// Text for the sheet and the pane banner. Every token passed the spec validator, so plain
 /// spaces are enough; the real run quotes each token again (`command::powershell_script`).
-fn display(action: &Action) -> String {
+pub(crate) fn display(action: &Action) -> String {
     match action {
         Action::Argv { exe, args } => {
             let program = if exe.contains(['\\', '/']) { "winget" } else { exe.as_str() };
@@ -253,7 +253,7 @@ fn missing_tools(spec: &InstallSpec, method: &str, tools: &Tools) -> Vec<String>
 }
 
 /// The install step for a missing tool, through winget only.
-fn tool_step(tool: &str, tools: &Tools) -> Option<Step> {
+pub(crate) fn tool_step(tool: &str, tools: &Tools) -> Option<Step> {
     let defs = tool_defs();
     let def = defs.get(tool)?;
     let spec = def.install.windows.as_ref()?;

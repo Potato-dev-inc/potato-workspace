@@ -26,7 +26,8 @@ export interface TurnPrice {
   files: string[];
   /** Files it only read, each once. */
   reads: number;
-  /** About how many tokens the turn added to the conversation window; null when unknown or small. */
+  /** About how many tokens the turn added to the conversation window; null when unknown, small, or the first count (that
+   *  one is mostly the agent's starting context, not what the person asked). */
   tokens: number | null;
   heavy: HeavyReason | null;
 }
@@ -54,11 +55,11 @@ export function changedFiles(steps: readonly ToolStep[]): string[] {
 /** A price for each finished turn that did something (a step, or a changed file). Turns still running have none. */
 export function turnPrices(turns: readonly ChatTurn[]): Map<string, TurnPrice> {
   const prices = new Map<string, TurnPrice>();
-  let before = 0;
+  let before: number | null = null;
   const base: Array<{ id: string; steps: number; ms: number | null }> = [];
   for (const turn of turns) {
     const tokensNow = turn.contextTokens;
-    const grew = typeof tokensNow === 'number' ? tokensNow - before : null;
+    const grew = typeof tokensNow === 'number' && before !== null ? tokensNow - before : null;
     if (typeof tokensNow === 'number') before = tokensNow;
     if (turn.end === null) continue;
     const tools = toolSteps(turn);

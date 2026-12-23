@@ -70,7 +70,7 @@ mod tests {
     fn server() -> PaneMcpServer {
         PaneMcpServer {
             name: "potato-workspace".into(),
-            command: "C:/Program Files/Potato Workspace/bin/puppet-master-mcp.exe".into(),
+            command: "C:/Program Files/Potato Workspace/bin/potato-workspace-mcp.exe".into(),
             args: vec![],
             env: vec![
                 ("POTATO_WORKSPACE_BRIDGE_PORT_FILE".into(), "C:/Users/a b/potato-workspace.bridge.port".into()),
@@ -92,7 +92,7 @@ mod tests {
             launch.args,
             vec![
                 "-c",
-                "mcp_servers.potato-workspace.command='C:/Program Files/Potato Workspace/bin/puppet-master-mcp.exe'",
+                "mcp_servers.potato-workspace.command='C:/Program Files/Potato Workspace/bin/potato-workspace-mcp.exe'",
                 "-c",
                 "mcp_servers.potato-workspace.args=[]",
                 "-c",

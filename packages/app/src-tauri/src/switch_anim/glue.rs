@@ -117,6 +117,11 @@ fn window_state(app: &AppHandle) -> WindowState {
     }
 }
 
+/// Whether the real windows already match `mode` (see `windows_agree`).
+pub fn agrees(app: &AppHandle, mode: UiMode) -> bool {
+    windows_agree(mode, &window_state(app), crate::mini_bar::is_shown(app))
+}
+
 /// Whether the switch to `mode` plays the motion right now. Call it once the previous switch has settled (inside a turn).
 pub fn can_animate(app: &AppHandle, mode: UiMode) -> bool {
     should_animate(mode, &window_state(app))
@@ -259,7 +264,7 @@ impl Stage for ToIndividual {
             app_windows::show_pop_out(&self.app, &planned.pane.id, &planned.pane.agent_type, planned.pane.cols, planned.pane.rows, planned.placement);
         }
         crate::mini_bar::remember_cockpit_monitor(&self.app);
-        crate::mini_bar::show(&self.app);
+        crate::mini_bar::show_now(&self.app);
         app_windows::hide_cockpit_window(&self.app);
         hand_off_from_overlay(&self.app, outcome);
         emit_finish(&self.app, self.gen);
@@ -353,7 +358,7 @@ impl Stage for ToOrchestration {
         if app_windows::ask_settings_to_move_inline(&self.app) {
             tracing::info!("ui mode -> orchestration: Settings window asked to move into the cockpit");
         }
-        app_windows::open_cockpit_window(&self.app, None, true);
+        app_windows::open_cockpit_window_now(&self.app, None, true);
         hand_off_from_overlay(&self.app, outcome);
         emit_finish(&self.app, self.gen);
     }

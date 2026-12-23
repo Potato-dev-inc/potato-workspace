@@ -33,6 +33,7 @@ pub use write_origin::WriteOrigin;
 pub const PANE_ID_ENV: &str = "POTATO_WORKSPACE_PANE_ID";
 
 pub use registry::{
+    SCREEN_NOTE,
     get_project_path as registry_get_project_path, kill_all as registry_kill_all,
     kill_all_and_wait as registry_kill_all_and_wait, kill_pane as registry_kill_pane,
     kill_pane_and_helpers as registry_kill_pane_and_helpers,

@@ -74,7 +74,7 @@ pub fn with_dev_labs(stored: &Value, active: bool) -> Value {
 
 /// Labs switches only the app window may turn on or off (Settings > Labs, through the `settings_patch` command). They are
 /// deliberately NOT in `PATCHABLE_KEYS`: a phone, an agent or the CLI goes through the bridge, which ignores them.
-pub const WINDOW_ONLY_KEYS: &[&str] = &["ssh_chat_enabled", "pcdoor_enabled"];
+pub const WINDOW_ONLY_KEYS: &[&str] = &["ssh_chat_enabled", "pcdoor_enabled", "watch_links"];
 
 const PATCHABLE_KEYS: &[&str] = &[
     "opencode_model_provider",
@@ -224,6 +224,9 @@ pub fn default_public_settings() -> Value {
         // The device door (Labs): an already-paired PC may also make signed read-only calls through this PC's public tunnel address, only for
         // devices the person switched it on for. Off until chosen. NOT patchable over the bridge. Rust: device_link::pcdoor.
         "pcdoor_enabled": false,
+        // The read-only watch page and the `watch_url` links in agent results (Settings). Off until chosen; opens a loopback port only
+        // while on. NOT patchable over the bridge (an agent must not switch it on). Rust: watch_page.
+        "watch_links": false,
         // The version whose small update failed; it takes the full package from then on. Written by the app, empty when none.
         "app_only_failed_for": "",
     })
@@ -333,6 +336,7 @@ fn apply_public_settings(effective: &Value) {
     crate::acp::apply_settings(effective);
     crate::mobile_tunnel::apply_settings(effective);
     crate::show_terminals::apply_settings(effective);
+    crate::watch_page::apply_settings(effective);
     crate::model_bridge::apply_settings(effective);
     crate::spaces::runtime::apply_settings(effective);
     crate::capacity_proxy::apply_settings(effective);
@@ -545,7 +549,8 @@ mod tests {
     #[test]
     fn the_window_can_set_the_ssh_and_door_switches_but_the_bridge_cannot() {
         for key in WINDOW_ONLY_KEYS {
-            assert!(DEV_LABS_KEYS.contains(key), "{key} is a Labs switch");
+            // `watch_links` is window-only but NOT a Labs switch: a development build must never open its port by itself.
+            assert_eq!(DEV_LABS_KEYS.contains(key), *key != "watch_links", "{key}: Labs switch or not");
             assert!(!PATCHABLE_KEYS.contains(key), "{key} must not be patchable over the bridge");
             let base = default_public_settings();
             let on = serde_json::json!({ *key: true });
@@ -562,7 +567,7 @@ mod tests {
             // Null in a window patch puts the default back.
             assert_eq!(merge_public_settings_window(&window, &serde_json::json!({ *key: null }))[*key], serde_json::json!(false));
         }
-        assert_eq!(WINDOW_ONLY_KEYS, &["ssh_chat_enabled", "pcdoor_enabled"]);
+        assert_eq!(WINDOW_ONLY_KEYS, &["ssh_chat_enabled", "pcdoor_enabled", "watch_links"]);
     }
 
     #[test]

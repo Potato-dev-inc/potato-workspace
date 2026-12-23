@@ -37,7 +37,7 @@ export function createContext(argv = process.argv.slice(2)) {
   const dryRun = Boolean(args['dry-run']);
   const defaultBackends = bench ? Object.keys(BACKEND_BINARIES).filter((name) => onPath(BACKEND_BINARIES[name])) : ['opencode_native', 'cursor_agent'];
   const backends = (args.backends ? String(args.backends).split(',') : defaultBackends).filter(Boolean);
-  const binary = String(args.binary ?? join(root, 'packages', 'mcp-server', 'dist', process.platform === 'win32' ? 'puppet-master-mcp.exe' : 'puppet-master-mcp'));
+  const binary = String(args.binary ?? join(root, 'packages', 'mcp-server', 'dist', process.platform === 'win32' ? 'potato-workspace-mcp.exe' : 'potato-workspace-mcp'));
   if (!dryRun && !existsSync(binary)) {
     console.error(`MCP binary not found: ${binary}`);
     process.exit(2);

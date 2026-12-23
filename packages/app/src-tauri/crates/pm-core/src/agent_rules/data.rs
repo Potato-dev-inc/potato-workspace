@@ -42,6 +42,8 @@ impl Pin {
 pub struct Data {
     /// Agents (ids) that start their chats with Force yes on.
     pub force_yes_agents: BTreeSet<String>,
+    /// Agents (ids) whose chats are in Yolo (Settings > Agents > the agent). Kept out of `Effective`, which other computers may read.
+    pub yolo_agents: BTreeSet<String>,
     /// Project key -> fences (paths inside the project, `/` separated).
     pub fences: BTreeMap<String, Vec<String>>,
     pub pin_global: Pin,
@@ -103,11 +105,14 @@ impl RulesStore {
 
     fn change<T>(&self, edit: impl FnOnce(&mut Data) -> T) -> Result<T, String> {
         let mut data = self.data.lock();
-        let out = edit(&mut data);
+        // On a copy: a change that could not be saved must not be in force either.
+        let mut next = data.clone();
+        let out = edit(&mut next);
         if let Some(path) = &self.path {
-            let text = serde_json::to_vec_pretty(&*data).map_err(|e| e.to_string())?;
+            let text = serde_json::to_vec_pretty(&next).map_err(|e| e.to_string())?;
             crate::write_atomic::write_atomic(path, &text).map_err(|e| format!("could not save: {e}"))?;
         }
+        *data = next;
         Ok(out)
     }
 
@@ -123,6 +128,19 @@ impl RulesStore {
             return Err("INVALID_ARGUMENT: name an agent".into());
         }
         self.change(|d| if on { d.force_yes_agents.insert(agent) } else { d.force_yes_agents.remove(&agent) })
+    }
+
+    pub fn yolo_for_agent(&self, agent: &str) -> bool {
+        self.data.lock().yolo_agents.contains(&agent.to_lowercase())
+    }
+
+    /// `true`: it changed.
+    pub fn set_yolo_for_agent(&self, agent: &str, on: bool) -> Result<bool, String> {
+        let agent = agent.trim().to_lowercase();
+        if agent.is_empty() || agent.len() > MAX_WORD_CHARS {
+            return Err("INVALID_ARGUMENT: name an agent".into());
+        }
+        self.change(|d| if on { d.yolo_agents.insert(agent) } else { d.yolo_agents.remove(&agent) })
     }
 
     /// Whether any pin (global or of a project) starts agents with Force yes on.

@@ -51,6 +51,8 @@ const mocks = vi.hoisted(() => ({
   logins: [] as { agent_id: string; state: string; why: string | null }[],
   proof: false,
   signInStops: 0,
+  noChat: false,
+  addons: [] as Record<string, unknown>[],
   loginAsks: [] as boolean[],
   healthTest: (async (_id: string) => undefined) as unknown as (id: string) => Promise<unknown>,
   accounts: [] as Record<string, unknown>[],
@@ -132,7 +134,11 @@ vi.mock('../../../lib/acpChat', async (importOriginal) => {
     { id: 'claude', label: 'Claude', lane: 'terminal', effective_lane: 'terminal', disabled: false, disabled_note: null, saved: true },
     { id: 'kimi', label: 'Kimi', lane: 'terminal', effective_lane: 'terminal', disabled: false, disabled_note: null, saved: true },
   ];
-  return { ...real, tauriAcpChatApi: { ...real.tauriAcpChatApi, laneGet: async () => ({ labs_enabled: true, agents }) } };
+  return { ...real, tauriAcpChatApi: { ...real.tauriAcpChatApi, laneGet: async () => ({ labs_enabled: true, agents: mocks.noChat ? [] : agents }) } };
+});
+vi.mock('../../../lib/acpAddon', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../lib/acpAddon')>();
+  return { ...real, tauriAcpAddonApi: { ...real.tauriAcpAddonApi, list: async () => ({ labsEnabled: true, addons: mocks.addons }) } };
 });
 vi.mock('../../../lib/canary', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../../lib/canary')>();
@@ -164,6 +170,8 @@ beforeEach(() => {
   mocks.proof = false;
   mocks.signInStops = 0;
   mocks.loginAsks = [];
+  mocks.noChat = false;
+  mocks.addons = [];
 });
 afterEach(async () => {
   localStorage.removeItem(LS_ADDED_AGENTS);
@@ -181,6 +189,36 @@ const page = () => q('[data-testid="agent-page"]');
 const chipsOf = (root: ParentNode) => [...root.querySelectorAll<HTMLElement>('[data-chip]')];
 
 describe('Settings > Agents', () => {
+  it('"Can chat" follows what the New agent picker offers, not the capability table', async () => {
+    const claude = () => q('[data-testid="agent-row-claude"]')!;
+    // A chat is set up but never checked (OpenCode): it says so.
+    mocks.capsList = [caps('claude', 'Claude')];
+    await mount();
+    expect(claude().querySelector('.ag-chips-text')?.textContent).toBe('Can chat');
+  });
+
+  it('a fresh PC, chat add-on not installed yet: the card says so instead of "Can chat"', async () => {
+    mocks.addons = [{ agent: 'claude', label: 'Claude', state: 'not_installed' }];
+    await mount();
+    const claude = q('[data-testid="agent-row-claude"]')!;
+    expect(claude.textContent).toContain('Chat needs an add-on');
+    expect(claude.textContent).not.toContain('Can chat');
+  });
+
+  it('an agent the picker has no chat for says "Needs a terminal", on the list and on its page', async () => {
+    const claude = () => q('[data-testid="agent-row-claude"]')!;
+    // The table says yes from a one-task setup, but the picker has no chat for it (Cursor): no claim, "Needs a terminal".
+    mocks.capsList = [caps('claude', 'Claude', { chat: cap('yes', 'definition') })];
+    mocks.noChat = true;
+    await mount();
+    expect(claude().textContent).toContain('Needs a terminal');
+    expect(claude().textContent).not.toContain('Can chat');
+    await click(claude().querySelector('.ag-open')!);
+    await settle(12);
+    expect(page()!.textContent).toContain('No chat is set up for Claude');
+    expect(page()!.textContent).not.toContain('Can chat');
+  });
+
   it('agents list shows one row per agent with chips', async () => {
     await mount();
     expect(listRow).toHaveLength(1);

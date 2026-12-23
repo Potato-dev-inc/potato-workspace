@@ -138,6 +138,17 @@ pub fn apply_with(chat: &AcpChat, settings: &Value, store: &LastPicked, request:
     }
 }
 
+/// The effort the person set in their shell (`effort_env`), as the chat's starting effort. What a caller or the person picks
+/// later replaces it. A value the agent does not offer (or `auto`) is left alone. Never fails the start.
+pub fn apply_env_effort(chat: &AcpChat, host: &dyn crate::acp::config::HostEnv) {
+    let name = chat.session().config().effort_env.clone();
+    let Some(wanted) = (!name.is_empty()).then(|| host.var(&name)).flatten() else { return };
+    let Some((id, value)) = super::choice::offered_effort(chat, &wanted.to_string_lossy()) else { return };
+    if let Err(error) = chat.set_config(&id, &value) {
+        tracing::warn!(%error, "acp: the starting effort could not be set");
+    }
+}
+
 /// A claimed standby helper was made for `wanted`: put the session on it. When the agent does not offer it (or refuses it) the
 /// chat keeps its own model and the result says so, never silently.
 pub fn apply_standby_model(chat: &AcpChat, wanted: &str) {

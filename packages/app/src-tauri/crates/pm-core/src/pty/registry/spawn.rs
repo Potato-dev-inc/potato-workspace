@@ -208,13 +208,14 @@ pub fn spawn_pane(
     registry: &Arc<Mutex<PaneRegistry>>,
     args: SpawnPaneArgs,
 ) -> Result<String, String> {
+    let borrowed = args.account.as_deref().is_some_and(crate::capacity_proxy::is_borrowed);
     if args.agent_type == "opencode_native" {
         // A native pane is not a launched process this spawn can put an env on: a guarded run is
         // refused instead of running unguarded.
         if let Some(guard) = args.guard_env.as_deref() {
             return Err(format!("env guard {guard:?} cannot be applied to a native pane; the launch is refused"));
         }
-        return crate::hooks::get().opencode_spawn_native(registry, args);
+        return crate::hooks::get().opencode_spawn_native(registry, args).inspect(|id| crate::acp::chat::rules::note_terminal(id, borrowed));
     }
 
     let profile = crate::tui::require_registered(&args.agent_type).map_err(|unknown| {
@@ -240,6 +241,7 @@ pub fn spawn_pane(
     let cols = args.cols.unwrap_or(120);
     let rows = args.rows.unwrap_or(30);
     let pane_id = args.pane_id.unwrap_or_else(|| Uuid::new_v4().to_string());
+    crate::acp::chat::rules::note_terminal(&pane_id, borrowed);
 
     // Linux Inside: where this pane runs. `None` = Windows, and then nothing below differs from a
     // build without the feature. A refusal fails the spawn before any pane is replaced.
@@ -312,7 +314,6 @@ pub fn spawn_pane(
     // Model Bridge: a service the person added to this agent gets its key in the environment (never in argv).
     // Nothing for a Linux pane, and nothing while the Labs switch is off.
     // A borrowed sign-in (Share an agent, `lend:<grant>`) talks only to its lend shim: no Model Bridge key either.
-    let borrowed = args.account.as_deref().is_some_and(|a| a.trim().starts_with(crate::capacity_proxy::ACCOUNT_PREFIX));
     if !remote && !borrowed {
         own_env.extend(crate::model_bridge::launch_env(profile.id()));
     }

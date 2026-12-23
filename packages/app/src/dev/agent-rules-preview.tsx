@@ -13,6 +13,7 @@ const api: AgentRulesApi = {
   overview: async () => overview,
   effective: async () => ({ model: null, mode: null, force_yes: false, force_yes_source: null, notes: null, fences: [] }),
   setForceYesAgent: async (_a, on) => on,
+  setYoloAgent: async (_a, on) => on,
   fenceAdd: async () => [],
   fenceRemove: async () => [],
   pinSet: async (_p, pin) => pin,

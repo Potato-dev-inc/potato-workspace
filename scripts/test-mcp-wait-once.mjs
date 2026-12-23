@@ -11,7 +11,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const binary = process.env.POTATO_WORKSPACE_TEST_MCP_BINARY ?? join(root, 'packages', 'app', 'src-tauri', 'target', 'debug', process.platform === 'win32' ? 'puppet-master-mcp.exe' : 'puppet-master-mcp');
+const binary = process.env.POTATO_WORKSPACE_TEST_MCP_BINARY ?? join(root, 'packages', 'app', 'src-tauri', 'target', 'debug', process.platform === 'win32' ? 'potato-workspace-mcp.exe' : 'potato-workspace-mcp');
 assert.ok(existsSync(binary), `MCP binary missing: ${binary} (set POTATO_WORKSPACE_TEST_MCP_BINARY)`);
 const temp = mkdtempSync(join(tmpdir(), 'pm-wait-once-'));
 const portFile = join(temp, 'bridge.port');

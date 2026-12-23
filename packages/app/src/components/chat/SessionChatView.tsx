@@ -75,6 +75,8 @@ export interface SessionChatViewProps {
   waitingFor?: string | null;
   /** An ACP chat whose agent is up and idle and has not been asked anything yet: the empty view says it is ready (not "waiting"). */
   ready?: boolean;
+  /** The first task was held for the person's yes to a looser mode and never sent: the empty view says so instead of "Ready". */
+  taskNotSent?: boolean;
   /** Where the items are read from. `screen`: the terminal's text (no tool output; text may be cut or wrapped). */
   source?: ChatSource | null;
   turns: ChatTurn[];
@@ -327,7 +329,7 @@ function useStable<T>(next: Map<string, T>): Map<string, T> {
   return out;
 }
 
-export function SessionChatView({ state, reason, waitingFor, ready, source, turns, model, cliVersion, dock, pending, composer, paneId, remember, emptyNote, headerExtra, headerMenu, headerSlot, banner, overlay, aside, jump, readOnly, canBranch, onBranch, helpers, onOpenPane, endings, earlier, pictures: farPictures }: SessionChatViewProps) {
+export function SessionChatView({ state, reason, waitingFor, ready, taskNotSent, source, turns, model, cliVersion, dock, pending, composer, paneId, remember, emptyNote, headerExtra, headerMenu, headerSlot, banner, overlay, aside, jump, readOnly, canBranch, onBranch, helpers, onOpenPane, endings, earlier, pictures: farPictures }: SessionChatViewProps) {
   const fromScreen = source === 'screen';
   // "from OPPO Reno13" under a message that another device sent (names come from the PC's one device record).
   const deviceNames = useDeviceNames(loadDesktopDeviceNames);
@@ -531,7 +533,7 @@ export function SessionChatView({ state, reason, waitingFor, ready, source, turn
         {state !== 'unavailable' && turns.length === 0 && (
           <div className="ck-chat-waiting">
             <p className="ck-sub text-pm-muted ck-chat-waiting-line">
-              {state === 'loading' ? t('chat.loadingChat') : fromScreen ? 'Waiting for a message on the terminal…' : source === 'acp' && ready ? t('chat.readyIdle') : source === 'api' || source === 'acp' ? "Waiting for the agent's session…" : "Waiting for the agent's session file…"}
+              {state === 'loading' ? t('chat.loadingChat') : fromScreen ? 'Waiting for a message on the terminal…' : source === 'acp' && ready ? t(taskNotSent ? 'chat.taskNotSent' : 'chat.readyIdle') : source === 'api' || source === 'acp' ? "Waiting for the agent's session…" : "Waiting for the agent's session file…"}
             </p>
             {waitingFor && (
               <p className="mt-0.5 break-words text-[11px] text-pm-muted opacity-70 ck-chat-waiting-for">{waitingFor}</p>

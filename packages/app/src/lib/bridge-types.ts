@@ -1,5 +1,6 @@
 // Wire types of the Potato Workspace HTTP bridge: projections returned by the Rust side, request/response
 // shapes, the BridgeClient interface and the SSE event union. Pure types; no runtime code.
+import type { LoopKind } from './loop-guard';
 import type {
   AgentContextProfile,
   AgentModelInspection,
@@ -576,7 +577,9 @@ export interface BridgeClient {
 
 /** What the phone shows for a stuck agent (a subset of the loop guard's signal). */
 export interface LoopSignalInfo {
-  kind: string;
+  kind: LoopKind;
+  /** Turns involved (for `stalled`: minutes). */
+  turns: number;
   summary: string;
   evidence_lines?: string[];
 }

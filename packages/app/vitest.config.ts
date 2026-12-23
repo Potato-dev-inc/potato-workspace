@@ -8,7 +8,7 @@ export default defineConfig({
     // `// @vitest-environment jsdom`. Building a jsdom window for every file cost about 40 % of a full run
     // (see docs/DEV-SPEED.md); most of the files never touch the DOM.
     environment: 'node',
-    include: ['src/**/*.test.{ts,tsx}', 'vite-bridge-proxy.test.ts'],
+    include: ['src/**/*.test.{ts,tsx}', 'watch/**/*.test.ts', 'vite-bridge-proxy.test.ts'],
     // vmThreads builds the jsdom window inside a vm context instead of a fresh worker per file, which cut
     // jsdom setup by about two thirds in the sister project. `npm run test:safe` falls back to forks.
     pool: 'vmThreads',

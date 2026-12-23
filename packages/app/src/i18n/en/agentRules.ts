@@ -10,13 +10,16 @@ export const agentRules = {
   'forceYes.warnTitle': 'Turn on Always allow?',
   'forceYes.warnBody':
     'When the agent asks to read, search, change a file in this project or run a plain command, the app answers "Yes, once" for you. Risky or destructive asks, and anything about passwords or logins, still come to you. Fenced files stay fenced. Every answer is written in the audit log.',
+  'forceYes.warnWaiting': 'A question already waiting here is answered the same way, as soon as you turn it on.',
   'forceYes.chipYolo': 'Yolo on',
   'forceYes.chipYoloTip': 'Yolo is on. Even risky asks are answered "Yes, once" for you. Only passwords, keys, logins and fenced files still come to you. Click to go back to plain Always allow.',
+  'forceYes.chipYoloSwitch': 'Yolo on (from Settings)',
+  'forceYes.chipYoloSwitchTip': 'Yolo is on for all {label} chats, set in Settings > Agents. Click to turn it off for this chat only.',
   'forceYes.goYolo': 'Go yolo',
   'forceYes.goYoloTip': 'Let the app answer risky asks too. Read what it does first.',
   'forceYes.yoloWarnTitle': 'Go yolo?',
   'forceYes.yoloWarnBody':
-    'Yolo is Always allow with one more step: asks the risk check did not call plainly safe (not a command the app knows, or not low risk, including commands that may delete or overwrite things) are answered "Yes, once" for you too, without asking you first. Anything about passwords, keys or logins, fenced files, and asks where the agent offered no "allow once" still come to you. It applies to this chat only, and every answer is marked as yolo in the audit log.',
+    'Yolo is Always allow with one more step: asks the risk check did not call plainly safe (not a command the app knows, or not low risk, including commands that may delete or overwrite things) are answered "Yes, once" for you too, without asking you first. Anything about passwords, keys or logins, fenced files, and asks where the agent offered no "allow once" still come to you. A question already waiting here is answered too, as soon as you confirm. It applies to this chat only, and every answer is marked as yolo in the audit log.',
   'forceYes.goYoloConfirm': 'Go yolo',
   'forceYes.turnOn': 'Turn on',
   'forceYes.cancel': 'Cancel',

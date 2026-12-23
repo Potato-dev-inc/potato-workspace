@@ -84,7 +84,7 @@ describe('General: every control renders', () => {
     for (const label of [
       'Default project folder',
       'Theme',
-      'Mode switch animation',
+      'Window switch animation',
       'Discord alerts',
       'Ask before closing a working agent',
       'Warn when an agent seems stuck',
@@ -139,9 +139,9 @@ describe('General: each control saves a partial patch', () => {
     expect(m.env.patches).toEqual([{ theme: 'light' }]);
   });
 
-  it('Mode switch animation defaults to Domino and saves only {mode_switch_animation}', async () => {
+  it('Window switch animation defaults to Domino and saves only {mode_switch_animation}', async () => {
     await mount();
-    const select = byLabel<HTMLSelectElement>(m.host, 'Mode switch animation')!;
+    const select = byLabel<HTMLSelectElement>(m.host, 'Window switch animation')!;
     expect(select.value).toBe('domino');
     expect([...select.options].map((o) => o.textContent)).toEqual(['Domino', 'Ink', 'Off']);
     await pickOption(select, 'ink');
@@ -150,26 +150,26 @@ describe('General: each control saves a partial patch', () => {
     expect(m.env.patches).toEqual([{ mode_switch_animation: 'ink' }, { mode_switch_animation: 'off' }, { mode_switch_animation: 'domino' }]);
   });
 
-  it('Window layout (a window per agent) defaults to Side by side and saves only {individual_window_layout}', async () => {
+  it('Window layout (for Separate windows) defaults to Side by side and saves only {individual_window_layout}', async () => {
     await mount();
-    expect(radio('Window layout (a window per agent)', 'Side by side').getAttribute('aria-checked')).toBe('true');
-    expect([...m.host.querySelectorAll('[aria-label="Window layout (a window per agent)"] [role="radio"]')].map((o) => o.textContent)).toEqual(['Side by side', 'Cascade']);
-    await click(radio('Window layout (a window per agent)', 'Cascade'));
+    expect(radio('Window layout (for Separate windows)', 'Side by side').getAttribute('aria-checked')).toBe('true');
+    expect([...m.host.querySelectorAll('[aria-label="Window layout (for Separate windows)"] [role="radio"]')].map((o) => o.textContent)).toEqual(['Side by side', 'Cascade']);
+    await click(radio('Window layout (for Separate windows)', 'Cascade'));
     await m.rerender();
-    await click(radio('Window layout (a window per agent)', 'Side by side'));
+    await click(radio('Window layout (for Separate windows)', 'Side by side'));
     expect(m.env.patches).toEqual([{ individual_window_layout: 'cascade' }, { individual_window_layout: 'side_by_side' }]);
   });
 
-  it('Window layout (a window per agent) shows the saved choice and sits right after Mode switch animation', async () => {
+  it('Window layout (for Separate windows) shows the saved choice and sits right after Window switch animation', async () => {
     await mount({ settings: { ...makeEnv().settings, individual_window_layout: 'cascade' } });
-    expect(radio('Window layout (a window per agent)', 'Cascade').getAttribute('aria-checked')).toBe('true');
+    expect(radio('Window layout (for Separate windows)', 'Cascade').getAttribute('aria-checked')).toBe('true');
     const text = m.host.textContent ?? '';
-    expect(text.indexOf('Mode switch animation')).toBeLessThan(text.indexOf('Window layout (a window per agent)'));
+    expect(text.indexOf('Window switch animation')).toBeLessThan(text.indexOf('Window layout (for Separate windows)'));
   });
 
-  it('Mode switch animation shows the saved choice and has one Play: the picture', async () => {
+  it('Window switch animation shows the saved choice and has one Play: the picture', async () => {
     await mount({ settings: { ...makeEnv().settings, mode_switch_animation: 'ink' } });
-    expect(byLabel<HTMLSelectElement>(m.host, 'Mode switch animation')!.value).toBe('ink');
+    expect(byLabel<HTMLSelectElement>(m.host, 'Window switch animation')!.value).toBe('ink');
     expect(buttonByText(m.host, 'Preview')).toBeUndefined();
   });
 

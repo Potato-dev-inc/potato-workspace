@@ -80,6 +80,7 @@ export function ReviewDesk({ api = reviewDeskApi, onOpenPane, onClose, renderDet
   const [loadError, setLoadError] = useState('');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
+  const [keysShown, setKeysShown] = useState(false);
   const [notice, setNotice] = useState('');
   // Rows whose throw has started: hidden until the list is read again.
   const [going, setGoing] = useState<ReadonlySet<string>>(() => new Set());
@@ -413,9 +414,10 @@ export function ReviewDesk({ api = reviewDeskApi, onOpenPane, onClose, renderDet
           }}
         />
       )}
-      <p className="ck-rd-keys">
-        {t('r11.rd.keys')}
-      </p>
+      <button type="button" className="ck-btn ck-btn--plain ck-btn--sm ck-rd-keys-btn" aria-expanded={keysShown} title={t('inbox.keyboardShortcuts')} onClick={() => setKeysShown((k) => !k)}>
+        {t('inbox.keys')}
+      </button>
+      {keysShown && <p className="ck-rd-keys">{t('r11.rd.keys')}</p>}
     </section>
   );
 }

@@ -1,6 +1,6 @@
 //! Force yes, Fences and Pins as a chat lives them (`crate::agent_rules` holds the rules and the saved settings).
 //!
-//! * Every permission question that has no card yet goes through [`AcpChat::rule_for`]: a write inside a fence is
+//! * Every new permission question (and, when a level is turned on, every card still waiting) goes through [`AcpChat::rule_for`]: a write inside a fence is
 //!   answered "no" for the person; with Force yes on, a question the risk rules call low risk is answered "allow once".
 //!   Anything else gets its card as before. The chat keeps one quiet line for each answer the app gave.
 //! * The first message of a chat carries the fences and the pinned notes ([`AcpChat::wire_text`]).
@@ -17,8 +17,10 @@ use serde_json::json;
 
 use super::AcpChat;
 use crate::acp::session::AnswerSource;
+use crate::acp::record::YoloBar;
 use crate::acp::state::PermissionWait;
 use crate::agent_rules::{self, fence, force_yes};
+use crate::questions::{self, QuestionState};
 
 /// Per chat: the Force yes switch, whether the rules were said to the agent, and the line to show for each ask the app
 /// answered (by ask number, until the session reports the ask closed).
@@ -26,6 +28,8 @@ use crate::agent_rules::{self, fence, force_yes};
 pub struct ChatRules {
     force_yes: AtomicBool,
     yolo: AtomicBool,
+    /// Why this chat does not follow the agent's Yolo switch (also saved with the conversation).
+    yolo_bar: Mutex<Option<YoloBar>>,
     told: AtomicBool,
     /// The project a chat in a copy belongs to, until the copy is saved with the conversation.
     project_hint: Mutex<Option<String>>,
@@ -45,13 +49,118 @@ pub enum Ruled {
 }
 
 impl AcpChat {
-    /// Whether Force yes is on for this chat.
+    /// Whether Force yes is on for this chat (Yolo from the agent's switch counts: Yolo is Force yes and more).
     pub fn force_yes(&self) -> bool {
-        self.rules.force_yes.load(Ordering::SeqCst)
+        self.rules.force_yes.load(Ordering::SeqCst) || self.yolo_from_switch()
+    }
+
+    /// Yolo is on only because of the agent's switch in Settings. Read live, so the switch counts at once in every chat, warm
+    /// and nested ones too. Never on a borrowed sign-in, on another computer, or in a chat that is barred ([`YoloBar`]).
+    pub fn yolo_from_switch(&self) -> bool {
+        agent_rules::store().yolo_for_agent(&self.agent_id)
+            && !self.rules.yolo.load(Ordering::SeqCst)
+            && self.rules.yolo_bar.lock().is_none()
+            && !self.is_remote()
+            && !self.session.is_read_only()
+            && !self.on_borrowed_sign_in()
+    }
+
+    /// The account this chat signs in with, as saved with the conversation (`None`: the agent's own sign-in).
+    pub fn account(&self) -> Option<String> {
+        self.conversations.as_ref()?.record(&self.pane_id)?.account
+    }
+
+    fn on_borrowed_sign_in(&self) -> bool {
+        self.account().is_some_and(|a| crate::capacity_proxy::is_borrowed(&a))
+    }
+
+    pub fn yolo_bar(&self) -> Option<YoloBar> {
+        *self.rules.yolo_bar.lock()
+    }
+
+    /// This chat stops following the agent's Yolo switch. A stronger reason is never replaced by a weaker one.
+    pub fn bar_yolo_switch(&self, why: YoloBar) {
+        let mut bar = self.rules.yolo_bar.lock();
+        if bar.is_none_or(|now| now < why) {
+            *bar = Some(why);
+            drop(bar);
+            self.save_yolo_bar(Some(why));
+        }
+    }
+
+    pub fn restore_yolo_bar(&self, bar: Option<YoloBar>) {
+        *self.rules.yolo_bar.lock() = bar;
+    }
+
+    fn save_yolo_bar(&self, bar: Option<YoloBar>) {
+        if let Some(conversations) = &self.conversations {
+            conversations.update(&self.pane_id, |r| r.yolo_bar = bar);
+        }
+    }
+
+    /// Forgets that an AGENT had turned Yolo off here; what the person said, and an excluded chat, stay.
+    fn lift_agent_bar(&self) {
+        let mut bar = self.rules.yolo_bar.lock();
+        if *bar == Some(YoloBar::Agent) {
+            *bar = None;
+            drop(bar);
+            self.save_yolo_bar(None);
+        }
+    }
+
+    /// The person's own pick for this chat, which wins over the agent's Yolo switch from now on.
+    pub fn set_level_by_hand(&self, on: bool, yolo: bool) {
+        let from_switch = self.yolo_from_switch();
+        if !(on && yolo) && (self.yolo() || agent_rules::store().yolo_for_agent(&self.agent_id)) {
+            self.bar_yolo_switch(YoloBar::Person);
+        }
+        self.set_force_yes(on);
+        self.set_yolo(on && yolo);
+        if from_switch && !self.yolo() {
+            self.note_yolo_off("You turned Yolo off in a chat session", crate::audit::Who::Desktop);
+        }
+    }
+
+    /// An agent asked for a stricter mode: Yolo is off here at once, back to what a new chat starts with.
+    pub fn agent_turns_yolo_off(&self) {
+        if !self.yolo() {
+            return;
+        }
+        self.bar_yolo_switch(YoloBar::Agent);
+        self.rules.yolo.store(false, Ordering::SeqCst);
+        self.init_rules();
+        self.note_yolo_off("An agent turned Yolo off in a chat session", crate::audit::Who::Agent(self.started_by().unwrap_or_default()));
+    }
+
+    /// The person said yes to an agent's request on its card: Yolo in this one chat, like their own switch on the chat.
+    pub fn allow_yolo(&self) {
+        self.set_level_by_hand(true, true);
+    }
+
+    fn note_yolo_off(&self, summary: &str, who: crate::audit::Who) {
+        crate::audit::record(crate::audit::Kind::AgentRules, who, summary, json!({ "event": "yolo_off", "pane_id": self.pane_id, "agent": self.agent_id }));
+        self.host.state_changed(&self.pane_id, &self.state());
+    }
+
+    /// An agent asks for Yolo: is it on without a new yes? Only when it is on already, or the person's switch for this agent is
+    /// on and it was an agent that had turned it off here.
+    pub fn yolo_without_asking(&self) -> bool {
+        if self.yolo() {
+            return true;
+        }
+        if !agent_rules::store().yolo_for_agent(&self.agent_id) {
+            return false;
+        }
+        self.lift_agent_bar();
+        if self.yolo() {
+            self.host.state_changed(&self.pane_id, &self.state());
+            self.rule_open_cards();
+        }
+        self.yolo()
     }
 
     /// The person's switch (a Tauri command of the app's own window; no bridge route or MCP tool reaches it). It counts
-    /// for questions that come after it: a card that is already open stays the person's to answer.
+    /// at once: turned on, it also answers a permission card that is already waiting (`rule_open_cards`).
     pub fn set_force_yes(&self, on: bool) {
         if self.rules.force_yes.swap(on, Ordering::SeqCst) == on {
             return;
@@ -65,14 +174,17 @@ impl AcpChat {
         // Force yes off ends Yolo with it.
         self.set_yolo(false);
         self.host.state_changed(&self.pane_id, &self.state());
+        if on {
+            self.rule_open_cards();
+        }
     }
 
     /// Whether Yolo (Force yes that also answers risky questions) is on: only ever on together with Force yes.
     pub fn yolo(&self) -> bool {
-        self.rules.yolo.load(Ordering::SeqCst)
+        self.rules.yolo.load(Ordering::SeqCst) || self.yolo_from_switch()
     }
 
-    /// The person's Yolo switch. Needs Force yes on; a fence, a secret and a missing "allow once" still go to the person.
+    /// The person's Yolo switch, counting at once like Force yes. Needs Force yes on; a fence, a secret and a missing "allow once" still go to the person.
     pub fn set_yolo(&self, on: bool) {
         let on = on && self.force_yes();
         if self.rules.yolo.swap(on, Ordering::SeqCst) == on {
@@ -85,6 +197,9 @@ impl AcpChat {
             json!({ "event": if on { "yolo_on" } else { "yolo_off" }, "pane_id": self.pane_id, "agent": self.agent_id }),
         );
         self.host.state_changed(&self.pane_id, &self.state());
+        if on {
+            self.rule_open_cards();
+        }
     }
 
     /// The project this chat belongs to: the original folder of a copy, else the folder the agent works in.
@@ -222,6 +337,49 @@ impl AcpChat {
         }
     }
 
+    /// A level was just turned on: the agent's permission questions that already have a card are judged as a new one
+    /// would be. Only the session's own waits: the app's other cards (consent, ask_user) are never looked at.
+    fn rule_open_cards(&self) {
+        // First, so a wait with no card (or a timed-out one) is not missed.
+        self.reconcile_cards();
+        let now = questions::now_ms();
+        let waits = self.session.pending_permissions();
+        let mut ruled = Vec::new();
+        {
+            let cards = self.cards.lock();
+            for wait in &waits {
+                let Some(card) = cards.get(&wait.ask_id).filter(|c| !c.resolved) else { continue };
+                // The person got there first: their answer is on its way.
+                if !questions::store().get(&card.question_id, now).is_some_and(|q| q.state == QuestionState::Pending) {
+                    continue;
+                }
+                let (title, kind, paths, command) = self.ask_context(wait);
+                let decision = self.rule_for(wait, kind.as_deref(), title.as_deref(), &paths, command.as_deref());
+                // The card is already drawn, so a "why it was left to you" line has nowhere to go.
+                self.rules.left.lock().remove(&wait.ask_id);
+                if let Some(decision) = decision {
+                    ruled.push((decision, card.question_id.clone(), card.options.clone()));
+                }
+            }
+        }
+        for (decision, question_id, options) in ruled {
+            let (ask_id, option_id) = match &decision {
+                Ruled::Already => continue,
+                Ruled::Allow { ask_id, option_id } => (*ask_id, Some(option_id)),
+                Ruled::Deny { ask_id, option_id } => (*ask_id, option_id.as_ref()),
+            };
+            let Some(choice) = option_id.and_then(|id| options.iter().find(|o| &o.option_id == id)) else {
+                self.send_ruled(decision);
+                continue;
+            };
+            // Through the question store, like a click: the first answer wins and the card reads as answered.
+            let sent = questions::store().answer(&question_id, Some(&choice.choice_id), None, ANSWERED_BY_RULES, questions::now_ms());
+            if !sent.is_ok_and(|r| r.accepted) {
+                self.rules.answered.lock().remove(&ask_id);
+            }
+        }
+    }
+
     /// Sends the answer a rule chose. A failed send forgets the line, so the next look decides again.
     pub fn send_ruled(&self, ruled: Ruled) {
         let (ask_id, sent) = match ruled {
@@ -235,6 +393,88 @@ impl AcpChat {
         }
     }
 }
+
+/// The person flipped the Yolo switch of `agent`: its open chats show it at once, and turned on it also answers what waits there.
+pub fn yolo_switch_changed(agent: &str, on: bool) {
+    let chats: Vec<_> = super::CHATS.lock().values().filter(|c| c.agent_id.eq_ignore_ascii_case(agent.trim())).cloned().collect();
+    for chat in chats {
+        if on {
+            chat.lift_agent_bar();
+        }
+        chat.host.state_changed(&chat.pane_id, &chat.state());
+        if chat.yolo_from_switch() {
+            chat.rule_open_cards();
+        }
+    }
+}
+
+thread_local! {
+    static START_BAR: std::cell::Cell<Option<YoloBar>> = const { std::cell::Cell::new(None) };
+}
+
+/// Terminal panes the switches do not reach (another person's computer opened them, a borrowed sign-in, or a caller nobody could
+/// place); a helper started from one is excluded too.
+/// shortcut: in memory, enough while a terminal does not outlive the app; save it with the pane if one ever does.
+static FOREIGN_PANES: once_cell::sync::Lazy<Mutex<std::collections::HashSet<String>>> = once_cell::sync::Lazy::new(Default::default);
+
+/// While alive, every chat this thread starts begins with this bar, before its first turn.
+pub struct StartBar(Option<YoloBar>);
+
+impl StartBar {
+    pub fn enter(bar: Option<YoloBar>) -> Self {
+        StartBar(START_BAR.with(|b| b.replace(bar)))
+    }
+
+    /// This thread serves a request of a computer that is not the person's own.
+    pub fn foreign() -> Self {
+        Self::enter(Some(YoloBar::Excluded))
+    }
+}
+
+impl Drop for StartBar {
+    fn drop(&mut self) {
+        START_BAR.with(|b| b.set(self.0));
+    }
+}
+
+/// Do the Yolo switches stay away from what this pane starts? It is excluded itself, or uses a borrowed sign-in.
+fn excluded_pane(pane: &str) -> bool {
+    FOREIGN_PANES.lock().contains(pane) || super::get(pane).is_some_and(|c| c.yolo_bar() == Some(YoloBar::Excluded) || c.on_borrowed_sign_in())
+}
+
+/// The same for what this thread starts now. An agent's request nobody could place in a pane counts: it cannot be shown to be the
+/// person's own (a pane the caller only claims to be in, `parent`, is no proof).
+fn foreign(parent: Option<&str>) -> bool {
+    START_BAR.with(std::cell::Cell::get) == Some(YoloBar::Excluded)
+        || crate::pty::pane_parent::request_caller_unknown()
+        || parent.is_some_and(excluded_pane)
+        || crate::pty::pane_parent::request_caller().is_some_and(|p| excluded_pane(&p))
+}
+
+pub fn bar_at_start(chat: &AcpChat, parent: Option<&str>) {
+    let bar = if foreign(parent) { Some(YoloBar::Excluded) } else { START_BAR.with(std::cell::Cell::get) };
+    if let Some(bar) = bar {
+        chat.bar_yolo_switch(bar);
+    }
+}
+
+/// A terminal pane was opened on this thread; `borrowed`: with a borrowed sign-in.
+pub fn note_terminal(pane_id: &str, borrowed: bool) {
+    if borrowed || foreign(None) {
+        FOREIGN_PANES.lock().insert(pane_id.to_string());
+    }
+}
+
+/// A run got this terminal. It is opened on a worker thread, so `parent` is the pane saved with the run. A run with none (a headless
+/// caller, a mission) cannot be shown to be the person's own.
+pub fn note_run_terminal(pane_id: &str, parent: Option<&str>) {
+    if parent.is_none_or(excluded_pane) {
+        FOREIGN_PANES.lock().insert(pane_id.to_string());
+    }
+}
+
+/// `answered_by` of a waiting card that a fence or Force yes answered (not the person's own click).
+pub const ANSWERED_BY_RULES: &str = "rules";
 
 /// The start of the context line the card reads (`packages/app/src/lib/decisionCard.ts` has the same words).
 pub const LEFT_PREFIX: &str = "Force yes asked: ";

@@ -15,6 +15,7 @@ mod wire;
 use super::runtime::{self, AgentRunRequest};
 use crate::operations::OperationError;
 use handles::resolve_run_handle;
+pub use list::strip_empty;
 use list::{list_agents, AgentListFilter};
 use parking_lot::Mutex;
 use serde_json::Value;
@@ -102,6 +103,10 @@ pub fn handle_request_as(
         }
         note
     };
+    // The chat lane did not take it: a terminal has no mode the app can set, so it is never quietly dropped.
+    if matches!((method, segments), ("POST", ["agents", "run" | "followup" | "send"])) && serde_json::from_slice::<Value>(body).is_ok_and(|v| v.get("permission_mode").is_some_and(|m| !m.is_null())) {
+        return Some(Err(OperationError::new("PERMISSION_MODE_UNSUPPORTED", "permission_mode works only for agents that run as a chat. This one runs in a terminal, where only the person changes the mode. Nothing was started or sent; call again without permission_mode.", false)));
+    }
     let result = match (method, segments) {
         ("POST", ["agents", "run"]) => match prepared {
             Some(mut request) => {
@@ -261,7 +266,8 @@ pub fn handle_request_as(
             let explicit = query_value(query, "project_path");
             let project = project_path(explicit.as_deref(), query, registry);
             let filter = AgentListFilter::from_query(query);
-            list_agents(&project, session_id, registry, explicit.is_some(), filter)
+            let full = query_value(query, "detail").as_deref() == Some("full");
+            list_agents(&project, session_id, registry, explicit.is_some(), filter, full)
         }
         // `GET /agents/types` is the agent-type listing served by `bridge/routes/mcp.rs`.
         ("GET", ["agents", "types"]) => return None,
@@ -294,7 +300,16 @@ pub fn handle_request_as(
         }
         _ => return None,
     };
-    Some(result)
+    // The mode, effort and model the agent is in now, on every run and list entry (a chat's own view already has them).
+    Some(result.map(|mut value| {
+        if !matches!(segments, ["agents", _, "transcript"]) {
+            crate::acp::chat::mode_report::add_to_result(&mut value);
+        }
+        if matches!(segments, ["agents"]) && query_value(query, "detail").as_deref() != Some("full") {
+            list::slim(&mut value);
+        }
+        value
+    }))
 }
 
 /// The `run_agent` request after the helper rules: structured-result instruction, "Helper agents" visibility,

@@ -629,10 +629,14 @@ pub(super) fn request_session(headers: &str) -> Option<&str> {
         crate::mcp_sessions::note_session_pid(session, pid);
     }
     // The host's own name, only ever a label on a consent card.
-    let client = headers.lines().find_map(|line| {
-        let (key, value) = line.split_once(':')?;
-        key.eq_ignore_ascii_case("x-puppet-master-client").then(|| value.trim())
-    });
+    // The connector sends the new name; the old one is still read for older connectors.
+    let header = |name: &str| {
+        headers.lines().find_map(|line| {
+            let (key, value) = line.split_once(':')?;
+            (key.eq_ignore_ascii_case(name) && !value.trim().is_empty()).then(|| value.trim())
+        })
+    };
+    let client = header("x-potato-workspace-client").or_else(|| header("x-puppet-master-client"));
     if let Some(client) = client {
         crate::mcp_sessions::note_session_client(session, client);
     }
@@ -942,5 +946,20 @@ mod worker_origin_cors_tests {
         let cookie = format!("{from_worker}Cookie: token=abc; pm_token=abc\r\n");
         assert_eq!(mobile_pairing::bearer_token(&cookie), None);
         assert_eq!(mobile_pairing::bearer_token(&format!("{from_worker}Authorization: Bearer abc\r\n")).as_deref(), Some("abc"));
+    }
+}
+
+#[cfg(test)]
+mod client_header_tests {
+    use super::request_session;
+
+    #[test]
+    fn the_client_name_comes_from_the_new_header_or_the_old_one() {
+        let new = request_session("X-Potato-Workspace-Session: hdr-new\r\nX-Potato-Workspace-Client: ChatGPT\r\n").unwrap();
+        assert_eq!(crate::mcp_sessions::session_client_name(new).as_deref(), Some("ChatGPT"));
+        let old = request_session("X-Potato-Workspace-Session: hdr-old\r\nx-puppet-master-client: Cursor\r\n").unwrap();
+        assert_eq!(crate::mcp_sessions::session_client_name(old).as_deref(), Some("Cursor"));
+        let both = request_session("X-Potato-Workspace-Session: hdr-both\r\nx-puppet-master-client: Old\r\nX-Potato-Workspace-Client: New\r\n").unwrap();
+        assert_eq!(crate::mcp_sessions::session_client_name(both).as_deref(), Some("New"));
     }
 }

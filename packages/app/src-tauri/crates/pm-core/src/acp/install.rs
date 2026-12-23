@@ -160,7 +160,7 @@ pub(crate) fn valid_version(version: &str) -> bool {
 }
 
 /// The folder name in `{adapters}/<folder>/...`, if the template is shaped that way.
-fn folder_of(entry_template: &str) -> Option<String> {
+pub(crate) fn folder_of(entry_template: &str) -> Option<String> {
     let rest = entry_template.strip_prefix("{adapters}")?.trim_start_matches(['/', '\\']);
     let folder = rest.split(['/', '\\']).next()?;
     let ok = !folder.is_empty() && folder != "." && folder != ".." && folder.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'));

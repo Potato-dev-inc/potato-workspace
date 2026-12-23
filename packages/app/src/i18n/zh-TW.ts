@@ -54,6 +54,8 @@ import { settingsToolbelt } from './zh-TW/settingsToolbelt';
 import { settingsKeys } from './zh-TW/settingsKeys';
 import { settingsPack } from './zh-TW/settingsPack';
 import { settingsAgentPage } from './zh-TW/settingsAgentPage';
+import { installs } from './zh-TW/installs';
+import { adapterUpdate } from './zh-TW/adapterUpdate';
 import { settingsPreload } from './zh-TW/settingsPreload';
 import { standbyHelpers } from './zh-TW/standbyHelpers';
 import { settingsAgents } from './zh-TW/settingsAgents';
@@ -150,6 +152,8 @@ export const zhTW: Partial<Record<EnglishKey, string>> = {
   ...settingsKeys,
   ...settingsPack,
   ...settingsAgentPage,
+  ...installs,
+  ...adapterUpdate,
   ...settingsPreload,
   ...standbyHelpers,
   ...settingsAgents,

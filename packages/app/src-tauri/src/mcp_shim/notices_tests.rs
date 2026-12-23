@@ -312,6 +312,7 @@ fn the_default_tools_list_stays_under_its_size_budget() {
     end_session();
     let tools = response["result"]["tools"].as_array().unwrap();
     let bytes = response["result"]["tools"].to_string().len();
+    println!("default tools/list: {bytes} bytes");
     assert!(
         bytes <= DEFAULT_LIST_BUDGET_BYTES,
         "default tools/list is {bytes} bytes, budget {DEFAULT_LIST_BUDGET_BYTES}"

@@ -110,6 +110,24 @@ async function type(value: string) {
 }
 
 describe('Chat needs the add-on', () => {
+  it('the picker does not call an agent "ready" while its chat add-on is missing; Terminal does; nothing installs by itself', async () => {
+    const r = addonRig({ labsEnabled: true, addons: [status()] });
+    await mount(r.api);
+    const row = async () => {
+      await act(async () => button(/^Claude$/)!.click());
+      const text = document.querySelector('[role=menuitemradio] .ck-na-item-hint')?.textContent;
+      await act(async () => button(/^Claude$/)!.click());
+      return text;
+    };
+    expect(await row()).toBe('chat needs an add-on');
+    await chooseTerminal();
+    expect(await row()).toBe('ready');
+    expect(r.api.install).not.toHaveBeenCalled();
+    await chooseChat();
+    await r.emit(status({ state: 'installed', version: '0.74.0' }));
+    expect(await row()).toBe('ready');
+  });
+
   it('Chat is the way even before its add-on is installed: the card asks to install it, with the size, and Send waits; Terminal does not ask', async () => {
     const r = addonRig({ labsEnabled: true, addons: [status()] });
     await mount(r.api);

@@ -6,10 +6,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { useAcpStop, type AcpStop } from '../../hooks/useAcpStop';
 import type { CockpitApi } from '../../hooks/useCockpit';
 import { useAcpChatState } from '../../hooks/useAcpChatState';
-import { driveStrip, errorSentence, interruptedStrip, permissionCards, quietStrip, runStrip, stoppedStrip, tauriAcpChatApi, type AcpChatApi } from '../../lib/acpChat';
+import { driveStrip, errorSentence, interruptedStrip, agentOnlyCards, permissionCards, quietStrip, runStrip, stoppedStrip, tauriAcpChatApi, type AcpChatApi } from '../../lib/acpChat';
 import { kindWords, permissionOf } from '../../lib/decisionCard';
 import { DecisionCard, type DecisionAnswer } from './DecisionCard';
 import { AskUserCard, isPlainAsk } from './AskUserCard';
+import { ConsentCard } from '../cockpit/ConsentCard';
 import { AgentAnsweringSwitch } from './AgentAnsweringSwitch';
 import { ErrorCard } from '../common/ErrorCard';
 import { useT } from '../../i18n';
@@ -19,6 +20,7 @@ import { activeLendTo } from '../../lib/lend';
 import { startOnLend } from '../../lib/startOnLend';
 import { useLend } from '../lend/useLend';
 import { pushComposerInsert } from '../../lib/composer-insert';
+import { clearMark } from '../../lib/signInMark';
 import '../../styles/cockpit-acp.css';
 
 export function AcpChatDock({ c, paneId, paneName, api = tauriAcpChatApi, stopper }: { c: CockpitApi; paneId: string; paneName: string; api?: AcpChatApi; /** The Stop the message box shares (PaneView); without it the dock keeps its own. */ stopper?: AcpStop }) {
@@ -111,8 +113,12 @@ export function AcpChatDock({ c, paneId, paneName, api = tauriAcpChatApi, stoppe
       .finally(() => setTakingBack(false));
   };
 
-  const cards = permissionCards(c.asked.questions, paneId, state && !state.closed ? (state.permissions ?? []).map((p) => p.questionId) : []);
+  const listed = permissionCards(c.asked.questions, paneId, state && !state.closed ? (state.permissions ?? []).map((p) => p.questionId) : []);
+  // A minion's ask kept for its agent is in no question list, but whoever opens this chat must be able to answer it.
+  const cards = listed.length > 0 || !state || state.closed ? listed : agentOnlyCards(state, paneId);
   const asks = c.asked.questions.filter((q) => q.pane_id === paneId && isPlainAsk(q));
+  // Another agent asks to loosen this one's permissions, or an outside app asks to take control of it: asked here, in the chat it is about.
+  const modeAsks = c.asked.questions.filter((q) => (q.consent?.action === 'permission_mode' || q.consent?.action === 'control_chat') && q.consent.pane_id === paneId && q.state === 'pending');
   const autoAllow = state && !state.closed ? (state.autoAllow ?? []) : [];
   // "Don't ask again" first tells the chat to remember the kind, then answers; a refusal still lets the answer go.
   const answerCard = (id: string, { choiceId, remember }: DecisionAnswer, kind: string | null) => {
@@ -148,8 +154,13 @@ export function AcpChatDock({ c, paneId, paneName, api = tauriAcpChatApi, stoppe
   const lentSignedOut = lent && state && !state.closed && state.signIn?.needed ? lentSignedOutText(lent, t) : null;
   // The first other agent that can open a visible chat or terminal; none: the card offers only "Sign in again".
   const otherAgent = signIn ? (c.launchEntries ?? []).find((e) => e.type !== signIn.agent && !e.disabled && !e.shell) : undefined;
+  // The agent itself asked for a sign-in: an "I'm signed in" mark the person set (this computer only) is wrong now.
+  const signInAgent = signIn?.agent;
+  useEffect(() => {
+    if (signInAgent) clearMark(signInAgent);
+  }, [signInAgent]);
   const waking = !quiet && strip?.waking ? strip : null;
-  if (cards.length === 0 && asks.length === 0 && !waking && !quiet && !signIn && !lentSignedOut && !stopped && !interrupted && autoAllow.length === 0 && !orphan && !drive && !paused) return null;
+  if (cards.length === 0 && asks.length === 0 && modeAsks.length === 0 && !waking && !quiet && !signIn && !lentSignedOut && !stopped && !interrupted && autoAllow.length === 0 && !orphan && !drive && !paused) return null;
   const keepWaiting = () => {
     api.keepWaiting?.(paneId).catch(() => undefined);
   };
@@ -182,6 +193,9 @@ export function AcpChatDock({ c, paneId, paneName, api = tauriAcpChatApi, stoppe
           />
         );
       })}
+      {modeAsks.slice(0, 1).map((q) => (
+        <ConsentCard key={q.id} q={q} paneName={paneName} now={c.now} onAnswer={(a) => void c.asked.answerQuestion(q.id, a)} />
+      ))}
       {asks.slice(0, 1).map((q) => (
         <AskUserCard key={q.id} q={q} onAnswer={(a) => void c.asked.answerQuestion(q.id, a)} onDismiss={() => void c.asked.dismissQuestion(q.id)} />
       ))}

@@ -2,8 +2,8 @@
 //   - `open(tab?)` from the sidebar, the palette and any deep link ("Settings > Agents > Preload")
 //   - Back and Escape return to the view that was showing before
 //   - Rust asks for it (`cockpit://settings`, or `?view=settings&tab=` when it had to create the window)
-//   - the mode switches to Individual while it is open: it moves to the separate Settings window
-// Individual mode keeps the separate window: there `open` just asks Rust for it.
+//   - the mode switches to Individual while it is open: Settings leaves the screen (Individual's bar has its own button)
+// Individual mode uses the separate Settings window: there `open` just asks Rust for it.
 //
 // The view value and its setter stay in CockpitApp (its `useState`); this hook only borrows them, so it does
 // not care whether that state started as booleans or one union.
@@ -53,8 +53,8 @@ export function useInlineSettings<V extends string>({ mode, view, setView, home,
   // The page the panel shows now: a deep link without a page, and a hand-off to the window, keep it.
   const page = useRef<SettingsPageId>(DEFAULT_SETTINGS_TAB);
   // The latest of everything `open` reads, so `open` itself stays stable for the effects below.
-  const live = useRef({ mode, view, openWindow });
-  live.current = { mode, view, openWindow };
+  const live = useRef({ mode, view, openWindow, home });
+  live.current = { mode, view, openWindow, home };
 
   const open = useCallback(
     (to?: string) => {
@@ -83,11 +83,11 @@ export function useInlineSettings<V extends string>({ mode, view, setView, home,
 
   const back = useCallback(() => setView(before.current), [setView]);
 
-  // The mode switched to Individual with Settings open here: it moves to the Settings window, on the same page.
+  // The mode switched to Individual with Settings open here: leave it. Home, not the remembered view: that one may be
+  // gone by the time the person comes back (a closed chat), and Individual never shows these views anyway.
   useEffect(() => {
     if (mode !== 'individual' || live.current.view !== SETTINGS) return;
-    void live.current.openWindow(page.current);
-    setView(before.current);
+    setView(live.current.home);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, setView]);
 

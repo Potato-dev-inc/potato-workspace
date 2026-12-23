@@ -7,6 +7,7 @@ pub mod adapter_catalog;
 pub mod adapter_health;
 pub mod adapter_keys;
 pub mod adapter_overlay;
+pub mod adapter_update;
 pub mod agent_python;
 pub mod ask_facts;
 pub mod auto_approve;
@@ -49,6 +50,8 @@ pub mod fake_agent;
 mod adapter_health_tests;
 #[cfg(test)]
 mod adapter_key_tests;
+#[cfg(test)]
+mod adapter_update_tests;
 #[cfg(test)]
 mod conversation_tests;
 #[cfg(test)]

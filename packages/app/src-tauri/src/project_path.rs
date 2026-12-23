@@ -69,6 +69,8 @@ pub fn prepare_project_path_coded(path: &Path) -> Result<PathBuf, PrepareError> 
             ))
         })?;
     }
+    // Before the app writes its own files there, or the person's git (and so the agent's changes) lists them.
+    pm_core::git_exclude::ensure_project_storage_excluded(&absolute);
     crate::app_paths::migrate_legacy_project_data(&absolute);
     let storage = crate::event_log::project_storage_dir(&absolute);
     std::fs::create_dir_all(&storage).map_err(|err| {
@@ -320,6 +322,25 @@ mod tests {
         let prepared = prepare_project_path(&root).expect("absolute path should work");
         assert!(prepared.is_absolute());
         assert!(crate::event_log::project_storage_dir(&prepared).is_dir());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_apps_own_files_are_not_changes_in_a_git_project() {
+        let root = std::env::temp_dir().join(format!("pm-prepare-git-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let git = |args: &[&str]| {
+            let out = pm_core::proc_util::hidden_command("git").args(args).current_dir(&root).output().expect("git");
+            assert!(out.status.success(), "git {args:?}");
+            String::from_utf8_lossy(&out.stdout).into_owned()
+        };
+        // A plain folder first: remembering it must not stop the exclusion once it is a repository.
+        prepare_project_path(&root).unwrap();
+        git(&["init", "-q"]);
+        // The second time writes the "imported" marker.
+        prepare_project_path(&root).unwrap();
+        assert!(crate::event_log::project_storage_dir(&root).join(crate::app_paths::IMPORT_MARKER_NAME).is_file());
+        assert_eq!(git(&["status", "--porcelain", "--untracked-files=all"]), "");
         let _ = std::fs::remove_dir_all(&root);
     }
 

@@ -71,6 +71,18 @@ pub struct CopyLink {
     pub store: Option<String>,
 }
 
+/// Why a chat does not follow its agent's Yolo switch (Settings > Agents), weakest first: a stronger reason replaces a weaker one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum YoloBar {
+    /// An agent put the chat in a stricter mode. Ends when an agent asks for Yolo again, or the switch is turned on anew.
+    Agent,
+    /// The person picked this chat's level by hand.
+    Person,
+    /// A read-only run, or a chat another person's computer started (helpers of such a chat too).
+    Excluded,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ConversationRecord {
     /// Ours: the key of the conversation in the app (also the key of its `AcpSession`).
@@ -121,6 +133,9 @@ pub struct ConversationRecord {
     /// The person named it: nothing derived replaces it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub title_user: bool,
+    /// Why this chat does not follow the agent's Yolo switch. Kept, so a restart never turns Yolo on where it was off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub yolo_bar: Option<YoloBar>,
     pub created_ms: u64,
     pub updated_ms: u64,
 }
@@ -238,7 +253,7 @@ mod tests {
             started_as: None,
             as_reason: None,
             account: None,
-            lane_note: None, copy: None, desired_config: Default::default(), title: None, title_user: false,
+            lane_note: None, copy: None, desired_config: Default::default(), title: None, title_user: false, yolo_bar: None,
             created_ms: 1,
             updated_ms: 1,
         }
@@ -371,7 +386,7 @@ mod journal_sweep_tests {
     fn rec(id: &str, state: LastState) -> ConversationRecord {
         ConversationRecord {
             id: id.into(), agent: "codex".into(), session_id: None, cwd: "D:/w".into(), lane: RunLane::Acp,
-            last_known_state: state, terminal_pane: None, notices: Vec::new(), config_options: Vec::new(), started_by: None, parent_pane_id: None, started_as: None, as_reason: None, account: None, lane_note: None, copy: None, desired_config: Default::default(), title: None, title_user: false, created_ms: 1, updated_ms: 1,
+            last_known_state: state, terminal_pane: None, notices: Vec::new(), config_options: Vec::new(), started_by: None, parent_pane_id: None, started_as: None, as_reason: None, account: None, lane_note: None, copy: None, desired_config: Default::default(), title: None, title_user: false, yolo_bar: None, created_ms: 1, updated_ms: 1,
         }
     }
 

@@ -1,9 +1,13 @@
 // The data the Agents list and an agent's page draw: the registered agents, how each stands (installed, signed in)
 // and what the app has proof each can do. Each source fails on its own: no desktop shell means no chips, not no list.
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useHost } from '../../../lib/host/context';
 import { t } from '../../../i18n';
-import { agentCapsApi, type AgentCaps, type AgentCapsApi } from '../../../lib/agentCaps';
+import { useAcpAddons } from '../../../hooks/useAcpAddons';
+import { addonFor, tauriAcpAddonApi, type AcpAddonApi } from '../../../lib/acpAddon';
+import { tauriAcpChatApi, type AcpLaneView } from '../../../lib/acpChat';
+import { canChat, chatWay, type ChatWay } from '../../../lib/chatFirst';
+import { agentCapsApi, terminalOnly, type AgentCaps, type AgentCapsApi } from '../../../lib/agentCaps';
 import { agentHealthApi, agentHealthApiFor, type AgentHealth, type AgentHealthApi, type HealthState } from '../../../lib/agent-health';
 import { useAgentRegistry } from '../../../lib/agentRegistry';
 import { agentReadiness, type AgentReadiness } from '../../../lib/agentReadiness';
@@ -25,6 +29,8 @@ export interface AgentRow {
   /** A deep check is possible (the "Check" button). */
   canTest: boolean;
   caps: AgentCaps | null;
+  /** What choosing Chat leads to; null or absent: not known, so nothing is claimed. */
+  chat?: ChatWay | null;
   /** A deep check of this agent is running right now. */
   checking?: boolean;
 }
@@ -32,13 +38,33 @@ export interface AgentRow {
 export interface AgentRowsApi {
   caps: AgentCapsApi;
   health: AgentHealthApi;
+  /** The same two reads the New agent picker decides by. Absent (another PC, tests): no claim about chat. */
+  lanes?: () => Promise<AcpLaneView>;
+  addons?: AcpAddonApi;
 }
 
 // Looked up when called, so a test (or a screen test that mocks one of these modules in part) never trips on import.
 export const defaultRowsApi: AgentRowsApi = {
   caps: { get: (id) => agentCapsApi.get(id), list: () => agentCapsApi.list(), onChanged: (cb) => agentCapsApi.onChanged(cb) },
   health: { check: () => agentHealthApi.check(), test: (id) => agentHealthApi.test(id) },
+  lanes: () => tauriAcpChatApi.laneGet(),
+  addons: tauriAcpAddonApi,
 };
+
+/** The table with its "Can chat" line taken from `way`. A proven No (the chat stopped answering) stays. */
+export function capsFor(caps: AgentCaps | null, way: ChatWay | null): AgentCaps | null {
+  if (!caps || terminalOnly(caps)) return caps;
+  if (way !== 'chat') return { ...caps, chat: { value: 'unknown', source: 'unknown', proof: '', at: null } };
+  if (caps.chat.value === 'yes' && caps.chat.source !== 'unknown') return caps;
+  return { ...caps, chat: { value: 'yes', source: 'definition', proof: 'a chat is set up', at: caps.chat.at } };
+}
+
+/** The words after a row's standing when choosing Chat would not open a chat right away. */
+export function chatNote(row: Pick<AgentRow, 'installed' | 'caps' | 'chat'>): string | null {
+  if (terminalOnly(row.caps)) return t('agentList.terminalOnly');
+  if (!row.installed) return null;
+  return row.chat === 'terminal' ? t('agentList.needsTerminal') : row.chat === 'addon' ? t('agentList.chatNeedsAddon') : null;
+}
 
 /** How a row stands, from the one place that says it (`agentReadiness`): the same words on the card, its page, the Overview and the rest. */
 export function rowReadiness(row: Pick<AgentRow, 'id' | 'label' | 'installed' | 'state' | 'reason' | 'canTest' | 'checking'>, logins: readonly OwnLogin[] | null, tests: TestMemory): AgentReadiness {
@@ -61,10 +87,20 @@ export function nextStep(row: Pick<AgentRow, 'canTest'>, standing: AgentReadines
 const lastChecked = new Map<string, AgentHealth>();
 
 /** The agents, one row each. Shells are not agents and are left out. */
-export function useAgentRows(given?: AgentRowsApi): { rows: AgentRow[]; refreshCaps: (agentId: string) => void; recheck: (agentId: string) => Promise<void> } {
+export function useAgentRows(given?: AgentRowsApi): { rows: AgentRow[]; refreshCaps: (agentId: string) => void; recheck: (agentId: string) => Promise<void>; refreshChat: () => void } {
   const registry = useAgentRegistry();
   const host = useHost();
-  const api = useMemo<AgentRowsApi>(() => given ?? { ...defaultRowsApi, health: agentHealthApiFor(host) }, [given, host]);
+  // Another PC: its health is its own, and this PC's chat setup says nothing about it.
+  const api = useMemo<AgentRowsApi>(
+    () => given ?? (host.place.kind === 'local' ? { ...defaultRowsApi, health: agentHealthApiFor(host) } : { caps: defaultRowsApi.caps, health: agentHealthApiFor(host) }),
+    [given, host],
+  );
+  const [lanes, setLanes] = useState<AcpLaneView | null>(null);
+  const addons = useAcpAddons(api.addons, !!api.addons);
+  const readLanes = useCallback(() => {
+    api.lanes?.().then(setLanes).catch(() => undefined);
+  }, [api]);
+  useEffect(readLanes, [readLanes]);
   const [health, setHealth] = useState<AgentHealth[]>([]);
   const [checking, setChecking] = useState<string[]>([]);
   const [caps, setCaps] = useState<Record<string, AgentCaps>>({});
@@ -81,6 +117,7 @@ export function useAgentRows(given?: AgentRowsApi): { rows: AgentRow[]; refreshC
       .catch(() => undefined);
     const off = api.caps.onChanged((agentId) => {
       if (!agentId) return;
+      readLanes(); // an agent added or removed changes who can chat
       api.caps
         .get(agentId)
         .then((c) => alive && setCaps((cur) => ({ ...cur, [agentId]: c })))
@@ -90,7 +127,7 @@ export function useAgentRows(given?: AgentRowsApi): { rows: AgentRow[]; refreshC
       alive = false;
       off();
     };
-  }, [api]);
+  }, [api, readLanes]);
 
   const refreshCaps = (agentId: string) => {
     api.caps
@@ -120,6 +157,7 @@ export function useAgentRows(given?: AgentRowsApi): { rows: AgentRow[]; refreshC
       const quick = health.find((x) => x.id === a.id);
       // A deep check made in this window stands in for the quick one; what an older Test said is read by `agentReadiness`.
       const h = !quick || quick.state === 'unchecked' ? (lastChecked.get(a.id) ?? quick) : quick;
+      const way = lanes?.labs_enabled && (!api.addons || addons.loaded) ? chatWay(canChat(lanes, a.id), addonFor(addons.byAgent, a.id)) : null;
       return {
         id: a.id,
         label: a.id === 'cursor_agent' ? 'Cursor' : a.label,
@@ -130,9 +168,14 @@ export function useAgentRows(given?: AgentRowsApi): { rows: AgentRow[]; refreshC
         version: h?.version ?? caps[a.id]?.program_version ?? null,
         loginHint: h?.login_hint ?? null,
         canTest: h?.can_test ?? false,
-        caps: caps[a.id] ?? null,
+        caps: capsFor(caps[a.id] ?? null, way),
+        chat: way,
         checking: checking.includes(a.id),
       };
     });
-  return { rows, refreshCaps, recheck };
+  const refreshChat = () => {
+    readLanes();
+    if (api.addons) void addons.refresh();
+  };
+  return { rows, refreshCaps, recheck, refreshChat };
 }

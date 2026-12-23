@@ -123,6 +123,8 @@ export function useCockpit(): CockpitApi {
   const { paneList, panes, initialReady } = registry;
 
   const [mode, setModeState] = useState<UiMode>('orchestration');
+  // Bumped by every switch request and every mode event; an older answer (startup read, failed request) checks it.
+  const modeSeq = useRef(0);
   const [theme, setTheme] = useState<AppTheme>('dark');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [prompts, setPrompts] = useState<Record<string, PanePrompt | null>>({});
@@ -201,8 +203,15 @@ export function useCockpit(): CockpitApi {
   useEffect(() => {
     let disposed = false;
     let off: (() => void) | undefined;
-    cockpitApi.getUiMode().then((m) => !disposed && setModeState(m)).catch(() => {});
-    void cockpitApi.onModeChanged((e) => setModeState(e.mode)).then((u) => (disposed ? u() : (off = u)));
+    // The startup read can land after a switch has already happened (an event or a click): it must not undo it.
+    const seen = modeSeq.current;
+    cockpitApi.getUiMode().then((m) => !disposed && modeSeq.current === seen && setModeState(m)).catch(() => {});
+    void cockpitApi
+      .onModeChanged((e) => {
+        modeSeq.current++;
+        setModeState(e.mode);
+      })
+      .then((u) => (disposed ? u() : (off = u)));
     loadSettings()
       .then((s) => {
         if (disposed) return;
@@ -397,6 +406,7 @@ export function useCockpit(): CockpitApi {
   const applyMode = useCallback(
     async (next: UiMode) => {
       const prev = mode;
+      const mine = ++modeSeq.current;
       // The click's own timestamp (read before any await), so Rust can log click -> first frame.
       const ev = typeof window !== 'undefined' ? (window.event as Event | undefined) : undefined;
       const clickedMsAgo = ev && Number.isFinite(ev.timeStamp) ? Math.max(0, Math.round(performance.now() - ev.timeStamp)) : 0;
@@ -406,7 +416,8 @@ export function useCockpit(): CockpitApi {
       try {
         await cockpitApi.setUiMode(next, clickedMsAgo);
       } catch (err) {
-        setModeState(prev);
+        // Only when nothing newer happened since: a later click or event already decided the mode.
+        if (modeSeq.current === mine) setModeState(prev);
         notify(errorSentence(err));
       }
     },
@@ -449,7 +460,7 @@ export function useCockpit(): CockpitApi {
     cockpitApi
       .takeIndividualFallback()
       .then((fell) => {
-        if (fell === true && !disposed) notify('You were in Individual mode', { label: 'Switch back', run: () => void applyModeRef.current('individual') });
+        if (fell === true && !disposed) notify(t('minibar.fellBack'), { label: 'Switch back', run: () => void applyModeRef.current('individual') });
       })
       .catch(() => {});
     return () => {

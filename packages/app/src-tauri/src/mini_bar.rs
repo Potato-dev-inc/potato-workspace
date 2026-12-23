@@ -169,34 +169,43 @@ mod runtime {
     /// Show the bar (create it the first time). It never takes focus.
     pub fn show(app: &AppHandle) {
         let app = app.clone();
-        std::thread::spawn(move || {
-            if let Some(window) = app.get_webview_window(LABEL) {
-                if let Some((x, y)) = position(&app) {
-                    let _ = crate::window_layout::own_window::set_position(&window, tauri::LogicalPosition::new(x, y));
-                }
-                let _ = window.show();
-                let _ = window.set_always_on_top(true);
-                let _ = app.emit_to(LABEL, "mini-bar://shown", serde_json::json!({ "toastMs": toast_left() }));
-                return;
+        std::thread::spawn(move || show_now(&app));
+    }
+
+    /// Whether the bar is on screen right now.
+    pub fn is_shown(app: &AppHandle) -> bool {
+        app.get_webview_window(LABEL).is_some_and(|w| w.is_visible().unwrap_or(false))
+    }
+
+    /// `show`, done before it returns. The mode switch uses this one: a bar that appears later from its own thread could
+    /// land after the switch back and stay on screen in the wrong mode.
+    pub fn show_now(app: &AppHandle) {
+        if let Some(window) = app.get_webview_window(LABEL) {
+            if let Some((x, y)) = position(app) {
+                let _ = crate::window_layout::own_window::set_position(&window, tauri::LogicalPosition::new(x, y));
             }
-            let mut builder = WebviewWindowBuilder::new(&app, LABEL, WebviewUrl::App(URL.into()))
-                .title(TITLE)
-                .inner_size(WIDTH, HEIGHT)
-                .resizable(false)
-                .decorations(false)
-                .always_on_top(true)
-                .skip_taskbar(true)
-                .focused(false)
-                .focusable(false)
-                .shadow(true);
-            if let Some((x, y)) = position(&app) {
-                builder = builder.position(x, y);
-            }
-            match builder.build() {
-                Ok(_) => tracing::info!("mini bar opened"),
-                Err(e) => tracing::warn!(error = %e, "mini bar failed to open"),
-            }
-        });
+            let _ = window.show();
+            let _ = window.set_always_on_top(true);
+            let _ = app.emit_to(LABEL, "mini-bar://shown", serde_json::json!({ "toastMs": toast_left() }));
+            return;
+        }
+        let mut builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App(URL.into()))
+            .title(TITLE)
+            .inner_size(WIDTH, HEIGHT)
+            .resizable(false)
+            .decorations(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .focused(false)
+            .focusable(false)
+            .shadow(true);
+        if let Some((x, y)) = position(app) {
+            builder = builder.position(x, y);
+        }
+        match builder.build() {
+            Ok(_) => tracing::info!("mini bar opened"),
+            Err(e) => tracing::warn!(error = %e, "mini bar failed to open"),
+        }
     }
 
     pub fn hide(app: &AppHandle) {
@@ -243,7 +252,7 @@ mod runtime {
     }
 }
 
-pub use runtime::{apply_mode_shortcut, bring_all_to_front, clear_switch, fit, hide, init_mode_shortcut, note_fallback, note_switch, remember_cockpit_monitor, show, take_fallback, toast_left};
+pub use runtime::{apply_mode_shortcut, bring_all_to_front, clear_switch, fit, hide, init_mode_shortcut, note_fallback, note_switch, remember_cockpit_monitor, show, show_now, is_shown, take_fallback, toast_left};
 
 #[cfg(test)]
 mod tests {

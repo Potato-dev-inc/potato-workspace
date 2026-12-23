@@ -2,6 +2,8 @@
 import { invoke } from '@tauri-apps/api/core';
 import { type UnlistenFn } from '@tauri-apps/api/event';
 import { listen } from './events';
+import { emit } from '@tauri-apps/api/event';
+import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import type { UserGesture } from './user-gesture';
 import type { Host } from './host/host';
 import { forHost } from './host/hostApi';
@@ -290,6 +292,22 @@ export const cockpitApi = {
   /** Settings > Appearance > Preview: play the chosen motion over the middle of this screen. */
   modeSwitchPreview: (style: SwitchStyle) => call<void>('mode_switch_preview', { style }),
   onModeSwitch: (cb: (e: SwitchEvent) => void) => on<SwitchEvent>(SWITCH_EVENT, cb),
+  /**
+   * The mini bar's "New": back to One window, on the New agent page. The Settings window is hidden first (leaving the mode
+   * would otherwise carry it into the main window and land there). The page is asked twice: once for a window that is
+   * up, once for one that is still loading.
+   */
+  miniBarNewAgent: async () => {
+    if (!isTauri()) throw new Error('Desktop shell required: mini_bar_new_agent');
+    try {
+      await WebviewWindow.getByLabel('settings').then((w) => w?.hide());
+    } catch {}
+    await invoke<void>('set_ui_mode', { mode: 'orchestration' });
+    const ask = (repeat: boolean) => void emit('cockpit://view', { view: 'newagent', repeat }).catch(() => {});
+    ask(false);
+    // The repeat is for a window still loading; the cockpit ignores it if the person has moved on since the first.
+    setTimeout(() => ask(true), 1500);
+  },
   openCockpit: (paneId?: string) => call<void>('open_cockpit', { paneId }),
   /** The mini bar: bring a pane's pop-out forward. */
   miniBarFocusPane: (paneId: string) => call<void>('mini_bar_focus_pane', { paneId }),
@@ -344,7 +362,7 @@ export const cockpitApi = {
   onModeChanged: (cb: (e: { mode: UiMode }) => void) => on('ui://mode-changed', cb),
   onSelect: (cb: (e: { pane_id: string }) => void) => on('cockpit://select', cb),
   /** Rust (tray "Open Inbox" / "Talk to Fish") asks the cockpit to show a main view. */
-  onView: (cb: (e: { view: string; bot?: string | null }) => void) => on('cockpit://view', cb),
+  onView: (cb: (e: { view: string; bot?: string | null; repeat?: boolean }) => void) => on('cockpit://view', cb),
   /** Rust asks the cockpit to show Settings inline (tray "Settings" in Orchestration mode). */
   onSettingsOpen: (cb: (e: { tab?: string | null }) => void) => on('cockpit://settings', cb),
   /** Rust asks a visible Settings window to move into the cockpit (the mode switched to Orchestration). */

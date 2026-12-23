@@ -113,7 +113,11 @@
    conversation, so it stays in view while the conversation scrolls above it. The docked card keeps its place
    in the flow here (the Terminal tab floats it over the terminal instead). */
 .cockpit .ck-chat-dock {
-  flex: none;
+  /* Shrinks before the message box does: a tall card never pushes the composer off the pane. */
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   background: var(--bg);
   border-top: 1px solid var(--sep);
   /* The same centred column as the messages and the message box. */
@@ -131,6 +135,12 @@
 }
 .cockpit .ck-chat-dock .ck-dock-bar {
   margin: 8px 0;
+}
+/* If the dock has to scroll (very big text), the answers stay at its bottom edge. */
+.cockpit .ck-chat-dock .ib-approval .ib-actions {
+  position: sticky;
+  bottom: 0;
+  background: var(--bg);
 }
 /* The column's gutter replaces the cards' own side margins. */
 .cockpit .ck-chat-dock .ck-dock :is(.ib-dock, .ck-dock-more) {

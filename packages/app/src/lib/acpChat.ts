@@ -27,6 +27,10 @@ export interface AcpPermission {
   askId: number;
   title: string | null;
   toolKind: string | null;
+  /** `agent`: a minion's ask kept for the agent that started it (its question is not listed). */
+  audience?: 'agent' | 'person' | null;
+  /** The option ids the agent that started this chat may pick itself. */
+  agentOptions?: string[];
   /** The question card that stands for it (absent for a moment before it is raised). */
   questionId: string | null;
   options: { id: string; name: string; kind: string }[] | null;
@@ -82,6 +86,8 @@ export interface AcpChatState {
   forceYes?: boolean;
   /** Yolo (only with Force yes on): the app also answers asks the risk check would leave to the person. Secrets and fenced files still come to them. */
   yolo?: boolean;
+  /** Yolo is on only because of the agent's switch in Settings > Agents. */
+  yoloFromSwitch?: boolean;
   /** How many fences the chat's project has. */
   fences?: number;
   /** Tool kinds the person said "don't ask again" for in this chat (memory only; ends with the chat). */
@@ -93,6 +99,8 @@ export interface AcpChatState {
   drive?: AcpDrive | null;
   /** The app closed during a turn (found in the chat journal). The chat says so and offers "Continue" until a new turn starts. */
   interruptedTurn?: boolean;
+  /** The task that started this chat waited for a yes to a looser mode and was never sent (nothing has been said here yet). */
+  taskNotSent?: boolean;
   /** What the person had asked in that turn, so "Continue" can name it. */
   interruptedRequest?: string | null;
   /** How the newest turn ended; null while one runs or before any has ended. */
@@ -543,6 +551,15 @@ export const tauriAcpChatApi: AcpChatApi = acpChatApi(localHost);
  * whatever pane or kind the list says: a far PC's list may not carry them, its chat state always does. */
 export function permissionCards(questions: readonly Question[], paneId: string, named: readonly (string | null)[] = []): Question[] {
   return questions.filter((q) => q.state === 'pending' && ((q.kind === ACP_PERMISSION_KIND && q.pane_id === paneId) || named.includes(q.id)));
+}
+
+/** The cards for the asks the chat's state names as the agent's alone: the same question id and choices, built from the state. */
+export function agentOnlyCards(state: AcpChatState, paneId: string): Question[] {
+  return (state.permissions ?? []).flatMap((p) =>
+    p.audience === 'agent' && p.questionId && p.options?.length
+      ? [{ id: p.questionId, pane_id: paneId, kind: ACP_PERMISSION_KIND, question: p.title ?? '', choices: p.options.map((o) => ({ id: o.id, label: o.name })), allow_free_text: false, urgency: 'high' as const, created_at_ms: p.sinceMs, expires_at_ms: 0, state: 'pending' as const }]
+      : [],
+  );
 }
 
 /** The strip's own words and the message each one is shown as (the view translates; `text` stays English for logic and tests). */

@@ -168,6 +168,13 @@ describe('standby helpers in the sidebar', () => {
     expect(names()).toEqual(['Reviewer']);
   });
 
+  it('Projects view: a standby in a folder with no project group still has a row', async () => {
+    localStorage.setItem('pm.sidebar.groupBy', 'projects');
+    const { api } = fakeApi([helper({ home: null, project: 'D:\nowhere\saved' })]);
+    await show(cockpit([pane('a1', 'idle', 'Agy')]), api);
+    expect(names()).toEqual(['Reviewer']);
+  });
+
   it('the + on the agent row opens the popover; Enter adds a helper with no role, named "<Agent> · <model>"', async () => {
     const { api } = fakeApi([]);
     await show(cockpit([pane('a1', 'idle', 'Right panel rebuild')]), api);

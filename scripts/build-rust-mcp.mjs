@@ -10,7 +10,7 @@ const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 if (process.env.LAB_SKIP_RUST_MCP === '1') process.exit(0);
 const crateDir = join(repoRoot, 'packages', 'app', 'src-tauri');
 const outDir = join(repoRoot, 'packages', 'mcp-server', 'dist');
-const binaryName = process.platform === 'win32' ? 'puppet-master-mcp.exe' : 'puppet-master-mcp';
+const binaryName = process.platform === 'win32' ? 'potato-workspace-mcp.exe' : 'potato-workspace-mcp';
 const profile = process.env.POTATO_WORKSPACE_RUST_MCP_PROFILE === 'debug' ? 'debug' : 'release';
 const cargoBin = join(homedir(), '.cargo', 'bin');
 const cargoExe = join(cargoBin, process.platform === 'win32' ? 'cargo.exe' : 'cargo');
@@ -37,7 +37,7 @@ if (!already) {
   env[pathKey] = `${cargoBin}${sep}${current}`;
 }
 
-const cargoArgs = ['build', '--bin', 'puppet-master-mcp'];
+const cargoArgs = ['build', '--bin', 'potato-workspace-mcp'];
 if (profile === 'release') {
   cargoArgs.push('--release');
 }

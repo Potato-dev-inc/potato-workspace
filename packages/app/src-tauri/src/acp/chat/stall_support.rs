@@ -1,9 +1,13 @@
 //! What the "stuck helper" signal needs from a chat helper: its state, and the three buttons (nudge, stop, respawn).
 //! The signal itself lives in `agent_runs::stall`; nothing here decides what counts as stuck.
 
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
 use serde_json::json;
 
-use super::{get, surface, Readiness, StartDeps};
+use super::helper_answers::{finished_note, wake_note, Ended};
+use super::{get, surface, AcpChat, Readiness, StartDeps};
 use crate::acp::state::Phase;
 use crate::session_chat::ChatItem;
 
@@ -49,38 +53,65 @@ pub(crate) fn quiet_asks() -> Vec<QuietAsk> {
     out
 }
 
-/// One minion chat as the finish-wake looks at it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct NestedRun {
-    pub pane_id: String,
-    pub parent: String,
-    pub name: String,
-    pub working: bool,
-    /// Why the turn is over: "finished" (idle) or "stopped" (the chat ended). `None`: still going or in between.
-    pub settled: Option<&'static str>,
+/// The minion's open question with the options its agent may pick, for the wake-up note.
+pub(crate) fn ask_note(ask: &QuietAsk) -> String {
+    let question = get(&ask.pane_id).and_then(|chat| {
+        let state = chat.state();
+        let found = state["permissions"].as_array()?.iter().find(|p| p["askId"] == json!(ask.ask_id))?;
+        let allowed = found["agentOptions"].as_array().filter(|ids| !ids.is_empty())?;
+        let mut text = found["title"].as_str()?.to_string();
+        for option in found["options"].as_array()?.iter().filter(|o| allowed.contains(&o["id"])) {
+            text.push_str(&format!("\n- {}: {}", option["id"].as_str()?, option["name"].as_str().unwrap_or_default()));
+        }
+        Some((found["questionId"].as_str()?.to_string(), quoted(&ask.name, &text).0))
+    });
+    wake_note(&ask.name, &ask.pane_id, question.as_ref().map(|(id, text)| (id.as_str(), text.as_str())))
 }
 
-pub(crate) fn nested_runs() -> Vec<NestedRun> {
-    let mut out = Vec::new();
-    for chat in super::all() {
+/// Text a helper wrote, for its agent's eyes: secrets masked, cut to what a note between agents may hold, fenced as data.
+/// The bool: it is all there.
+fn quoted(name: &str, text: &str) -> (String, bool) {
+    let clean = crate::redact::text(text).into_inner();
+    let whole = clean.chars().count() <= super::spin_off::MAX_CHARS;
+    (crate::context_pack::fence(name, &surface::cut(&clean, super::spin_off::MAX_CHARS)), whole)
+}
+
+/// One look at the helpers in `chats`: the agent above is woken once for a turn it is still owed (`owed.rs`), with one note for
+/// all of its helpers that ended since the last look.
+pub(crate) fn wake_finished(chats: &[Arc<AcpChat>]) {
+    let mut ended: BTreeMap<String, Vec<(&Arc<AcpChat>, u64)>> = BTreeMap::new();
+    for chat in chats {
         let Some(parent) = chat.nested_under() else { continue };
-        if chat.is_closed() {
+        let settled = matches!(chat.session().snapshot().phase, Phase::Idle | Phase::Dormant | Phase::Exited);
+        if chat.is_closed() || !settled || chat.background_unsettled() || !get(&parent).is_some_and(|p| p.readiness() == Readiness::Ready || p.can_steer()) {
             continue;
         }
-        let phase = chat.session().snapshot().phase;
-        let settled = match phase {
-            Phase::Idle => Some("finished"),
-            Phase::Exited => Some("stopped"),
-            _ => None,
-        };
-        out.push(NestedRun { pane_id: chat.pane_id().to_string(), parent, name: chat.label().to_string(), working: phase == Phase::Working, settled });
+        if let Some(turn) = chat.take_owed() {
+            ended.entry(parent).or_default().push((chat, turn));
+        }
     }
-    out
+    for (parent, helpers) in ended {
+        let note = finished_note(&helpers.iter().map(|(chat, turn)| ended_as(chat, *turn)).collect::<Vec<_>>());
+        if !wake_parent(&parent, &note) {
+            helpers.iter().for_each(|(chat, turn)| chat.owe_again(*turn));
+        }
+    }
 }
 
-/// The agent of the minion is a chat (an ACP pane that is still open).
-pub(crate) fn parent_is_chat(parent: &str) -> bool {
-    get(parent).is_some_and(|chat| !chat.is_closed())
+fn ended_as(chat: &AcpChat, turn: u64) -> Ended {
+    let snapshot = chat.session().snapshot();
+    let status = surface::status_of(&snapshot);
+    // A newer turn's words are not this turn's answer, and checks still have to run (when the agent reads the result).
+    let answer = (snapshot.turn == turn && chat.checks_configured() == 0).then(|| {
+        let (reply, problem) = surface::last_turn(&chat.items());
+        if status == "failed" { problem.or(reply) } else { reply }
+    });
+    let how = match status {
+        "failed" => "failed",
+        "cancelled" => "was stopped",
+        _ => "finished",
+    };
+    Ended { name: chat.label().to_string(), handle: chat.pane_id().to_string(), how, answer: answer.flatten().map(|text| quoted(chat.label(), &text)) }
 }
 
 /// The agent of the minion is a chat that is between turns (nobody waits on the minion through a tool).
@@ -88,13 +119,13 @@ pub(crate) fn parent_idle(parent: &str) -> bool {
     get(parent).is_some_and(|chat| chat.readiness() == Readiness::Ready)
 }
 
-/// Sends the app-written wake-up note to the minion's agent: as the next message when it is idle, into the turn when it
-/// works and takes text. `false`: it could not go now (the next look tries again).
+/// Sends the app-written wake-up note to the minion's agent: as the next message when it is idle (a turn the agent above it, if
+/// any, is owed), into the turn when it works and takes text. `false`: it could not go now (the next look tries again).
 pub(crate) fn wake_parent(parent: &str, text: &str) -> bool {
     let Some(chat) = get(parent) else { return false };
     match chat.steer(text) {
         Some(result) => result.is_ok(),
-        None if chat.readiness() == Readiness::Ready => chat.send_quiet(text, &[]).is_ok(),
+        None if chat.readiness() == Readiness::Ready => chat.send_quiet(text, &[]).map(|_| chat.owe_turn()).is_ok(),
         None => false,
     }
 }
@@ -115,7 +146,7 @@ pub(crate) fn stop(pane_id: &str) -> Result<(), String> {
     chat.cancel().map(|_| ()).map_err(|e| e.to_string())
 }
 
-/// The body of the `run_agent` call that repeats this helper: same agent, task, model and folder.
+/// The body of the `run_agent` call that repeats this helper: same agent, task, model, folder, account and read-only.
 pub(crate) fn respawn_body(pane_id: &str, default_folder: &str) -> Option<serde_json::Value> {
     let chat = get(pane_id)?;
     let task = chat.items().into_iter().find_map(|item| match item {
@@ -129,6 +160,8 @@ pub(crate) fn respawn_body(pane_id: &str, default_folder: &str) -> Option<serde_
         "project_path": folder,
         "task": task,
         "model": model,
+        "account": chat.account(),
+        "read_only": chat.session().is_read_only(),
         "lane": "acp",
         "background": true,
         "keep_pane": true,
@@ -139,11 +172,17 @@ pub(crate) fn respawn_body(pane_id: &str, default_folder: &str) -> Option<serde_
 /// Respawn: starts a fresh chat helper for the same task and model (under the same caller), then closes the stuck one.
 /// Returns the new handle.
 pub(crate) fn respawn(pane_id: &str, default_folder: &str, deps: &StartDeps) -> Result<String, String> {
+    respawn_with(pane_id, default_folder, deps, &surface::Live)
+}
+
+pub(super) fn respawn_with(pane_id: &str, default_folder: &str, deps: &StartDeps, lookup: &dyn surface::LaneLookup) -> Result<String, String> {
     let old = get(pane_id).ok_or_else(|| "NOT_FOUND: this chat is gone".to_string())?;
     let body = respawn_body(pane_id, default_folder).ok_or_else(|| "NOT_FOUND: the task of this helper was not found".to_string())?;
     let session = old.started_by();
     let bytes = serde_json::to_vec(&body).map_err(|e| e.to_string())?;
-    let reply = surface::intercept("POST", &["agents", "run"], "", &bytes, deps, session.as_deref()).ok_or_else(|| "The fresh helper could not be started.".to_string())?;
+    // What kept the agent's Yolo switch away from the stuck one holds for the fresh one, from its first turn.
+    let _bar = super::rules::StartBar::enter(old.yolo_bar());
+    let reply = surface::intercept_noted_with("POST", &["agents", "run"], "", &bytes, deps, session.as_deref(), lookup).0.ok_or_else(|| "The fresh helper could not be started.".to_string())?;
     let view = reply.map_err(|e| format!("{}: {}", e.code, e.message))?;
     let handle = view.get("handle").and_then(|v| v.as_str()).ok_or_else(|| "The fresh helper has no handle.".to_string())?.to_string();
     // Same "Started by" line as the stuck one.

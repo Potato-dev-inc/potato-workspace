@@ -225,6 +225,8 @@ pub fn handle(who: &Caller<'_>, svc: &dyn Services, asks: &Asks, method: &str, t
             }
         }
     }
+    // What another person's PC starts here never follows this person's Yolo switches.
+    let _foreign = (!who.marked).then(crate::acp::chat::rules::StartBar::foreign);
     match (method, segs) {
         ("GET", ["me"]) => reply(200, json!({ "level": level.as_str(), "name": svc.name(), "asked": asks.pending_for(who.node, who.now_ms), "you": calls_files::link_device_id(who.node), "own": who.marked })),
         ("GET", ["sessions"]) => svc.sessions(),

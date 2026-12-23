@@ -133,6 +133,70 @@ fn windows_owner(peer: &Peer) -> Option<u32> {
     None
 }
 
+/// The owner of the client end AND when that connection was created (Windows FILETIME, 100 ns since 1601), from the
+/// module table (`TCP_TABLE_OWNER_MODULE_ALL`). A process that started after the connection was created cannot be the one
+/// that made it: its pid was reused. `None`: not shown, or not Windows.
+#[cfg(windows)]
+pub fn owner_with_created(peer: &Peer) -> Option<(u32, u64)> {
+    use std::net::IpAddr;
+
+    // MIB_TCPROW_OWNER_MODULE: six u32, the creation time, sixteen u64 of module info.
+    #[repr(C)]
+    struct Row {
+        state: u32,
+        local_addr: u32,
+        local_port: u32,
+        remote_addr: u32,
+        remote_port: u32,
+        pid: u32,
+        created: i64,
+        modules: [u64; 16],
+    }
+    #[link(name = "iphlpapi")]
+    extern "system" {
+        fn GetExtendedTcpTable(table: *mut core::ffi::c_void, size: *mut u32, order: i32, family: u32, class: u32, reserved: u32) -> u32;
+    }
+    const AF_INET: u32 = 2;
+    const TCP_TABLE_OWNER_MODULE_ALL: u32 = 8;
+    const ERROR_INSUFFICIENT_BUFFER: u32 = 122;
+    let (IpAddr::V4(client), IpAddr::V4(server)) = (peer.remote.ip(), peer.local.ip()) else { return None };
+    let row_size = std::mem::size_of::<Row>();
+    // A u64 buffer keeps the rows aligned (the first row starts after the 8-byte count).
+    let mut words: Vec<u64> = vec![0; 4096];
+    for _ in 0..4 {
+        let mut size = (words.len() * 8) as u32;
+        // SAFETY: `words` holds `size` writable bytes; the call fills it or reports the size it needs.
+        let code = unsafe { GetExtendedTcpTable(words.as_mut_ptr().cast(), &mut size, 0, AF_INET, TCP_TABLE_OWNER_MODULE_ALL, 0) };
+        if code == ERROR_INSUFFICIENT_BUFFER {
+            words = vec![0; (size as usize).div_ceil(8) + 64];
+            continue;
+        }
+        if code != 0 {
+            return None;
+        }
+        let count = (words[0] & 0xFFFF_FFFF) as usize;
+        if 8 + count * row_size > words.len() * 8 {
+            return None;
+        }
+        let port = |raw: u32| u16::from_be((raw & 0xFFFF) as u16);
+        let addr = |raw: u32| std::net::Ipv4Addr::from(u32::from_be(raw));
+        let base = words.as_ptr().cast::<u8>();
+        for n in 0..count {
+            // SAFETY: `count` rows of `row_size` bytes start at offset 8 (checked above); the buffer is 8-aligned, as `Row` needs.
+            let row = unsafe { &*(base.add(8 + n * row_size) as *const Row) };
+            if addr(row.local_addr) == client
+                && port(row.local_port) == peer.remote.port()
+                && addr(row.remote_addr) == server
+                && port(row.remote_port) == peer.local.port()
+            {
+                return Some((row.pid, row.created.max(0) as u64));
+            }
+        }
+        return None;
+    }
+    None
+}
+
 /// Who is on the other end of a connection.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Who {

@@ -31,6 +31,15 @@ struct Lookup {
     opts: String,
     /// The definition says the terminal is no way out (`chat_only`).
     chat_only: bool,
+    /// Settings > Agents > Show terminals.
+    terminals: bool,
+}
+
+impl Lookup {
+    /// The fake agent's second id (`id=` in its options).
+    fn alias(&self) -> Option<&str> {
+        self.opts.split(';').find_map(|pair| pair.strip_prefix("id="))
+    }
 }
 
 impl LaneLookup for Lookup {
@@ -38,8 +47,8 @@ impl LaneLookup for Lookup {
         self.labs
     }
     fn config_for(&self, agent: &str) -> Option<AgentConfig> {
-        ((agent == "fake" || (agent == "opencode" && self.major.is_some())) && self.definition).then(|| {
-            let mut cfg = agents(&self.opts, &self.dir).0["fake"].as_ref().clone();
+        ((agent == "fake" || self.alias() == Some(agent) || (agent == "opencode" && self.major.is_some())) && self.definition).then(|| {
+            let mut cfg = agents(&self.opts, &self.dir).0[self.alias().filter(|a| *a == agent).unwrap_or("fake")].as_ref().clone();
             cfg.chat_only = self.chat_only;
             cfg
         })
@@ -52,6 +61,9 @@ impl LaneLookup for Lookup {
     }
     fn opencode_major(&self) -> Option<u32> {
         self.major
+    }
+    fn terminals_shown(&self) -> bool {
+        self.terminals
     }
 }
 
@@ -72,7 +84,7 @@ impl Fx {
         std::fs::create_dir_all(&dir).unwrap();
         let conversations = conversations_in(&dir, opts);
         let deps = deps_for(&dir, &conversations);
-        let lookup = Lookup { dir: dir.clone(), labs: true, definition: true, installed: true, saved: None, major: None, opts: opts.to_string(), chat_only: false };
+        let lookup = Lookup { dir: dir.clone(), labs: true, definition: true, installed: true, saved: None, major: None, opts: opts.to_string(), chat_only: false, terminals: true };
         Fx { dir, deps, lookup, _conversations: conversations }
     }
 
@@ -148,6 +160,22 @@ fn it_falls_back_to_the_terminal_and_says_why() {
         assert!(note.reason.contains(reason), "{name}: {}", note.reason);
         assert_eq!(fx.panes(), 0, "{name}: no chat was started");
     }
+}
+
+#[test]
+fn with_show_terminals_off_nothing_falls_back_to_the_terminal() {
+    let mut fx = Fx::new();
+    fx.lookup.terminals = false;
+    let view = answer(fx.run(json!({ "lane": "terminal" })));
+    assert_eq!(view["lane_used"], "acp", "{view}");
+    // A chat that cannot take the model is an error, not a terminal run; a missing add-on says why.
+    let (reply, note) = fx.run(json!({ "model": "no-such-model-1017" }));
+    assert!(note.is_none());
+    assert_eq!(reply.expect("the chat answers").expect_err("an error").code, "UNKNOWN_MODEL");
+    fx.lookup.installed = false;
+    let (reply, note) = fx.run(json!({}));
+    assert!(note.is_none());
+    assert_eq!(reply.expect("refused").expect_err("an error").code, "TERMINALS_OFF");
 }
 
 #[test]
@@ -572,6 +600,19 @@ fn an_agent_with_no_read_only_chat_is_never_started_read_only_and_the_refusal_sa
 }
 
 #[test]
+fn a_chat_an_agent_closed_can_still_be_inspected_with_its_whole_result() {
+    let fx = Fx::new();
+    let view = answer(fx.run(json!({})));
+    let handle = handle_of(&view);
+    let closed = fx.call("POST", &["agents", "close"], json!({ "handle": handle }));
+    assert_eq!(closed["pane_open"], false);
+    assert!(get(&handle).is_none(), "the chat itself is gone");
+    let read = fx.call("GET", &["agents", &handle], json!({}));
+    assert_eq!((read["result"].clone(), read["pane_open"].clone()), (view["result"].clone(), json!(false)));
+    assert!(read["result"].as_str().is_some_and(|text| !text.is_empty()), "{read}");
+}
+
+#[test]
 fn verified_is_true_only_when_a_check_passed_and_otherwise_says_why() {
     let fx = Fx::new();
     let view = answer(fx.run(json!({})));
@@ -642,4 +683,442 @@ fn a_minion_started_with_keep_pane_false_closes_when_finished_and_nothing_else_d
     // A standby's own chat never closes (the rule on its own, since a seat needs a whole pool to set up).
     assert!(!super::surface::closes_when_done(&json!({ "keep_pane": false, "started": minion }), true));
     assert!(super::surface::closes_when_done(&json!({ "keep_pane": false, "started": minion }), false));
+}
+
+// ---- permission_mode: an agent may tighten, only the person loosens --------------------------------------------
+
+fn error(outcome: Outcome) -> OperationError {
+    outcome.0.expect("a chat took it").expect_err("refused")
+}
+
+fn follow_as(fx: &Fx, body: Value) -> Result<Value, OperationError> {
+    intercept("POST", &["agents", "followup"], "", body.to_string().as_bytes(), &fx.deps, Some("session-A")).expect("a chat's route")
+}
+
+fn mode_cards(pane: &str) -> Vec<crate::questions::Question> {
+    let now = crate::questions::now_ms();
+    crate::questions::store().list_pending(now).into_iter().filter(|q| q.consent.as_ref().is_some_and(|c| c.action == "permission_mode" && c.pane_id.as_deref() == Some(pane))).collect()
+}
+
+fn person_says(question: &str, choice: &str) {
+    let resolution = crate::questions::store().answer(question, Some(choice), None, "desktop", crate::questions::now_ms()).unwrap();
+    // What the app's answer hook does (`engine_hooks`).
+    crate::agent_authority::consent::on_resolved(&resolution.question);
+}
+
+#[test]
+fn a_stricter_mode_applies_at_once_and_an_unknown_one_lists_what_there_is() {
+    let fx = Fx::with_opts("modes=1");
+    let view = answer(fx.run_as(json!({ "permission_mode": "plan", "task": "mode" }), Some("session-A")));
+    assert_eq!(view["result"], "mode:plan", "set before the task ran: {view}");
+    assert_eq!((view["permission_mode"]["id"].as_str(), view["permission_mode"]["name"].as_str()), (Some("plan"), Some("Plan")));
+    let handle = handle_of(&view);
+    // Back to the person's default, and the name the picker shows works too. No task: only the mode changes.
+    let back = follow_as(&fx, json!({ "handle": handle, "permission_mode": "Default" })).unwrap();
+    assert_eq!(back["permission_mode"]["id"], "default");
+    assert_eq!(back["turn"], view["turn"], "no turn was started");
+    assert!(mode_cards(&handle).is_empty());
+
+    let unknown = follow_as(&fx, json!({ "handle": handle, "task": "mode", "permission_mode": "god" })).unwrap_err();
+    assert_eq!(unknown.code, "UNKNOWN_PERMISSION_MODE");
+    assert_eq!(unknown.context["available"][2]["id"], "bypassPermissions", "{unknown:?}");
+    let panes = fx.panes();
+    assert_eq!(error(fx.run_as(json!({ "permission_mode": "god" }), Some("session-A"))).code, "UNKNOWN_PERMISSION_MODE");
+    assert_eq!(fx.panes(), panes, "no chat is left behind by a mode that does not exist");
+    assert_eq!(error(fx.run_as(json!({ "permission_mode": "plan", "read_only": true }), Some("session-A"))).code, "INVALID_ARGUMENT");
+    let none = Fx::new();
+    assert_eq!(error(none.run_as(json!({ "permission_mode": "plan", "lane": "acp" }), Some("session-A"))).code, "PERMISSION_MODE_UNSUPPORTED");
+}
+
+#[test]
+fn a_looser_mode_waits_for_the_person_and_runs_nothing_meanwhile() {
+    let fx = Fx::with_opts("modes=1");
+    let body = json!({ "permission_mode": "bypassPermissions", "task": "mode", "idempotency_key": "loose-1" });
+    let waiting = error(fx.run_as(body.clone(), Some("session-A")));
+    assert_eq!(waiting.code, "CONSENT_PENDING", "{waiting:?}");
+    assert!(waiting.message.contains("Waiting for the person"), "{}", waiting.message);
+    assert_eq!(waiting.context["permission_mode"], json!({ "requested": "bypassPermissions", "in_effect": "default" }));
+    let handle = waiting.context["handle"].as_str().unwrap().to_string();
+    let chat = get(&handle).expect("the chat stays: the card is in it");
+    assert_eq!(chat.session().snapshot().turn, 0, "no task ran");
+    assert_eq!(chat.permission_modes().unwrap().current, "default");
+    let cards = mode_cards(&handle);
+    assert_eq!(cards.len(), 1);
+    assert_eq!(cards[0].consent.as_ref().unwrap().target, "Bypass permissions");
+
+    // The caller cannot answer it: not with answer_prompt (the person's switch on or off), not over the bridge.
+    chat.set_agent_answering(true);
+    let own = intercept("POST", &["agents", "answer"], "", json!({ "handle": handle, "prompt_id": cards[0].id, "choice": "allow_once" }).to_string().as_bytes(), &fx.deps, Some("session-A")).unwrap();
+    assert_eq!(own.unwrap_err().code, "AGENT_ANSWER_NEEDS_PERSON");
+    let http = crate::questions::routes::handle("POST", &["questions", &cards[0].id, "answer"], &json!({ "choice_id": "allow_once" }), Some("session-A"), false, &|| {}).unwrap();
+    assert_eq!(http.unwrap_err().0, 403);
+    // Neither can Always allow or Yolo, turned on in that very chat while the card waits.
+    chat.set_force_yes(true);
+    chat.set_yolo(true);
+    assert_eq!((mode_cards(&handle).len(), chat.permission_modes().unwrap().current.as_str()), (1, "default"));
+    chat.set_force_yes(false);
+    // Asking again is the same card, still nothing.
+    assert_eq!(follow_as(&fx, json!({ "handle": handle, "task": "mode", "permission_mode": "bypassPermissions" })).unwrap_err().code, "CONSENT_PENDING");
+    assert_eq!((mode_cards(&handle).len(), chat.session().snapshot().turn), (1, 0));
+
+    person_says(&cards[0].id, "allow_once");
+    assert_eq!((chat.permission_modes().unwrap().current.as_str(), chat.session().snapshot().turn), ("bypassPermissions", 0), "Allow switches it at once and starts nothing");
+    // The very same call again goes on in the chat it started.
+    let panes = fx.panes();
+    let view = answer(fx.run_as(body, Some("session-A")));
+    assert_eq!((view["handle"].as_str(), fx.panes()), (Some(handle.as_str()), panes));
+    assert_eq!(view["result"], "mode:bypassPermissions", "{view}");
+    assert_eq!(view["permission_mode"]["id"], "bypassPermissions");
+
+    // That yes was for one switch: after tightening, loosening asks again. A no leaves the mode as it was.
+    follow_as(&fx, json!({ "handle": handle, "permission_mode": "plan" })).unwrap();
+    let again = follow_as(&fx, json!({ "handle": handle, "permission_mode": "bypassPermissions" })).unwrap_err();
+    assert_eq!(again.code, "CONSENT_PENDING");
+    person_says(again.context["consent_id"].as_str().unwrap(), "deny");
+    assert_eq!(follow_as(&fx, json!({ "handle": handle, "task": "mode", "permission_mode": "bypassPermissions" })).unwrap_err().code, "CONSENT_DENIED");
+    assert_eq!(chat.permission_modes().unwrap().current, "plan");
+}
+
+#[test]
+fn every_entry_reads_back_the_live_mode_and_says_when_a_looser_one_waits_for_the_person() {
+    let fx = Fx::with_opts("modes=1");
+    let view = answer(fx.run_as(json!({ "permission_mode": "plan", "task": "mode" }), Some("session-A")));
+    let handle = handle_of(&view);
+    let chat = get(&handle).unwrap();
+    let mode = &view["permission_mode"];
+    assert_eq!((mode["id"].as_str(), mode["name"].as_str()), (Some("plan"), Some("Plan")));
+    assert!(mode["allows"].as_str().unwrap().contains("changes nothing"), "{mode}");
+    assert_eq!(mode["offered"][2]["id"], "bypassPermissions");
+    assert_eq!(view["permission_change_pending"], false);
+    assert!(view.get("effort").is_some() && view.get("model").is_some(), "{view}");
+
+    // The person switches it in the app's picker: the next read says so (no cached copy).
+    chat.set_config(&chat.permission_modes().unwrap().option_id, "default").unwrap();
+    assert_eq!(super::surface::view(&chat)["permission_mode"]["id"], "default");
+    // A list entry and a run entry get the same live fields from the pane id.
+    let mut list = json!({ "workers": [{ "worker_id": handle, "handle": handle, "pane_id": handle, "model": "stale" }] });
+    super::mode_report::add_to_result(&mut list);
+    assert_eq!(list["workers"][0]["permission_mode"]["id"], "default");
+    assert_ne!(list["workers"][0]["model"], "stale", "the live model wins when the agent reports one");
+
+    // A looser request waits for the person: pending says which mode, until they answer.
+    let waiting = follow_as(&fx, json!({ "handle": handle, "permission_mode": "bypassPermissions" })).unwrap_err();
+    assert_eq!(waiting.code, "CONSENT_PENDING");
+    let shown = super::surface::view(&chat);
+    assert_eq!(shown["permission_change_pending"], true, "{shown}");
+    assert_eq!(shown["permission_change_requested"]["id"], "bypassPermissions");
+    assert_eq!(shown["permission_mode"]["id"], "default", "still the old mode while it waits");
+    person_says(waiting.context["consent_id"].as_str().unwrap(), "allow_once");
+    let after = super::surface::view(&chat);
+    assert_eq!((after["permission_change_pending"].clone(), after["permission_mode"]["id"].clone()), (json!(false), json!("bypassPermissions")));
+    assert!(after.get("permission_change_requested").is_none());
+}
+
+#[test]
+fn an_agent_that_is_not_a_chat_says_plainly_that_no_mode_applies() {
+    let mut run = json!({ "handle": "terminal-1", "pane_id": "terminal-1", "status": "running", "model": "m" });
+    super::mode_report::add_to_result(&mut run);
+    assert_eq!(run["permission_mode"]["id"], Value::Null);
+    assert!(run["permission_mode"]["note"].as_str().unwrap().contains("No permission mode applies"), "{run}");
+    assert_eq!((run["permission_change_pending"].clone(), run["model"].clone()), (json!(false), json!("m")));
+}
+
+#[test]
+fn no_agent_can_answer_its_way_into_a_looser_mode() {
+    let fx = Fx::new();
+    let view = answer(fx.run_as(json!({ "task": "permkind switch_mode", "wait_ms": 20000 }), Some("session-A")));
+    assert_eq!(view["status"], "waiting_input", "{view}");
+    assert_eq!(view["prompt"]["agent_options"], json!(["reject_once"]), "{view}");
+    let handle = handle_of(&view);
+    // Even with "let agents answer" on for this chat.
+    get(&handle).unwrap().set_agent_answering(true);
+    let reply = |choice: &str| intercept("POST", &["agents", "answer"], "", json!({ "handle": handle, "prompt_id": view["prompt"]["prompt_id"], "choice": choice }).to_string().as_bytes(), &fx.deps, Some("session-A")).unwrap();
+    assert_eq!(reply("allow_once").unwrap_err().code, "AGENT_ANSWER_NEEDS_PERSON");
+    reply("reject_once").expect("a no is always the agent's");
+}
+
+#[test]
+fn the_same_key_twice_at_once_starts_one_chat() {
+    let fx = Fx::new();
+    let (a, b) = std::thread::scope(|s| {
+        let first = s.spawn(|| answer(fx.run_as(json!({ "idempotency_key": "dup-k", "background": true }), Some("sess"))));
+        let second = s.spawn(|| answer(fx.run_as(json!({ "idempotency_key": "dup-k", "background": true }), Some("sess"))));
+        (first.join().unwrap(), second.join().unwrap())
+    });
+    assert_eq!(fx.panes(), 1, "a retry that arrives while the chat is starting must not start another");
+    assert_eq!(a["handle"], b["handle"]);
+}
+
+#[test]
+fn a_retry_after_the_chat_closed_itself_says_so_and_starts_nothing() {
+    let fx = Fx::new();
+    let first = answer(fx.run_as(json!({ "idempotency_key": "done-k", "keep_pane": false }), Some("sess")));
+    assert_eq!(first["pane_open"], false, "the run closed its pane when it finished: {first}");
+    let again = answer(fx.run_as(json!({ "idempotency_key": "done-k", "keep_pane": false }), Some("sess")));
+    assert_eq!(again["handle"], first["handle"]);
+    assert_eq!(again["status"], "closed");
+    assert_eq!(fx.panes(), 0, "no second chat");
+}
+
+// ---- the watch page sees a connector's chat ----------------------------------------------------------------------
+
+struct NoSink;
+impl pm_core::session_chat::watch::Sink for NoSink {
+    fn send(&self, _: &str, _: Vec<pm_core::session_chat::ChatItem>, _: bool) {}
+}
+
+/// What the app serves, minus the Tauri handle: the whitelist and the feed builder of `watch_page`, over this test's registry.
+struct ChatSource {
+    registry: std::sync::Arc<parking_lot::Mutex<crate::pty::PaneRegistry>>,
+    watchers: pm_core::session_chat::watch::Watchers,
+}
+
+impl crate::watch_page::serve::Source for ChatSource {
+    fn known_pane(&self, id: &str) -> bool {
+        crate::watch_page::is_watchable(id)
+    }
+    fn feed(&self, pane: &str, since: Option<u64>, lang: pm_core::session_chat::watch_feed::Lang) -> Value {
+        crate::watch_page::feed_with(&self.registry, &self.watchers, pane, since, lang)
+    }
+}
+
+struct SameUser;
+impl crate::watch_page::owner::SameUser for SameUser {
+    fn verdict(&self, _: &crate::companion::peer::Peer) -> crate::watch_page::owner::Verdict {
+        crate::watch_page::owner::Verdict::Same
+    }
+}
+
+fn http_get(port: u16, path: &str, language: &str) -> (u16, String) {
+    use std::io::{Read, Write};
+    let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream.set_read_timeout(Some(std::time::Duration::from_secs(10))).unwrap();
+    write!(stream, "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAccept-Language: {language}\r\nConnection: close\r\n\r\n").unwrap();
+    let mut text = String::new();
+    let _ = stream.read_to_string(&mut text);
+    let status = text.split(' ').nth(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+    (status, text.split_once("\r\n\r\n").map(|(_, b)| b.to_string()).unwrap_or_default())
+}
+
+#[test]
+fn a_chat_the_connector_started_is_watched_through_the_real_listener_until_it_closes() {
+    use crate::watch_page::{serve, guard};
+    crate::engine_hooks::install();
+    let fx = Fx::new();
+    let panes = std::sync::Arc::new(crate::commands::session_chat::RegistryPanes(fx.deps.registry.clone()));
+    let source = ChatSource { registry: fx.deps.registry.clone(), watchers: pm_core::session_chat::watch::Watchers::new(std::sync::Arc::new(NoSink), panes) };
+    let listener = serve::Listener::start(serve::Config { port: 0, dist: None, source: std::sync::Arc::new(source), owner: std::sync::Arc::new(SameUser) }).unwrap();
+    let port = listener.port();
+    // "The setting is on": the app's address is this listener.
+    crate::watch_page::TEST_BASE.with(|b| *b.borrow_mut() = Some(format!("http://127.0.0.1:{port}")));
+
+    // A chat the person started in the app is never watchable and has no link.
+    let mine = answer(fx.run_as(json!({}), None));
+    assert!(mine.get("watch_url").is_none(), "{mine}");
+    let mine_id = mine["handle"].as_str().unwrap().to_string();
+    assert_eq!(http_get(port, &format!("/watch/{mine_id}"), "en").0, 404);
+
+    // A chat the connector started carries the link, in the first answer and in a follow-up.
+    let started = answer(fx.run_as(json!({ "task": "stream 2 password=hunter2hunter2" }), Some("session-watch")));
+    let handle = started["handle"].as_str().unwrap().to_string();
+    let url = format!("http://127.0.0.1:{port}/watch/{handle}");
+    assert_eq!(started["watch_url"], json!(url));
+    let again = fx.call("POST", &["agents", "followup"], json!({ "handle": handle, "task": "stream 1", "wait_ms": 20000 }));
+    assert_eq!(again["watch_url"], json!(url));
+
+    let (status, page) = http_get(port, &format!("/watch/{handle}"), "en");
+    assert_eq!((status, page.contains("<div id=\"root\">")), (200, true), "{page}");
+    // The feed is the chat's items, read by the same reader the phone uses, and redacted.
+    let mut feed = Value::Null;
+    for _ in 0..50 {
+        let (status, body) = http_get(port, &format!("/watch/{handle}/feed"), "en");
+        assert_eq!(status, 200);
+        assert!(!body.contains("hunter2hunter2"), "a secret left the app: {body}");
+        feed = serde_json::from_str(&body).unwrap();
+        if feed["items"].as_array().is_some_and(|i| i.len() >= 2) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    assert_eq!(feed["available"], true, "{feed}");
+    assert!(feed["items"].as_array().unwrap().iter().any(|i| i["text"].as_str().is_some_and(|t| t.contains("stream 2") && t.contains("[REDACTED]"))), "{feed}");
+
+    // Closed: no link, and the same plain 404 as for an id nobody ever had.
+    crate::pty::registry_kill_pane_and_wait(&fx.deps.registry, &handle, Some("test")).unwrap();
+    assert_eq!(crate::watch_page::url_for(&handle), None);
+    let (status, body) = http_get(port, &format!("/watch/{handle}"), "en");
+    assert_eq!((status, body.as_str()), (404, guard::NOT_AVAILABLE_EN));
+    assert_eq!(http_get(port, &format!("/watch/{handle}/feed"), "zh-TW").1, guard::NOT_AVAILABLE_ZH);
+    let (_, never) = http_get(port, "/watch/00000000-0000-0000-0000-000000000000", "en");
+    assert_eq!(never, guard::NOT_AVAILABLE_EN);
+    drop(listener);
+}
+
+// ---- Yolo: the person's switch for an agent, and an agent asking for it ---------------------------------------------
+
+const RISKY: &str = "permwith execute cmd:rm -rf /";
+
+/// An agent id of its own per test: the saved switches are one store.
+fn yolo_fx(opts: &str) -> (Fx, String) {
+    let agent = format!("yolo-{}", uuid::Uuid::new_v4().simple());
+    (Fx::with_opts(&format!("id={agent};{opts}")), agent)
+}
+
+#[test]
+fn the_agents_yolo_switch_covers_helpers_and_their_helpers_but_not_a_read_only_run() {
+    use crate::pty::pane_parent::RequestCaller;
+    let (fx, agent) = yolo_fx("modes=1;read_only=ask");
+    crate::commands::agent_rules_set_yolo_agent(agent.clone(), true).unwrap();
+    let helper = answer(fx.run_as(json!({ "agent_type": agent, "task": RISKY }), Some("session-A")));
+    assert!(helper["result"].as_str().unwrap().contains("option:allow_once"), "{helper}");
+    assert_eq!((helper["permission_mode"]["id"].clone(), helper["permission_mode"]["source"].clone(), helper["permission_mode"]["agent_mode"].clone()), (json!("yolo"), json!("agent_setting"), json!("default")));
+    let nested = {
+        let _caller = RequestCaller::enter(Some(handle_of(&helper)));
+        answer(fx.run_as(json!({ "agent_type": agent, "task": RISKY }), Some("session-B")))
+    };
+    assert!(nested["result"].as_str().unwrap().contains("option:allow_once"), "{nested}");
+
+    let reading = answer(fx.run_as(json!({ "agent_type": agent, "task": "stream 1", "read_only": true }), Some("session-A")));
+    assert!(!get(&handle_of(&reading)).unwrap().yolo());
+
+    // An agent may tighten at once, and take the person's own setting up again, with no card.
+    let handle = handle_of(&helper);
+    let strict = follow_as(&fx, json!({ "handle": handle, "permission_mode": "default" })).unwrap();
+    assert_eq!(strict["permission_mode"]["id"], "default");
+    assert!(!get(&handle).unwrap().yolo());
+    assert_eq!(follow_as(&fx, json!({ "handle": handle, "permission_mode": "yolo" })).unwrap()["permission_mode"]["id"], "yolo");
+    assert!(mode_cards(&handle).is_empty());
+    crate::commands::agent_rules_set_yolo_agent(agent, false).unwrap();
+    assert!(!get(&handle).unwrap().yolo());
+}
+
+#[test]
+fn run_agent_with_yolo_works_normally_until_the_person_allows_that_one_chat() {
+    // An agent with no modes of its own.
+    let fx = Fx::new();
+    let view = answer(fx.run_as(json!({ "permission_mode": "yolo", "task": RISKY, "lane": "acp" }), Some("session-A")));
+    assert_eq!((view["status"].clone(), view["permission_change_pending"].clone(), view["permission_change_requested"]["id"].clone()), (json!("waiting_input"), json!(true), json!("yolo")), "{view}");
+    let handle = handle_of(&view);
+    let chat = get(&handle).unwrap();
+    assert!(!chat.yolo() && !chat.force_yes());
+    let other = get(&handle_of(&answer(fx.run_as(json!({ "task": "stream 1" }), Some("session-A"))))).unwrap();
+
+    let cards = mode_cards(&handle);
+    assert_eq!(cards.len(), 1);
+    let (card, info) = (&cards[0], cards[0].consent.as_ref().unwrap());
+    assert_eq!((info.op.as_deref(), info.target.as_str(), info.risk.as_deref()), (Some("yolo"), "Yolo", Some("high")));
+    assert!(info.text.as_deref().unwrap().contains("Fake agent") && info.folder.is_some(), "{info:?}");
+    assert!(card.question.contains("Yolo") && card.context.as_deref().unwrap().contains("not proof"), "{card:?}");
+    assert_eq!(card.choices.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["allow_once", "deny"], "there is no always");
+    assert!(crate::questions::store().answer(&card.id, Some("always"), None, "desktop", crate::questions::now_ms()).is_err());
+
+    // No agent can answer it.
+    chat.set_agent_answering(true);
+    let own = intercept("POST", &["agents", "answer"], "", json!({ "handle": handle, "prompt_id": card.id, "choice": "allow_once" }).to_string().as_bytes(), &fx.deps, Some("session-A")).unwrap();
+    assert_eq!(own.unwrap_err().code, "AGENT_ANSWER_NEEDS_PERSON");
+    let http = crate::questions::routes::handle("POST", &["questions", &card.id, "answer"], &json!({ "choice_id": "allow_once" }), Some("session-A"), false, &|| {}).unwrap();
+    assert_eq!(http.unwrap_err().0, 403);
+    assert!(!chat.yolo());
+
+    person_says(&card.id, "allow_once");
+    assert!(chat.yolo() && !other.yolo(), "that one chat only");
+    assert!(crate::test_support::wait::wait_until(30, || chat.readiness() == super::Readiness::Ready), "the question that waited is answered");
+    let shown = super::surface::view(&chat);
+    assert_eq!((shown["permission_mode"]["id"].clone(), shown["permission_mode"]["source"].clone(), shown["permission_change_pending"].clone()), (json!("yolo"), json!("this_chat"), json!(false)));
+    // Off at once with no card; on again needs a new yes.
+    follow_as(&fx, json!({ "handle": handle, "permission_mode": "default" })).unwrap();
+    assert!(!chat.yolo() && !chat.force_yes());
+    assert_eq!(follow_as(&fx, json!({ "handle": handle, "permission_mode": "yolo" })).unwrap()["permission_change_pending"], true);
+    assert!(!chat.yolo());
+}
+
+#[test]
+fn followup_with_yolo_changes_nothing_on_no_answer_a_no_or_a_card_that_ran_out() {
+    let fx = Fx::with_opts("modes=1");
+    let handle = handle_of(&answer(fx.run_as(json!({ "task": "stream 1" }), Some("session-A"))));
+    let chat = get(&handle).unwrap();
+    let asked = follow_as(&fx, json!({ "handle": handle, "permission_mode": "Yolo", "task": "mode" })).unwrap();
+    assert_eq!((asked["result"].clone(), asked["permission_mode"]["id"].clone(), asked["permission_change_pending"].clone()), (json!("mode:default"), json!("default"), json!(true)), "{asked}");
+    follow_as(&fx, json!({ "handle": handle, "permission_mode": "yolo" })).unwrap();
+    assert_eq!(mode_cards(&handle).len(), 1, "asking again is the same card");
+
+    // Ran out: no yes is left behind, and the next ask is a new card.
+    let first = mode_cards(&handle)[0].id.clone();
+    crate::questions::store().expire(&first, crate::questions::now_ms());
+    assert!(!chat.yolo());
+    follow_as(&fx, json!({ "handle": handle, "permission_mode": "yolo" })).unwrap();
+    let second = mode_cards(&handle)[0].id.clone();
+    assert_ne!(first, second);
+    person_says(&second, "deny");
+    assert_eq!(follow_as(&fx, json!({ "handle": handle, "permission_mode": "yolo", "task": "mode" })).unwrap_err().code, "CONSENT_DENIED");
+    assert!(!chat.yolo() && mode_cards(&handle).is_empty());
+
+    // Dismissed is a no too.
+    let handle = handle_of(&answer(fx.run_as(json!({ "task": "stream 1", "permission_mode": "yolo" }), Some("session-A"))));
+    let gone = crate::questions::store().dismiss(&mode_cards(&handle)[0].id, crate::questions::now_ms()).unwrap();
+    crate::agent_authority::consent::on_resolved(&gone.question);
+    assert_eq!(follow_as(&fx, json!({ "handle": handle, "permission_mode": "yolo" })).unwrap_err().code, "CONSENT_DENIED");
+    assert!(!get(&handle).unwrap().yolo());
+}
+
+#[test]
+fn no_agent_route_names_the_saved_yolo_switch() {
+    fn scan(dir: &std::path::Path, found: &mut Vec<String>) {
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                scan(&path, found);
+            } else if path.extension().is_some_and(|e| e == "rs") && !path.to_string_lossy().contains("tests") {
+                let text = std::fs::read_to_string(&path).unwrap();
+                if ["yolo_agent", "yolo_for_agent", "yolo_switch_changed"].iter().any(|word| text.contains(word)) {
+                    found.push(path.strip_prefix(env!("CARGO_MANIFEST_DIR")).unwrap().to_string_lossy().replace('\\', "/"));
+                }
+            }
+        }
+    }
+    let mut found = Vec::new();
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    scan(&root.join("src"), &mut found);
+    scan(&root.join("crates"), &mut found);
+    found.sort();
+    // The chat that reads it, the store, a host test (in its file's test module), the window's command and its registration: no bridge route, tool or far row.
+    assert_eq!(found, [
+        "crates/pm-core/src/acp/chat/rules.rs",
+        "crates/pm-core/src/agent_rules/data.rs",
+        "crates/potato-host/src/services/chat.rs",
+        "src/commands/agent_rules.rs",
+        "src/lib.rs",
+    ]);
+    assert!(!crate::commands::agent_rules_effective("claude".into(), None).to_string().contains("yolo"));
+}
+
+#[test]
+fn a_respawned_helper_keeps_read_only_the_account_and_what_kept_yolo_off() {
+    use super::stall_support::{respawn_body, respawn_with};
+    use pm_core::acp::record::YoloBar;
+    let (fx, agent) = yolo_fx("read_only=ask");
+    crate::commands::agent_rules_set_yolo_agent(agent.clone(), true).unwrap();
+    let start = |read_only: bool| get(&handle_of(&answer(fx.run_as(json!({ "agent_type": agent, "task": "stream 1", "read_only": read_only }), Some("session-A"))))).unwrap();
+    let again = |old: &super::AcpChat| get(&respawn_with(old.pane_id(), "", &fx.deps, &fx.lookup).unwrap()).unwrap();
+
+    let reading = again(&start(true));
+    assert!(reading.session().is_read_only() && !reading.yolo());
+
+    let by_hand = start(false);
+    by_hand.set_level_by_hand(false, false);
+    let by_hand = again(&by_hand);
+    assert_eq!((by_hand.yolo(), by_hand.yolo_bar()), (false, Some(YoloBar::Person)));
+
+    let barred = start(false);
+    barred.bar_yolo_switch(YoloBar::Excluded);
+    assert!(!again(&barred).yolo());
+    assert!(again(&start(false)).yolo(), "one the switch reached still follows it");
+
+    // A borrowed one asks for the same account again (this test program has no lend to start it with, so nothing starts instead).
+    let lent = start(false);
+    fx._conversations.update(lent.pane_id(), |r| r.account = Some("lend:g1".into()));
+    assert_eq!(respawn_body(lent.pane_id(), "").unwrap()["account"], "lend:g1");
+    assert!(respawn_with(lent.pane_id(), "", &fx.deps, &fx.lookup).is_err());
+    assert!(!lent.is_closed(), "the stuck one is kept when no fresh one could start");
+    crate::commands::agent_rules_set_yolo_agent(agent, false).unwrap();
 }

@@ -14,7 +14,7 @@
 //!   one app-data root per process.
 //! - `what_broke_it` (`what_broke_it_e2e.rs`): the What broke it scenarios. They take their own lock; the app-data
 //!   root is whichever of the two sets it first (a temp folder either way).
-//! - `hook_emitter` (`hook_emitter.rs`): fail-open tests of the real `puppet-master-mcp hook` exe. No feature needed.
+//! - `hook_emitter` (`hook_emitter.rs`): fail-open tests of the real `potato-workspace-mcp hook` exe. No feature needed.
 //!
 //! Cargo's automatic discovery of `tests/*.rs` is off (`autotests = false`), or every `fake_tui_*.rs` file would
 //! also be built and linked again as a test binary of its own.

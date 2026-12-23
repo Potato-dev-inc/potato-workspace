@@ -2,6 +2,7 @@
 // mode's Settings; in Orchestration mode Settings opens inside the cockpit instead (components/cockpit/SettingsView).
 // Closing it closes only this window; the Rust side hides it and the app keeps running in the tray.
 import { useEffect, useMemo, useRef } from 'react';
+import { useSettingsEscape } from './lib/useSettingsEscape';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { SettingsPanel } from './components/SettingsPanel';
 import { SignInAgainHost } from './components/signin/SignInAgainHost';
@@ -10,11 +11,22 @@ import type { SettingsPageId } from './components/settings/model';
 import { useProjectPath } from './hooks/useProjectPath';
 import { cockpitApi } from './lib/cockpit-api';
 import { settingsEntryTarget } from './lib/settings-target';
+import { resolveSettingsTab } from './lib/settings-entry';
 import { useComfortRoot } from './lib/comfort/root';
 import { t } from './i18n';
 import { setWhatsNewRemote } from './whatsnew/store';
 // The Connect page (Individual mode's Settings window draws it) is styled by the cockpit's scoped rules.
 import './styles/cockpit.css';
+
+const LAST_PAGE_KEY = 'potato.settings.lastPage';
+
+function rememberedPage(): SettingsPageId | null {
+  try {
+    return resolveSettingsTab(localStorage.getItem(LAST_PAGE_KEY));
+  } catch {
+    return null;
+  }
+}
 
 export default function SettingsApp() {
   useEffect(() => {
@@ -27,9 +39,14 @@ export default function SettingsApp() {
     return () => setWhatsNewRemote(false);
   }, []);
   const target = useMemo(() => settingsEntryTarget(window.location.search), []);
-  const initialTab = target.page;
+  // A window opened with no page named (the bar's gear) comes back on the page used last.
+  const named = useMemo(() => /[?&](tab|row)=/.test(window.location.search), []);
+  const initialTab = named ? target.page : (rememberedPage() ?? target.page);
   const { projectPath, setProjectPath } = useProjectPath();
   const page = useRef<SettingsPageId>(initialTab);
+  const host = useRef<HTMLDivElement>(null);
+  // Escape closes this window like its Close button (the Rust side hides it; the bar stays).
+  useSettingsEscape(host, () => void getCurrentWindow().close());
 
   // The mode switched to Orchestration while this window is open: Rust says so (only to a visible window) and
   // Settings moves into the cockpit on the page shown here. `open_settings` in Orchestration mode shows it
@@ -53,7 +70,7 @@ export default function SettingsApp() {
   }, []);
 
   return (
-    <>
+    <div ref={host} style={{ display: 'contents' }}>
       <SettingsPanel
         open
         withConnect
@@ -62,6 +79,11 @@ export default function SettingsApp() {
         initialRow={target.row}
         onPageChange={(p) => {
           page.current = p;
+          try {
+            localStorage.setItem(LAST_PAGE_KEY, p);
+          } catch {
+            /* storage unavailable: the window just opens on the default page next time */
+          }
         }}
         projectPath={projectPath}
         onProjectPathChange={setProjectPath}
@@ -73,6 +95,6 @@ export default function SettingsApp() {
       <BringChatsHost standalone />
       {/* "Sign in again" in Settings > Accounts: a small sheet here, the sign-in runs in a hidden pane. */}
       <SignInAgainHost />
-    </>
+    </div>
   );
 }

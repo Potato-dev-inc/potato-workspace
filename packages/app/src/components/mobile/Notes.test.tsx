@@ -24,7 +24,7 @@ afterEach(() => {
 describe('phone notes', () => {
   it('StuckNote says the agent looks stuck and gives the summary', async () => {
     await act(async () => {
-      root.render(<StuckNote signal={{ kind: 'repeated_error', summary: 'the same error 4 times' }} />);
+      root.render(<StuckNote signal={{ kind: 'repeated_error', turns: 4, summary: 'the same error 4 times' }} />);
     });
     const note = host.querySelector('[role="note"]') as HTMLElement;
     expect(note).not.toBeNull();

@@ -208,12 +208,20 @@ impl Tool {
             }
         }
         let input = if self.diffs.is_empty() { self.raw_input.as_ref().and_then(bound_input) } else { bound_input(&diff_input(&self.diffs)) };
-        let summary = if self.title.trim().is_empty() { self.kind.clone() } else { cut_to(self.title.trim(), MAX_SUMMARY_CHARS) };
+        let mut summary = if self.title.trim().is_empty() { self.kind.clone() } else { cut_to(self.title.trim(), MAX_SUMMARY_CHARS) };
+        let mut name = view_name(&self.kind);
+        // Claude's adapter does not know its PowerShell tool (kind "other", titled "PowerShell"): it is a command like any other.
+        if self.kind == "other" && summary == "PowerShell" {
+            name = "run".to_string();
+            if let Some(command) = self.raw_input.as_ref().and_then(crate::acp::ask_facts::command_in) {
+                summary = cut_to(&command, MAX_SUMMARY_CHARS);
+            }
+        }
         ChatItem::ToolCall {
             id: format!("t:{}", self.call_id),
             at: Some(at.to_string()),
             call_id: self.call_id.clone(),
-            name: view_name(&self.kind),
+            name,
             summary,
             detail: ToolDetail { input, paths, writes: matches!(self.kind.as_str(), "edit" | "delete" | "move"), helper: false },
         }
@@ -1157,6 +1165,16 @@ fn notice_words(raw: &Value) -> Option<String> {
 mod editing_files_tests {
     use super::*;
     use crate::acp::types::{ToolCall, ToolStatus};
+
+    /// The shape the founder's journal holds.
+    #[test]
+    fn claudes_powershell_call_reads_as_the_command_it_runs() {
+        let mut tool = Tool::new("p");
+        tool.title = "PowerShell".into();
+        tool.raw_input = Some(serde_json::json!({ "command": "python -m pip install x", "description": "Install x" }));
+        let ChatItem::ToolCall { name, summary, .. } = tool.call_item("t") else { panic!("a call") };
+        assert_eq!((name.as_str(), summary.as_str()), ("run", "python -m pip install x"));
+    }
 
     #[test]
     fn counts_the_files_the_running_turn_edits_once_each() {

@@ -66,7 +66,7 @@ export interface AttentionInput {
   /** Detected prompt per pane (desktop only): supplies the risk of an approval. */
   prompts?: Readonly<Record<string, { risk?: { level: string } | null } | null | undefined>>;
   /** Live (pending, not expired) questions. */
-  questions?: ReadonlyArray<{ id: string; pane_id?: string; created_at_ms?: number; consent?: unknown; kind?: string; limit?: unknown }>;
+  questions?: ReadonlyArray<{ id: string; pane_id?: string; created_at_ms?: number; consent?: { action?: string; pane_id?: string }; kind?: string; limit?: unknown }>;
   /** Panes the loop guard flagged. Unknown panes are ignored. */
   stuckPaneIds?: ReadonlyArray<string>;
   /** Ask-bar answers nobody saw yet. */
@@ -107,7 +107,8 @@ export function deriveNeedsYou(input: AttentionInput): NeedsYouItem[] {
   for (const q of input.questions ?? []) {
     const paneId = q.pane_id && known.has(q.pane_id) ? q.pane_id : undefined;
     // A consent card is not a question the agent asked: it is a decision about the agent.
-    if (q.consent) items.push({ id: `consent:${q.id}`, kind: 'consent', risk: 'high', since: q.created_at_ms });
+    // A permission-mode ask belongs to the chat it would loosen, so that chat's row says it needs the person.
+    if (q.consent) items.push({ id: `consent:${q.id}`, kind: 'consent', risk: 'high', since: q.created_at_ms, paneId: (q.consent.action === 'permission_mode' || q.consent.action === 'control_chat') && known.has(q.consent.pane_id ?? '') ? q.consent.pane_id : undefined });
     else if (q.kind === 'budget') items.push({ id: `budget:${q.id}`, kind: 'budget', paneId, since: q.created_at_ms });
     else if (q.limit) items.push({ id: `limit:${q.id}`, kind: 'limit', paneId, since: q.created_at_ms });
     else items.push({ id: `question:${q.id}`, kind: 'question', paneId, since: q.created_at_ms });

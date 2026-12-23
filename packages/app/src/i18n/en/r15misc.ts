@@ -23,6 +23,7 @@ export const r15misc = {
   'r15.canary.noVersion': 'Could not read the version of {name}.',
   'r15.canary.noLimit': '{name} has no version limit set.',
   'r15.chip.extra': 'Extra',
+  'r15.chip.extraHigh': 'Extra high',
   'r15.chip.minimal': 'Minimal',
   'r15.dur.sec': '{n}s',
   'r15.dur.minSec': '{m}m {s}s',

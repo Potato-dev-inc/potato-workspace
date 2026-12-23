@@ -1150,6 +1150,34 @@ fn an_effort_the_agent_does_not_offer_is_an_error() {
     assert!(error.message.contains("low"), "it lists what the agent offers: {}", error.message);
 }
 
+#[test]
+fn the_effort_from_the_shell_is_where_a_chat_starts_and_a_pick_replaces_it() {
+    struct Shell(&'static str);
+    impl crate::acp::config::HostEnv for Shell {
+        fn var(&self, name: &str) -> Option<std::ffi::OsString> {
+            (name == "FAKE_EFFORT").then(|| self.0.into())
+        }
+        fn which(&self, _: &str) -> Option<PathBuf> {
+            None
+        }
+        fn adapters_dir(&self) -> PathBuf {
+            "adapters".into()
+        }
+        fn homes_dir(&self) -> PathBuf {
+            "homes".into()
+        }
+    }
+    let rig = Rig::with("", |cfg| cfg.effort_env = "FAKE_EFFORT".into());
+    let effort = || crate::acp::chat::surface::view(&rig.chat)["effort"].clone();
+    let own = effort();
+    crate::acp::chat::default_model::apply_env_effort(&rig.chat, &Shell("auto"));
+    assert_eq!(effort(), own, "a value the agent does not offer changes nothing");
+    crate::acp::chat::default_model::apply_env_effort(&rig.chat, &Shell("low"));
+    assert_eq!(effort(), "low");
+    rig.chat.apply_choices(None, Some("high")).expect("the fake agent offers it");
+    assert_eq!(effort(), "high", "what is picked in the app wins");
+}
+
 // ---- waiting: background work and prompt stability ---------------------------------------------------------------
 
 impl Rig {

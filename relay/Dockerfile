@@ -1,4 +1,4 @@
-# The Puppet Master team relay (relay/server) in a container.
+# The Potato Workspace team relay (relay/server) in a container.
 #
 #   docker build -t pm-relay relay          # from the repository root
 #   docker run -d --name pm-relay --restart unless-stopped -p 127.0.0.1:8787:8787 -v pm-relay-data:/data pm-relay

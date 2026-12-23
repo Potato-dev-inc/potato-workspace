@@ -38,6 +38,9 @@ impl EngineHooks for AppHooks {
     fn agent_terminals_stop_all(&self) {
         crate::agent_terminals::stop_all();
     }
+    fn pane_forgotten(&self, pane_id: &str) {
+        crate::watch_page::forget(pane_id);
+    }
     fn pane_removed(&self) {
         crate::pane_windows::notify_pane_removed();
     }

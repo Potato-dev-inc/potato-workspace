@@ -87,7 +87,7 @@ export const LAYOUT: Record<SectionId, LayoutGroup[]> = {
     { group: 'How helpers run', rows: ['helper-default-models', 'keep-helpers-open', 'close-helpers-with-agent'] },
     { group: 'Limits', rows: ['most-helpers-at-once', 'stuck-helper-minutes'] },
     { group: 'Crews', rows: ['crews-page'] },
-    { group: 'Let agents ask each other', rows: ['agent-pack'] },
+    { group: 'Let agents ask each other', rows: ['agent-pack', 'watch-page'] },
   ],
   look: [
     { group: 'Appearance', rows: ['theme', 'language', 'mode-switch-animation', 'individual-window-layout', 'usage-bar', 'usage-login-reads'] },

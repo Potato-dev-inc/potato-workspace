@@ -238,7 +238,7 @@ fn wait_tools_use_extended_bridge_timeout() {
             "/agents/run",
             Some(&json!({"background": true, "wait_ms": 120_000}))
         ),
-        30
+        150
     );
     assert_eq!(bridge_read_timeout_secs("POST", "/agents/quick", None), 105);
     assert_eq!(

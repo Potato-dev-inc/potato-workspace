@@ -3,7 +3,7 @@ name = "pm-relay-protocol"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "Wire types of the Puppet Master team relay: sealed envelopes, signed team state, join boxes and device request signing. No I/O."
+description = "Wire types of the Potato Workspace team relay: sealed envelopes, signed team state, join boxes and device request signing. No I/O."
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

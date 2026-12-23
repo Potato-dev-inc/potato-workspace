@@ -114,6 +114,9 @@ pub struct AgentModelOptions {
     pub live: Option<serde_json::Value>,
     /// This agent's list could not be read (the probe failed): the page says so quietly and offers Default and a typed id.
     pub live_failed: bool,
+    /// The agent's own permission-mode and effort settings (ACP `configOptions` entries, categories `mode` and `thought_level`),
+    /// as a chat's pickers show them, with `currentValue` the one a new chat starts on. Empty: never reported.
+    pub settings: Vec<serde_json::Value>,
 }
 
 /// The newest model setting (a `select` with at least two plain choices) among `records` (given newest first).
@@ -129,7 +132,13 @@ pub(crate) fn model_options_for(agent_type: &str) -> AgentModelOptions {
         models: profile.model_choices(),
         live: live_model_option(&crate::acp::conversations::global().records_of_agent(agent_type)),
         live_failed: false,
+        settings: setting_options_of(&crate::acp::conversations::global().records_of_agent(agent_type)),
     }
+}
+
+/// The newest chat's mode and effort settings.
+pub(crate) fn setting_options_of(records: &[crate::acp::record::ConversationRecord]) -> Vec<serde_json::Value> {
+    records.iter().map(|r| crate::acp::model_probe::setting_options(&r.config_options)).find(|l| !l.is_empty()).unwrap_or_default()
 }
 
 /// `model_options_for`, with the agent's own list read first time too: from the cache for the adapter version that runs now,
@@ -137,10 +146,18 @@ pub(crate) fn model_options_for(agent_type: &str) -> AgentModelOptions {
 pub(crate) fn model_options_probed(agent_type: &str, cache: &crate::acp::model_probe::ModelCache, probe: &dyn crate::acp::model_probe::Probe) -> AgentModelOptions {
     use crate::acp::model_probe::Outcome;
     let mut options = model_options_for(agent_type);
-    match cache.resolve(probe, agent_type, options.live.take()) {
+    // An old chat's list is used without a probe only when that chat also had the mode and effort settings: otherwise the
+    // probe runs so the New agent page gets its chips too (and a failed probe still shows the old chat's list).
+    let from_chats = options.live.take();
+    let use_chats = !options.settings.is_empty();
+    match cache.resolve(probe, agent_type, if use_chats { from_chats.clone() } else { None }) {
         Outcome::Found(option) => options.live = Some(option),
-        Outcome::NoList => {}
+        Outcome::NoList => options.live = from_chats,
+        Outcome::Failed(_) if from_chats.is_some() => options.live = from_chats,
         Outcome::Failed(_) => options.live_failed = true,
+    }
+    if options.settings.is_empty() {
+        options.settings = cache.extras(agent_type);
     }
     options
 }

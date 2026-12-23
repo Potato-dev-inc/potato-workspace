@@ -339,6 +339,10 @@ export default function CockpitApp() {
   // The ref keeps the listener subscribed once while always calling the latest handlers.
   const viewHandlers = useRef({ select: c.select });
   viewHandlers.current = { select: c.select };
+  // A repeated New agent request (meant for a window that was still loading) must not undo a click made after the first.
+  const viewNow = useRef(view);
+  viewNow.current = view;
+  const gotNewAgent = useRef(false);
   useEffect(() => {
     let disposed = false;
     let off: (() => void) | undefined;
@@ -349,6 +353,8 @@ export default function CockpitApp() {
           setView('inbox');
           setInboxVisit((n) => n + 1);
         } else if (e.view === 'newagent') {
+          if (e.repeat && gotNewAgent.current && viewNow.current !== 'newagent') return;
+          if (!e.repeat) gotNewAgent.current = true;
           setNewAgentProject(null);
           setView('newagent');
         }
@@ -1111,10 +1117,10 @@ export default function CockpitApp() {
         {view === 'pane' && focusedPane && c.mode !== 'individual' && <HelpersBar c={nav} focusedId={focusedPane} shown={shownNow} onOpen={openInFocused} onOpenBeside={openToSide} />}
         {c.mode === 'individual' ? (
           <div className="ck-spawn ck-spawn--plain">
-            <h1 className="ck-title">Individual mode</h1>
-            <p className="ck-sub">Panes are in their own windows.</p>
+            <h1 className="ck-title">{t('minibar.individualTitle')}</h1>
+            <p className="ck-sub">{t('minibar.individualBody')}</p>
             <button type="button" className="ck-btn ck-btn--secondary" onClick={() => void c.setMode('orchestration')}>
-              Switch to Orchestration
+              {t('minibar.toOne')}
             </button>
           </div>
         ) : view === 'doctor' ? (

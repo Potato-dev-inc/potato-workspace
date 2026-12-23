@@ -31,6 +31,7 @@ pub mod source;
 pub mod store;
 pub mod tail;
 pub mod watch;
+pub mod watch_feed;
 
 pub use api::{ApiEndpoint, SessionApi};
 pub use declared::{cwd_placeholders, validate_session_chat, DeclaredSource, Names, SessionChatTable};

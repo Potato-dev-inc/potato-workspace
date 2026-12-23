@@ -120,6 +120,9 @@ pub fn mcp_start(
     if !super::enabled(&settings) {
         return Err(missions_off());
     }
+    if !crate::show_terminals::shown() {
+        return Err(crate::show_terminals::refusal("a mission (until_checks_pass) runs its agents in terminals"));
+    }
     let project = request.project_path.clone().filter(|p| !p.trim().is_empty()).unwrap_or_else(|| default_project.to_string());
     let project = crate::project_path::prepare_project_path_coded(std::path::Path::new(&project))
         .map_err(crate::project_path::PrepareError::into_operation_error)?

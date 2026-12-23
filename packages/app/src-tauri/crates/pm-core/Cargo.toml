@@ -54,6 +54,7 @@ notify = "6"
 ruzstd = "0.9"
 rusqlite = { version = "0.32", features = ["bundled"] }
 semver = "1"
+minisign-verify = "0.3"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 # Wire types shared with the team relay (MIT, `relay/protocol` in this repository).
 pm-relay-protocol = { path = "../../../../../relay/protocol" }

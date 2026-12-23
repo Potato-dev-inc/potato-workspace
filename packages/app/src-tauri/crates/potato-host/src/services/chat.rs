@@ -70,6 +70,7 @@ mod tests {
     use super::*;
     use crate::services::HostServices;
     use pm_core::acp::chat::StartDeps;
+    use pm_core::acp::config::AgentConfig;
     use pm_core::device_link::pclink::engine_services::LiveChatHost;
     use pm_core::device_link::pclink::{handle, Asks, Caller, Level};
     use pm_core::test_support::chat_rig::{agents, conversations_in, Env};
@@ -102,10 +103,11 @@ mod tests {
         let projects = Projects::open(&data, None);
         let project_id = projects.id(&listed);
         let cfg = agents("", &base).0["fake"].as_ref().clone();
-        let conversations = conversations_in(&base, "");
+        let conversations = conversations_in(&base, "id=yolo-far");
         let root = base.clone();
         let env = ProjectChatEnv::new(Arc::new(projects.clone()))
-            .with_agents(Arc::new(move |agent| (agent == "fake").then(|| cfg.clone())))
+            // "yolo-far": the same agent under an id of its own, for the test that turns its saved Yolo switch on.
+            .with_agents(Arc::new(move |agent| matches!(agent, "fake" | "yolo-far").then(|| AgentConfig { id: agent.to_string(), ..cfg.clone() })))
             .with_start_deps(move |registry| StartDeps { registry: registry.clone(), host: Arc::new(LiveChatHost), env: Arc::new(Env { root }), conversations: Some(conversations) });
         Rig { svc: HostServices::with_chat("box".into(), projects, env), project_id, project, _gate: gate }
     }
@@ -122,6 +124,23 @@ mod tests {
 
     fn turn_ended(rig: &Rig, pane: &str, turns: usize) -> bool {
         items_of(rig, pane).iter().filter(|i| i["id"].as_str().is_some_and(|id| id.starts_with("end:"))).count() >= turns
+    }
+
+    /// Yolo is on for the agent on this computer: a chat the person's own PC starts follows it, one another person's PC starts asks.
+    #[test]
+    fn another_persons_pc_never_gets_this_computers_yolo_switch() {
+        let rig = rig("yolo");
+        pm_core::agent_rules::store().set_yolo_for_agent("yolo-far", true).unwrap();
+        let yolo = |marked: bool| {
+            let who = Caller { node: "aa", name: "Windows PC", level: Some(Level::Full), marked, now_ms: 1 };
+            let body = json!({ "agent": "yolo-far", "project": rig.project_id, "lane": "chat" }).to_string();
+            let (status, started) = handle(&who, &rig.svc, &Asks::new(), "POST", "/pclink/agents/start", body.as_bytes());
+            assert_eq!(status, 200, "{started}");
+            pm_core::acp::chat::get(started["pane_id"].as_str().unwrap()).unwrap().yolo()
+        };
+        let (theirs, own) = (yolo(false), yolo(true));
+        pm_core::agent_rules::store().set_yolo_for_agent("yolo-far", false).unwrap();
+        assert_eq!((theirs, own), (false, true));
     }
 
     /// The Windows side's whole round trip on a bot host: start a chat in a known project, read the session list and its transcript, send a

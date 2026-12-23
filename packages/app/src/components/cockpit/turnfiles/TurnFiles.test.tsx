@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { takeComposerInserts, resetComposerInserts } from '../../../lib/composer-insert';
 import type { EditorApi } from '../../../lib/my-editor';
+import { dockFileOf } from '../../../lib/task-view';
 import { resetReviewMarks, type ReviewFile, type TurnReviewApi, type TurnReviewData } from '../../../lib/turn-review';
 import { currentUndo, resetUndoBar, runUndo } from '../../../lib/undo-bar';
 import { TurnFiles } from './TurnFiles';
@@ -245,7 +246,15 @@ describe('Review the last turn', () => {
     expect(counter()).toBe('1 left');
   });
 
-  it('Open in editor opens the file in the chosen editor, and a missing editor says so', async () => {
+  it('the keyboard shortcuts are not on screen until asked for', async () => {
+    const { api, editor } = fakes();
+    await show(<TurnFiles paneId="p1" status="idle" api={api} editor={editor} />);
+    expect(host.textContent).not.toContain('J and K');
+    await act(async () => button(host, 'Keys').click());
+    expect(host.textContent).toContain('J and K move between files.');
+  });
+
+  it('Open in editor opens the file in the chosen editor; with no editor the plain Open shows the file here', async () => {
     const { api, editor } = fakes();
     await show(<TurnFiles paneId="p1" status="idle" api={api} editor={editor} />);
     await act(async () => button(rows()[0], 'Open in VS Code').click());
@@ -253,7 +262,10 @@ describe('Review the last turn', () => {
     const none = fakes();
     none.editor.found = vi.fn(async () => []);
     await show(<TurnFiles paneId="p3" status="idle" api={none.api} editor={none.editor} />);
-    expect(button(rows()[0], 'Open in editor').disabled).toBe(true);
+    expect(button(rows()[0], 'Open in editor')).toBeUndefined();
+    await act(async () => button(rows()[0], 'Open').click());
+    expect(dockFileOf('p3')).toBe('src/a.ts');
+    expect(none.editor.open).not.toHaveBeenCalled();
   });
 });
 

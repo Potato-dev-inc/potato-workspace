@@ -1,7 +1,7 @@
 //! Tool-server children an agent's shared server keeps after a chat ends.
 //!
 //! OpenCode (2.x) can run one long-lived `opencode serve --service` that every `opencode acp` talks to. The
-//! tool servers of a session (our own `puppet-master-mcp`, the person's other ones) are started by that
+//! tool servers of a session (our own `potato-workspace-mcp`, the person's other ones) are started by that
 //! server, so they are NOT under our adapter's process tree, and `session/close` answers `{}` without ending
 //! them. Ending the adapter's tree (`job.rs`) therefore leaves them running.
 //!

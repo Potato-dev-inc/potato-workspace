@@ -59,10 +59,10 @@ describe('Theme', () => {
   });
 });
 
-describe('Mode switch animation', () => {
+describe('Window switch animation', () => {
   const frame = () => host.querySelector('.st-mode-frame') as HTMLElement;
 
-  it('Mode switch animation plays once on change and not at all with reduce motion', async () => {
+  it('Window switch animation plays once on change and not at all with reduce motion', async () => {
     await draw(<ModeSwitchFrame style="domino" />);
     expect(frame().getAttribute('data-playing')).toBeNull(); // nothing plays just from opening the page
     await draw(<ModeSwitchFrame style="ink" />);

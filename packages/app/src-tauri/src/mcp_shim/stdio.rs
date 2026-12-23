@@ -131,6 +131,7 @@ pub(crate) fn serve<R: BufRead, W: Write + Send + 'static>(session_id: String, i
                 ensure_initial_mode_synced();
             }
             let response = handle_json_rpc_line_cancellable(&line, cancel_rx, Some(tx.clone()));
+            let mut answered = false;
             // Drop the entry first so a cancel that arrives from now on finds nothing to cancel.
             if let Ok(mut map) = active_ref.lock() {
                 map.remove(&id);
@@ -138,10 +139,13 @@ pub(crate) fn serve<R: BufRead, W: Write + Send + 'static>(session_id: String, i
             // A cancelled request gets no response (MCP spec: the receiver SHOULD NOT answer).
             if !cancelled.load(Ordering::Acquire) {
                 if let Some(response) = response {
-                    let _ = tx.send(response);
+                    answered = tx.send(response).is_ok();
                 }
             }
             let _ = release.send(());
+            if answered {
+                receipt::send_noted();
+            }
         });
         workers.push(worker);
         workers.retain(|worker| !worker.is_finished());

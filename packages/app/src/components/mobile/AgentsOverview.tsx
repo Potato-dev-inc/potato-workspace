@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { PaneInfo } from '@potato-workspace/shared';
 import type { BridgeClient } from '../../lib/bridge';
 import type { LoopSignalInfo } from '../../lib/bridge-types';
+import { stuckWhy } from '../../lib/loop-guard';
 import { glyphStatus, groupPanes, previewLines, projectName, waitingCount } from '../../lib/mobile-agent-tabs';
 import { DotSpinner } from '../cockpit/DotSpinner';
 import { DigestCard } from './DigestCard';
@@ -232,7 +233,7 @@ export function AgentsOverview({
               const lines = previews[pane.id] ?? [];
               const last = agoWords(t, pane.last_output_at, now);
               const signal = stuck?.get(pane.id);
-              const sub = signal ? t('phone.overview.stuck', { summary: signal.summary }) : (lines[lines.length - 1] ?? t('phone.overview.noOutput'));
+              const sub = signal ? t('phone.overview.stuck', { summary: stuckWhy(signal) }) : (lines[lines.length - 1] ?? t('phone.overview.noOutput'));
               return (
                 <li key={pane.id}>
                   <button type="button" onClick={() => onOpen(pane.id)} className={`ph-row${group.id === 'needs' ? ' ph-row--hot' : ''}`}>

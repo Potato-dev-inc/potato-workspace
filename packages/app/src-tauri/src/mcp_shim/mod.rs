@@ -31,6 +31,7 @@ mod long_wait;
 pub(crate) mod hook;
 mod notices;
 mod progress;
+mod receipt;
 mod recovery;
 mod review;
 mod session;
@@ -63,5 +64,5 @@ const MODE_ENV: &str = "POTATO_WORKSPACE_MODE";
 const DEFAULT_AGENT_WAIT_MS: u64 = 120_000;
 
 fn log(message: impl AsRef<str>) {
-    let _ = writeln!(io::stderr(), "[puppet-master-mcp-rs] {}", message.as_ref());
+    let _ = writeln!(io::stderr(), "[potato-workspace-mcp-rs] {}", message.as_ref());
 }

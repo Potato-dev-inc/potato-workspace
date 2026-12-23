@@ -633,7 +633,7 @@ command = \"{{nope}}\"
 
 fn bundled_launch() -> HostLaunch {
     HostLaunch {
-        command: "C:/Program Files/Potato Workspace/resources/bin/puppet-master-mcp.exe".into(),
+        command: "C:/Program Files/Potato Workspace/resources/bin/potato-workspace-mcp.exe".into(),
         args: vec![],
         env: vec![("POTATO_WORKSPACE_BRIDGE_PORT_FILE".into(), "C:/pm/potato-workspace.bridge.port".into())],
         ..Default::default()
@@ -665,7 +665,7 @@ fn the_unpublished_npm_entry_is_repaired_with_a_backup_and_undo() {
     let v = service::call(&e, "apply").unwrap();
     assert_eq!(v["agents"][0]["mcp"]["written"], true);
     let fixed = read(&home.join(".codex/config.toml"));
-    assert!(fixed.contains("puppet-master-mcp.exe"), "{fixed}");
+    assert!(fixed.contains("potato-workspace-mcp.exe"), "{fixed}");
     assert!(!fixed.contains("@potato-workspace/mcp"), "{fixed}");
     assert!(fixed.contains("model = \"gpt-5\""), "the rest of the file stays");
     let backup = v["agents"][0]["mcp"]["backup"].as_str().unwrap();
@@ -746,7 +746,7 @@ fn a_user_entry_stays_untouched_even_when_the_program_is_missing() {
 
 // ---- the approval setting under `--ask-for-approval never` ----
 
-const CODEX_WITHOUT_APPROVAL: &str = "model = \"gpt-5\"\n\n[mcp_servers.potato-workspace]\ncommand = \"C:/Program Files/Potato Workspace/resources/bin/puppet-master-mcp.exe\"\nargs = []\n\n[mcp_servers.potato-workspace.env]\nPOTATO_WORKSPACE_BRIDGE_PORT_FILE = \"C:/pm/potato-workspace.bridge.port\"\n\n[mcp_servers.other]\ncommand = \"x\"\n";
+const CODEX_WITHOUT_APPROVAL: &str = "model = \"gpt-5\"\n\n[mcp_servers.potato-workspace]\ncommand = \"C:/Program Files/Potato Workspace/resources/bin/potato-workspace-mcp.exe\"\nargs = []\n\n[mcp_servers.potato-workspace.env]\nPOTATO_WORKSPACE_BRIDGE_PORT_FILE = \"C:/pm/potato-workspace.bridge.port\"\n\n[mcp_servers.other]\ncommand = \"x\"\n";
 
 #[test]
 fn a_new_codex_entry_pre_approves_only_our_server() {
@@ -807,7 +807,7 @@ fn the_unpublished_npm_entry_gets_the_approval_with_the_repair() {
     service::call(&e, "apply").unwrap();
     let doc: toml::Value = toml::from_str(&read(&home.join(".codex/config.toml"))).unwrap();
     assert_eq!(doc["mcp_servers"]["potato-workspace"]["default_tools_approval_mode"].as_str(), Some("approve"));
-    assert!(doc["mcp_servers"]["potato-workspace"]["command"].as_str().unwrap().contains("puppet-master-mcp.exe"));
+    assert!(doc["mcp_servers"]["potato-workspace"]["command"].as_str().unwrap().contains("potato-workspace-mcp.exe"));
 }
 
 #[test]
@@ -832,8 +832,8 @@ fn launch_at(path: &str) -> HostLaunch {
 fn an_entry_the_app_wrote_is_pointed_at_the_new_program_on_refresh() {
     let _serial = crate::tui::registry::test_serial();
     let home = temp("refresh-own");
-    let old = "C:/Old Install/bin/puppet-master-mcp.exe";
-    let new = "C:/New Install/bin/puppet-master-mcp.exe";
+    let old = "C:/Old Install/bin/potato-workspace-mcp.exe";
+    let new = "C:/New Install/bin/potato-workspace-mcp.exe";
     let e_old = env_with(vec![spec("cursor_agent", true)], &home, launch_at(old));
     service::call(&e_old, "apply").unwrap();
     assert!(read(&home.join(".cursor/mcp.json")).contains(old));
@@ -860,12 +860,12 @@ fn refresh_never_touches_an_entry_the_app_did_not_write_or_the_person_changed() 
 
     // 2. The app wrote it, then the person edited it: it is theirs now.
     let home = temp("refresh-edited");
-    let e_old = env_with(vec![spec("cursor_agent", true)], &home, launch_at("C:/Old/puppet-master-mcp.exe"));
+    let e_old = env_with(vec![spec("cursor_agent", true)], &home, launch_at("C:/Old/potato-workspace-mcp.exe"));
     service::call(&e_old, "apply").unwrap();
     let path = home.join(".cursor/mcp.json");
-    let edited = read(&path).replace("C:/Old/puppet-master-mcp.exe", "C:/Old/puppet-master-mcp.exe\", \"note\": \"mine");
+    let edited = read(&path).replace("C:/Old/potato-workspace-mcp.exe", "C:/Old/potato-workspace-mcp.exe\", \"note\": \"mine");
     fs::write(&path, &edited).unwrap();
-    let e_new = env_with(vec![spec("cursor_agent", true)], &home, launch_at("C:/New/puppet-master-mcp.exe"));
+    let e_new = env_with(vec![spec("cursor_agent", true)], &home, launch_at("C:/New/potato-workspace-mcp.exe"));
     assert!(service::refresh_stale(&e_new).unwrap().is_empty());
     assert_eq!(read(&path), edited);
 
@@ -881,11 +881,11 @@ fn refresh_adds_nothing_new_and_leaves_other_servers_in_the_file() {
     let other = "{\n  \"mcpServers\": {\n    \"other\": {\n      \"command\": \"node\"\n    }\n  }\n}\n";
     seed(&home, ".cursor/mcp.json", other);
     // An install record exists (apply on an old launch), but a second agent that has no entry yet gets none from refresh.
-    let e_old = env_with(vec![spec("cursor_agent", true)], &home, launch_at("C:/Old/puppet-master-mcp.exe"));
+    let e_old = env_with(vec![spec("cursor_agent", true)], &home, launch_at("C:/Old/potato-workspace-mcp.exe"));
     service::call(&e_old, "apply").unwrap();
-    let e_new = env_with(vec![spec("cursor_agent", true)], &home, launch_at("C:/New/puppet-master-mcp.exe"));
+    let e_new = env_with(vec![spec("cursor_agent", true)], &home, launch_at("C:/New/potato-workspace-mcp.exe"));
     service::refresh_stale(&e_new).unwrap();
     let text = read(&home.join(".cursor/mcp.json"));
     assert!(text.contains("\"other\"") && text.contains("\"node\""), "{text}");
-    assert!(text.contains("C:/New/puppet-master-mcp.exe"), "{text}");
+    assert!(text.contains("C:/New/potato-workspace-mcp.exe"), "{text}");
 }

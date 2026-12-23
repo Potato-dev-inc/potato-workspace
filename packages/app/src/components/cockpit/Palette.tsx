@@ -263,13 +263,15 @@ export function Palette({
       if (e.disabled) continue;
       if (!terminals && e.shell) continue; // terminals off: chat agents only, no shell
       if (chatIds && !e.shell && !chatIds.has(e.type.toLowerCase())) continue;
+      // A warm terminal only opens when the click opens a terminal: with terminals hidden it starts a chat.
+      const warm = terminals && c.readyAgents.has(e.type);
       const row: Item = {
         id: `new:${e.type}`,
         group: e.shell ? 'Terminals' : 'New agent',
         title: t('r24.pal.newRow', { label: e.label }),
-        desc: c.readyAgents.has(e.type) ? t('r24.pal.opensNow') : undefined,
+        desc: warm ? t('r24.pal.opensNow') : undefined,
         icon: <IconPlus />,
-        hint: c.readyAgents.has(e.type) ? t('r24.pal.ready') : undefined,
+        hint: warm ? t('r24.pal.ready') : undefined,
         run: () => void c.newAgent(e.type),
       };
       if (e.shell) shellRows.push(row);

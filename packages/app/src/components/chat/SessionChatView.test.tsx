@@ -3,6 +3,7 @@ import { setChatViewDefault } from './chatViewMode';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { setLanguagePref } from '../../i18n';
 import { groupTurns, type ChatItem } from '../../lib/sessionChat';
 import { formatDuration, SCREEN_CHAT_NOTE, SessionChatView, type SessionChatViewProps } from './SessionChatView';
 
@@ -77,6 +78,16 @@ describe('SessionChatView states', () => {
     expect(text()).not.toContain("Waiting for the agent's session");
     render({ state: 'ready', source: 'acp', ready: false, turns: [] });
     expect(text()).toContain("Waiting for the agent's session");
+  });
+
+  it('a chat whose first task was held for a yes says the task was not sent, in both languages', () => {
+    render({ state: 'ready', source: 'acp', ready: true, taskNotSent: true, turns: [] });
+    expect(text()).toContain('was not sent');
+    expect(text()).not.toContain('Ready. Type to use it yourself.');
+    act(() => setLanguagePref('zh-TW', false));
+    render({ state: 'ready', source: 'acp', ready: true, taskNotSent: true, turns: [] });
+    expect(text()).toContain('並沒有送出');
+    act(() => setLanguagePref('en', false));
   });
 
   it('says what it is waiting for in a muted line under the waiting note', () => {

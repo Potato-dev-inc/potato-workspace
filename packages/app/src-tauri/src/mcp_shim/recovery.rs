@@ -221,8 +221,9 @@ pub(crate) fn wait_timeout_recovery(path: &str, args: &Value, error: String) -> 
             Err(_) => {
                 return json!({
                     "code": "WAIT_TIMEOUT",
-                    "outcome": "not_dispatched",
-                    "message": "no operation was recorded for this idempotency_key",
+                    // A chat start records no operation, and a start still coming up has none yet: "nothing found" is not "nothing started".
+                    "outcome": "unknown",
+                    "message": "no operation is recorded for this idempotency_key yet, but the start may still be in progress (a chat is not an operation). Call the same tool again with the same idempotency_key: it never starts a second one and answers with the one that started. Do not use a new key.",
                     "recoverable": true,
                     "idempotency_key": key,
                     "context": { "path": path }

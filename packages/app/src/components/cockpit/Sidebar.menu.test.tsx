@@ -105,7 +105,7 @@ describe('the sidebar ... menu: short labelled groups', () => {
       'Spaces',
     ]);
     expect([...groups()[1].querySelectorAll('[role="menuitem"]')].map((b) => b.textContent?.trim())).toEqual(['Review', 'Set up agents']);
-    expect([...groups()[2].querySelectorAll('[role="radio"]')].map((b) => b.textContent?.trim())).toEqual(['One window', 'A window per agent']);
+    expect([...groups()[2].querySelectorAll('[role="radio"]')].map((b) => b.textContent?.trim())).toEqual(['One window', 'Separate windows']);
   });
 
   it('does not repeat Theme (Settings > Look and feel > Appearance owns it)', async () => {

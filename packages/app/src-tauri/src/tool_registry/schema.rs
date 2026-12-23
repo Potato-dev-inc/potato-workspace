@@ -25,7 +25,7 @@ pub(super) fn agent_type_schema() -> Value {
     json!({
         "type": "string",
         "pattern": "^[a-z][a-z0-9_]{1,31}$",
-        "description": "Agent id, e.g. claude, codex, cursor_agent, opencode_native. The registered ids and what each supports are listed by GET /agents/types; an unregistered id fails with UNKNOWN_AGENT_TYPE (context.valid lists the accepted ids).",
+        "description": "Agent id, e.g. claude, codex, cursor_agent, opencode_native. list_agents has the ids (agent_type_ids); an unknown one fails with UNKNOWN_AGENT_TYPE.",
     })
 }
 
@@ -58,7 +58,7 @@ fn guarantees_schema() -> Value {
 }
 
 pub(super) fn receipt_schema() -> Value {
-    json!({"type":"object","description":"What this run verified and what it did not. not_verified entries are derived from recorded facts only.","properties":{
+    json!({"type":"object","description":"What this run verified and what it did not. A field the run itself already carries (guarantees, lane_used, ...) is not repeated here. not_verified entries are derived from recorded facts only.","properties":{
         "backend":{"type":"string"},"model":{"type":"string","description":"Resolved model when confirmed, else the requested one."},
         "read_only":{"type":"string","enum":["enforced","unenforced","off"],"description":"Deprecated: read guarantees.read_only."},
         "checks":{"type":"string","description":"Deprecated: read guarantees.checks. `none configured` or `<passed>/<total> passed`."},
@@ -73,6 +73,16 @@ pub(super) fn receipt_schema() -> Value {
     },"required":["backend","read_only","checks","result_capture","not_verified"]})
 }
 
+/// The permission mode of an agent as run and list entries carry it (`acp::chat::mode_report`).
+pub(super) fn permission_mode_schema() -> Value {
+    json!({"type":["object","null"],"description":"The agent's permission mode right now, read live (also after the person changes it in the app): id, name (what the app's picker shows), allows (what it may do without asking) and offered (the ids you may ask for). id yolo: the app allows the agent's asks for the person; source says if that comes from the person's setting for this agent (agent_setting) or this chat only (this_chat), agent_mode is the agent's own mode. For an agent that runs in a terminal (or whose chat ended) id and name are null and note says no mode applies. To change it, pass permission_mode to followup_task.","properties":{"id":{"type":["string","null"]},"name":{"type":["string","null"]},"allows":{"type":["string","null"]},"offered":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"}}}},"note":{"type":"string"},"source":{"type":"string","enum":["agent_setting","this_chat"]},"agent_mode":{"type":"string"}}})
+}
+
+/// `permission_mode`, `effort` and `permission_change_pending` as properties of a run or list entry.
+pub(super) fn permission_fields_schema() -> Value {
+    json!({"permission_mode":permission_mode_schema(),"effort":{"type":["string","null"],"description":"The reasoning effort the agent is on now, when it has one."},"permission_change_pending":{"type":"boolean","description":"True while a request for a looser permission mode waits for the person's Allow; only they can approve it."},"permission_change_requested":{"type":"object","description":"Present while permission_change_pending: the mode asked for.","properties":{"id":{"type":"string"},"name":{"type":"string"}}}})
+}
+
 pub(super) fn agent_run_schema() -> Value {
     let mut schema = json!({"type":"object","properties":{
         "handle":{"type":"string"},"operation_id":{"type":"string"},"turn_id":{"type":"string"},
@@ -80,6 +90,7 @@ pub(super) fn agent_run_schema() -> Value {
         "status":{"type":"string","enum":["running","needs_input","completed","failed","cancelled","timeout","interrupted","closed"]},
         "result":{"type":["string","null"]},"result_capture":{"type":"string","enum":["authoritative","inferred","missing","pending","structured"]},
         "watch_command":{"type":"string"},
+        "watch_url":{"type":"string","description":"Present only when the person turned on Watch page in Settings and this helper has a pane. A read-only page (it cannot answer or stop the helper) where they can watch it beside this chat. Offer it to the person as a link; never open or fetch it yourself."},
         "acceptance_status":{"type":"string","enum":["not_checked","passed","failed","blocked"]},
         "verified":{"type":["boolean","null"],"description":"One meaning on every lane: true only when the app ran the run's checks and all passed; false when one failed; null when nothing was verified (no checks set, or not run yet). Read verified_reason and guarantees."},
         "verified_reason":{"type":["string","null"],"description":"Why verified is not true."},
@@ -92,6 +103,7 @@ pub(super) fn agent_run_schema() -> Value {
         "context_continuity":{"type":"string","enum":["resume","reconstructed_summary","none"]},
         "requested_model":{"type":["string","null"]},"resolved_model":{"type":["string","null"]},
         "requested_reasoning":{"type":["string","null"]},"resolved_reasoning":{"type":["string","null"]},
+        "permission_mode":permission_mode_schema(),"effort":permission_fields_schema()["effort"].clone(),"permission_change_pending":permission_fields_schema()["permission_change_pending"].clone(),
         "background_running":{"type":"boolean","description":"True when the adapter reports background work that outlives the turn. A completed turn with this true is not finished work."},
         "background_task_count":{"type":"integer","minimum":0},
         "background_tasks":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":["string","null"]},"state":{"type":"string"}}}},

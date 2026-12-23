@@ -64,7 +64,7 @@ const store = vi.hoisted(() => ({ runCheck: undefined as unknown }));
 // Rust's "show Settings in this window" event (cockpit://settings).
 const rust = vi.hoisted(() => ({
   openSettings: null as null | ((e: { tab?: string | null }) => void),
-  openView: null as null | ((e: { view: string; bot?: string | null }) => void),
+  openView: null as null | ((e: { view: string; bot?: string | null; repeat?: boolean }) => void),
 }));
 
 // The companions the (mocked) list hook reports: null is no companion backend.
@@ -170,7 +170,7 @@ vi.mock('./lib/cockpit-api', async (importOriginal) => {
         rust.openSettings = cb;
         return Promise.resolve(() => {});
       },
-      onView: (cb: (e: { view: string; bot?: string | null }) => void) => {
+      onView: (cb: (e: { view: string; bot?: string | null; repeat?: boolean }) => void) => {
         rust.openView = cb;
         return Promise.resolve(() => {});
       },
@@ -975,7 +975,7 @@ describe('CockpitApp Agent Store wiring', () => {
     cockpit.mode = 'individual';
     act(() => root.render(createElement(CockpitApp)));
     clickButton('More agents…');
-    expect(mainText()).toContain('Individual mode');
+    expect(mainText()).toContain('Separate windows');
   });
 });
 
@@ -1086,14 +1086,13 @@ describe('Settings in the cockpit', () => {
     expect(mainText()).toBe('DOCTOR VIEW');
   });
 
-  it('switching to Individual with Settings open moves it to the Settings window, on the same page', () => {
+  it('switching to Individual with Settings open just leaves Settings: no window opens', () => {
     clickButton('Settings');
     clickButton('Go to Keys');
     cockpit.mode = 'individual';
     rerender();
-    expect(openSettingsMock()).toHaveBeenCalledTimes(1);
-    expect(openSettingsMock()).toHaveBeenCalledWith('keys');
-    // Back in Orchestration the cockpit is not stuck on a stale Settings view (the window has it now).
+    expect(openSettingsMock()).not.toHaveBeenCalled();
+    // Back in Orchestration the cockpit is not stuck on a stale Settings view.
     cockpit.mode = 'orchestration';
     rerender();
     expect(mainText()).toBe('PANE VIEW p1');
@@ -2070,5 +2069,22 @@ describe('Inbox rows open their chat', () => {
     expect(inb.notes).toContain('This chat is closed.');
     expect(mainText()).toContain('Done today');
     reopen.mockRestore();
+  });
+});
+
+describe('a repeated New agent request', () => {
+  it('does not pull the person back after they went to the Inbox; a first one still opens the page', async () => {
+    await act(async () => rust.openView?.({ view: 'newagent' }));
+    expect(mainText()).toContain('NEW AGENT PAGE');
+    clickButton('Inbox');
+    expect(mainText()).toContain('INBOX VIEW');
+    await act(async () => rust.openView?.({ view: 'newagent', repeat: true }));
+    expect(mainText()).toContain('INBOX VIEW');
+    // A repeat with no first one before it (the window was still loading) still opens the page.
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await act(async () => root.render(createElement(CockpitApp)));
+    await act(async () => rust.openView?.({ view: 'newagent', repeat: true }));
+    expect(mainText()).toContain('NEW AGENT PAGE');
   });
 });

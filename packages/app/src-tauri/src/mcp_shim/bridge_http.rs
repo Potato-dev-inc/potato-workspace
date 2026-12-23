@@ -268,7 +268,7 @@ pub(crate) fn bridge_request(
     with_restart_retry(safe, || bridge_request_once(method, path, body.clone()))
 }
 
-fn bridge_request_once(
+pub(crate) fn bridge_request_once(
     method: &str,
     path: &str,
     body: Option<Value>,
@@ -463,7 +463,8 @@ pub(crate) fn bridge_read_timeout_secs(method: &str, path: &str, body: Option<&V
                 .and_then(Value::as_bool)
                 .unwrap_or(false)
         {
-            return 30;
+            // A chat start can wait for a warm session (30 s) and then bring the agent up; its answer is the start.
+            return 150;
         }
         let default_timeout_ms = DEFAULT_AGENT_WAIT_MS;
         let timeout_key = if path == "/agents/run" || path == "/agents/followup" || path == "/agents/review" {

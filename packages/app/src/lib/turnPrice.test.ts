@@ -59,7 +59,8 @@ describe('turnPrices', () => {
     ];
     // The merge keeps the last usage of each finished turn, so the growth can be told.
     const prices = turnPrices(groupTurns(mergeItems([], items, false)).turns);
-    expect(prices.get('u1')?.tokens).toBe(4500);
+    // The first count is the starting context, so nothing is said about it.
+    expect(prices.get('u1')?.tokens).toBeNull();
     expect(prices.get('u2')?.tokens).toBeNull();
     expect(prices.get('u3')?.tokens).toBe(5080);
   });

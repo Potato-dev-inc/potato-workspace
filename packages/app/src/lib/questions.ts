@@ -10,7 +10,7 @@ export interface QuestionChoice {
 
 /** What a consent card is about (Rust `questions::ConsentInfo`). Only Potato Workspace raises these. */
 export interface ConsentInfo {
-  action: 'take_over' | 'answer_prompt' | 'config_change' | 'background_command';
+  action: 'take_over' | 'answer_prompt' | 'config_change' | 'background_command' | 'permission_mode' | 'control_chat';
   /** Who is asking, as a name ("Claude", "Another agent"). */
   requester: string;
   /** What it wants to control, as a name ("Codex"). The card prefers the pane's own name. */
@@ -18,6 +18,14 @@ export interface ConsentInfo {
   pane_id?: string;
   /** For `answer_prompt`: how risky the prompt is. */
   risk?: 'medium' | 'high';
+  /** For `control_chat`: what the connector wants to do. `yolo` on a `permission_mode` card: Yolo for the one chat `text` names. */
+  op?: 'send' | 'follow_up' | 'stop' | 'mode' | 'close' | 'answer' | 'yolo';
+  /** For `control_chat`: the exact message it wants to send. */
+  text?: string;
+  /** Characters in the whole message, when `text` shows only its start. */
+  text_total?: number;
+  /** For `control_chat`: the chat's folder. */
+  folder?: string;
 }
 
 /**
@@ -129,7 +137,9 @@ export function timeLeftText(ms: number): string {
 
 /** "Claude stops waiting in 8 min": how long the asking agent will still wait for an answer. */
 export function waitCaption(q: Question, now: number, paneName?: string): string {
-  const who = q.agent?.trim() || paneName || t('risk.ask.theAgent');
+  const named = q.agent?.trim();
+  // Rust's stand-in for a caller it cannot name (agent_authority/gate.rs).
+  const who = named === 'Another agent' ? t('inboxCards.consent.anotherAgentStart') : named || paneName || t('risk.ask.theAgent');
   const left = q.expires_at_ms - now;
   // Chinese text keeps no space after a Chinese name but one after a Latin one ("Claude 會在 8 分鐘後"): the strings have none, this adds it.
   const spaced = (s: string) => s.replace(/([A-Za-z0-9])([㐀-鿿])/g, '$1 $2');
@@ -159,3 +169,7 @@ export function helperLoginOptions(q: Question): HelperLoginOption[] {
 export function helperLoginChoice(id: string, always: boolean): string {
   return `${always ? 'always' : 'once'}:${id}`;
 }
+
+/** The chats another agent is asking to loosen: each waits on the person, whatever its own turn says. */
+export const modeAskPanes = (questions: ReadonlyArray<Question>): Set<string> =>
+  new Set(questions.flatMap((q) => (q.state === 'pending' && q.consent?.action === 'permission_mode' && q.consent.pane_id ? [q.consent.pane_id] : [])));

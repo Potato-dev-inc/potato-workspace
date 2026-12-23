@@ -8,6 +8,7 @@ use std::sync::Arc;
 use tauri::{AppHandle, Emitter, State};
 
 pub(crate) mod acp_conversations;
+mod acp_adapter_update;
 mod acp_install;
 mod agent_caps;
 mod agent_install;
@@ -126,6 +127,7 @@ pub(crate) mod path_kind;
 
 pub use acp_conversations::*;
 pub use acp_install::*;
+pub use acp_adapter_update::*;
 pub use app_update::*;
 pub use disk_space::*;
 pub use agent_install::*;

@@ -233,7 +233,7 @@ mod tests {
     }
 
     const KEY: Option<&str> = Some("abc123");
-    const LOCAL: &str = "Host: 127.0.0.1:17321\r\nUser-Agent: puppet-master-mcp";
+    const LOCAL: &str = "Host: 127.0.0.1:17321\r\nUser-Agent: potato-workspace-mcp";
 
     fn note(t: &mut Tally, headers: &str, method: &str, path: &str, at: Instant) -> Noted {
         t.observe(headers, KEY, method, path, at, 1_000)

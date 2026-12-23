@@ -17,6 +17,7 @@
 //! types into the install pane and never sees a password; signing in is a separate visible pane
 //! the agent itself opens.
 
+pub mod basics;
 pub mod command;
 pub use pm_core::path_refresh;
 pub mod plan;
@@ -236,6 +237,14 @@ pub fn start_plan(
     Ok(json!({ "pane_id": pane_id, "command": step.command, "label": step.label }))
 }
 
+/// The text of an install window this module started (for the failure report). Any other pane is refused.
+pub fn pane_text(registry: &Mutex<PaneRegistry>, pane_id: &str) -> Result<String, String> {
+    if !INSTALL_PANES.lock().contains(pane_id) {
+        return Err("INSTALL_UNKNOWN_WINDOW: that is not an install window".into());
+    }
+    crate::pty::registry::read_buffer(registry, pane_id, 400)
+}
+
 /// `agents_install_status`: is the install pane's command finished, and with what exit code?
 pub fn status(registry: &Mutex<PaneRegistry>, pane_id: &str) -> Value {
     if !INSTALL_PANES.lock().contains(pane_id) {
@@ -286,5 +295,7 @@ pub fn finish(agent_id: &str) -> Result<Value, String> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod basics_tests;
 #[cfg(all(test, windows))]
 mod live_tests;

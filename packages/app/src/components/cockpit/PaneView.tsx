@@ -72,6 +72,7 @@ import { openMinionView, openWorkflowPane, openWorkflowPaneOnce } from '../../li
 import { useWorkflowModel, workflowMark } from '../../lib/workflow-model';
 import { useNeedsYou } from '../../hooks/useNeedsYou';
 import { needsYouPaneIds } from '../../lib/attention';
+import { modeAskPanes } from '../../lib/questions';
 import { WorkflowCard } from '../crews/WorkflowCard';
 import { placeLabel, placeTooltip } from '../../lib/wsl-place';
 import { isProseStream, transcriptSpeaker } from '../../lib/transcript-labels';
@@ -577,8 +578,12 @@ export function PaneView({
   // A far chat that ended while its PC was off is "Ended" in grey, never a red "Stopped".
   const farEnded = host.ended === true;
   const turnStopped = turnStoppedNow(shownStatus, lastTurn) || (isAcp && shownStatus === 'idle' && acpState?.lastTurn === 'interrupted');
+  // Another agent asks to loosen this chat: its turn may be done, but it waits on the person.
+  const modeAsked = modeAskPanes(c.asked?.questions ?? []).has(paneId);
   const stateLine = farEnded
     ? t('r21fn.ended.word')
+    : modeAsked
+    ? t('state.waitingForYou')
     : isAcp
     ? waiting && elapsed
       ? `${acpStatusWords(shownStatus)} · ${elapsed}`
@@ -586,7 +591,7 @@ export function PaneView({
     : waiting && elapsed
       ? t('pane.needsYouElapsed', { elapsed })
       : stateText(shownStatus);
-  const headLine = farEnded ? stateLine : headerStateLine({
+  const headLine = farEnded || modeAsked ? stateLine : headerStateLine({
     waiting,
     headline: prompt?.risk?.headline,
     elapsed,
@@ -819,7 +824,7 @@ export function PaneView({
         <LentChip paneId={paneId} lend={lend} />
         {chatAllowed && <ForceYesChip paneId={paneId} isAcp={isAcp} state={acpState} agent={info.agent_type} cwd={info.cwd} chatApi={acp} />}
         <div className="ck-pane-state" data-compact={fold >= 2 ? 'true' : undefined}>
-          <DotSpinner status={farEnded ? 'idle' : spinnerStatus(shownStatus)} />
+          <DotSpinner status={farEnded ? 'idle' : spinnerStatus(modeAsked ? 'waiting_input' : shownStatus)} />
           <span className="ck-pane-doing" title={stateLine}>
             {headLine}
           </span>
@@ -982,6 +987,7 @@ export function PaneView({
                 slashAgent={isAcp ? (acpState?.agent || agentType) : undefined}
                 slashWaiting={isAcp && !!acpState && ['starting', 'resuming', 'dormant'].includes(acpState.phase)}
                 sessionReady={isAcp && acpState?.phase === 'idle'}
+                taskNotSent={isAcp && !!acpState?.taskNotSent}
                 onWarm={isAcp ? () => void acp.warm?.(paneId)?.catch(() => undefined) : undefined}
                 composerTop={isAcp ? <AcpConfigChips paneId={paneId} state={acpState} api={acp} onOtherProvider={handoff ? (agentId, model) => handoff.switchTo(paneId, { agentId, model }) : undefined} otherOff={handoff?.otherOff(paneId, host)} /> : undefined}
               />

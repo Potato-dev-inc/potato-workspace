@@ -178,6 +178,12 @@ fn chaos_three_crashes_in_a_row() {
     }
     assert_eq!(rig.notices().iter().filter(|n| n.starts_with(CRASH_NOTICE)).count(), 3, "notices {:?}", rig.notices());
     assert_eq!(rig.outcomes().iter().filter(|o| o.as_str() == "failed").count(), 3, "outcomes {:?}", rig.outcomes());
+    // Longer than the 2 s pause before an automatic start: the one the first crash asked for must not come after the second.
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    let notices = rig.notices();
+    let second = notices.iter().enumerate().filter(|(_, n)| n.starts_with(CRASH_NOTICE)).nth(1).map(|(at, _)| at).unwrap();
+    assert!(!notices[second..].iter().any(|n| n.contains("restarted")), "an old automatic start ran after a later crash: {notices:?}");
+    assert!(rig.chat.session().connection().is_none(), "an agent was started with no message waiting: {notices:?}");
     no_agent_left(&rig);
     next_turn_works(&rig);
 }

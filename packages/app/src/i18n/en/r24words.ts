@@ -67,7 +67,7 @@ export const r24words = {
   "r24.share.sep": ", ",
   "r24.share.two": "{a} and {b}",
   "r24.share.more": "{names} and {n} more",
-  "r24.rd.why.closedUndo": "The agent's pane is closed. Use History to undo.",
+  "r24.rd.why.closedUndo": "The agent's chat is closed. Use History to undo.",
   "r24.rd.why.stillWorking": "The agent is still working.",
   "r24.rd.why.noSave": "No save point before this work. Use History to undo.",
   "r24.rd.why.otherChanged": "Another agent changed this folder since this work started. Use History to undo.",

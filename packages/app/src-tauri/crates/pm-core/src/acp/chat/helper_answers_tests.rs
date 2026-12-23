@@ -78,6 +78,9 @@ fn with_the_switch_off_every_minion_ask_is_refused_and_none_goes_to_the_person()
 
 #[test]
 fn the_wake_up_note_names_the_minion_and_its_handle_and_never_asks_the_person() {
-    let note = wake_note("Reviewer", "pane-7");
-    assert!(note.contains("Reviewer") && note.contains("pane-7") && note.contains("answer_prompt"));
+    for question in [None, Some(("q-1", "Write notes.txt"))] {
+        let note = wake_note("Reviewer", "pane-7", question);
+        assert!(note.contains("Reviewer") && note.contains("pane-7") && note.contains("answer_prompt"));
+        assert_eq!(note.contains("q-1") && note.contains("Write notes.txt"), question.is_some());
+    }
 }

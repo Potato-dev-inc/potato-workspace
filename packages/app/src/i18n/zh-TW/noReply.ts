@@ -13,6 +13,8 @@ export const noReply: Partial<Record<EnglishKey, string>> = {
   'chat.status.waitingAnswer': '等你回答',
   'chat.agentAnswering.label': '讓 AI 助理回答這些問題',
   'chat.agentAnswering.off': '關閉：只有你能回答。',
+  'chat.agentAnswering.offSafe': '關閉：你可以回答；這個問題風險低，啟動此聊天的 AI 助理也可以回答。',
+  'chat.agentAnswering.offNo': '關閉：只有你能允許。啟動此聊天的 AI 助理仍可拒絕。',
   'chat.agentAnswering.on': '開啟：啟動此聊天的 AI 助理可以回答它的權限問題。',
   'chat.waking': '正在喚醒…',
   'phone.st.waking': '正在喚醒…',

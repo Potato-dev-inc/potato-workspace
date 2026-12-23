@@ -23,6 +23,7 @@ import { copyDefault, lastRealFolder, projectOfCwd, readStoredCopyPreference, su
 import type { CockpitApi } from '../../hooks/useCockpit';
 import { useNeedsYou } from '../../hooks/useNeedsYou';
 import { blockingItems, itemsOfKind, needsYouPaneIds } from '../../lib/attention';
+import { modeAskPanes } from '../../lib/questions';
 import { activityText } from '../../lib/pane-activity';
 import { mainPreview, type PreviewUrl } from '../../lib/pane-preview';
 import '../../styles/live-preview.css';
@@ -256,6 +257,7 @@ export function Sidebar({
   // The same list the Inbox badge and the Doto counter use, so the three numbers always agree.
   const needs = useNeedsYou(c);
   const questionPanes = needsYouPaneIds(needs);
+  const modeAsked = modeAskPanes(c.asked?.questions ?? []);
   const grouped = groupHelperTree(panes, questionPanes);
   // Pinned chats sit in their own group at the top, newest pin first, whatever they are doing.
   const { pins, setPinned, place: placePin } = usePinnedPanes();
@@ -552,8 +554,9 @@ export function Sidebar({
       c.notify(parent ? t('standby.tookToast', { agent: paneTitle(parent), name: h.name }) : t('standby.tookAnon', { name: h.name }));
     }
   }); // eslint-disable-line react-hooks/exhaustive-deps
-  const row = (p: Pane, awayFrom?: Pane, helperCount = 0, spinOffOf?: Pane) => {
-    const id = p.info.id;
+  const row = (given: Pane, awayFrom?: Pane, helperCount = 0, spinOffOf?: Pane) => {
+    const id = given.info.id;
+    const p: Pane = modeAsked.has(id) ? { ...given, status: 'waiting_input' } : given;
     const since = c.statusSince.get(id);
     // A chat of another PC is open in the main area: it is the one active row (this PC's last selection stays remembered, not drawn).
     const active = c.selectedId === id && !c.spawn && !openCompanionId && !openTaskId && !devices?.selectedKey && !pageOpen;
@@ -907,6 +910,8 @@ export function Sidebar({
         );
       })}
       </ReorderList>
+      {/* A standby whose folder has no group here would otherwise have no row, while its chat is kept off the agent rows. */}
+      {looseGroup([...placement.loose].filter(([key]) => !projectGroups.some((g) => g.path && folderKey(g.path) === key)).flatMap(([, rows]) => rows))}
       {remoteBlock}
       <button type="button" data-testid="side-add-project" className="ck-side-new ck-side-add" onClick={() => void addFolder()}>
         <span className="ck-row-glyph ck-row-glyph--icon">

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Opening Settings from anywhere in the cockpit with a row name ("live-updates") lands on that row's page, and
-// carries the row to the panel so it scrolls there. Individual mode hands the name to the Settings window.
+// carries the row to the panel so it scrolls there. Individual mode hands the name to the Settings window; switching to it with Settings open just leaves Settings.
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -76,5 +76,28 @@ describe('useInlineSettings with row names', () => {
     await act(async () => hook.open('live-updates'));
     expect(openWindow).toHaveBeenCalledWith('live-updates');
     expect(view).toBe('pane');
+  });
+
+  it('switching to Individual with Settings open leaves Settings, opens no window, and lands on home', async () => {
+    await act(async () => hook.open('keys'));
+    await render();
+    expect(view).toBe('settings');
+    mode = 'individual';
+    await render();
+    expect(view).toBe('pane');
+    expect(openWindow).not.toHaveBeenCalled();
+  });
+
+  it('rapid back and forth with Settings open never strands the view on Settings', async () => {
+    for (let i = 0; i < 4; i++) {
+      await act(async () => hook.open('keys'));
+      mode = 'individual';
+      await render();
+      expect(view).toBe('pane');
+      mode = 'orchestration';
+      await render();
+      expect(view).not.toBe('settings');
+    }
+    expect(openWindow).not.toHaveBeenCalled();
   });
 });

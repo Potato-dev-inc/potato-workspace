@@ -71,15 +71,26 @@ pub enum Outcome {
 pub fn ensure_project_storage_excluded(project: &Path) {
     static DONE: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
     let done = DONE.get_or_init(|| Mutex::new(HashSet::new()));
-    {
-        let Ok(mut seen) = done.lock() else { return };
-        if !seen.insert(project.to_path_buf()) {
-            return;
-        }
+    if done.lock().map_or(true, |seen| seen.contains(project)) {
+        return;
     }
-    if let Outcome::Failed(error) = ensure_in(project) {
+    let outcome = ensure_in(project);
+    if let Outcome::Failed(error) = &outcome {
         tracing::warn!(%error, project = %project.display(), "could not exclude .potato-workspace from git");
     }
+    // Not remembered for a plain folder: it can become a repository later.
+    if outcome != Outcome::NotARepo {
+        if let Ok(mut seen) = done.lock() {
+            seen.insert(project.to_path_buf());
+        }
+    }
+}
+
+/// A git path of a file this app wrote for itself, which no list of changes shows. `memory.md` and `agents/` are the
+/// person's (shared through git), so they stay listed.
+pub fn is_app_file(path: &str) -> bool {
+    let mut parts = path.split('/');
+    parts.any(|part| part == ".potato-workspace") && !matches!(parts.next(), Some("memory.md" | "agents"))
 }
 
 /// The uncached work. `project` is the folder that holds (or will hold) `.potato-workspace/`.
@@ -325,6 +336,16 @@ pub fn remove_block(project: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn app_files_are_never_listed_but_the_shared_ones_are() {
+        for path in [".potato-workspace/", ".potato-workspace/.imported-from-previous-version", "sub/.potato-workspace/events.jsonl"] {
+            assert!(is_app_file(path), "{path}");
+        }
+        for path in [".potato-workspace/memory.md", ".potato-workspace/agents/a.md", "src/potato-workspace.rs", "a.txt"] {
+            assert!(!is_app_file(path), "{path}");
+        }
+    }
     use std::process::Command;
 
     fn temp(name: &str) -> PathBuf {

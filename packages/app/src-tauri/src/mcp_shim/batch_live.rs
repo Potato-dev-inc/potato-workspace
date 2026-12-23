@@ -10,6 +10,8 @@ use std::time::Instant;
 struct Live<'a> {
     cancel_rx: Option<&'a Receiver<()>>,
     started: Instant,
+    /// Helpers that ended while others still start, run or get their review.
+    held: receipt::Hold,
 }
 
 fn error_value(text: String) -> Value {
@@ -25,7 +27,10 @@ impl BatchIo for Live<'_> {
         // A helper started under a budget draws from it, like a run_agent call does.
         inject_budget_parent(&mut body, std::env::var(PARENT_RUN_ENV).ok());
         match bridge_request("POST", "/agents/run", Some(body)) {
-            Ok(text) => serde_json::from_str(&text).map_err(|e| json!({ "code": "BAD_RESPONSE", "message": e.to_string() })),
+            Ok(text) => {
+                self.held.add(&text);
+                serde_json::from_str(&text).map_err(|e| json!({ "code": "BAD_RESPONSE", "message": e.to_string() }))
+            }
             Err(error) => Err(error_value(error)),
         }
     }
@@ -36,6 +41,7 @@ impl BatchIo for Live<'_> {
             body["project_path"] = project.clone();
         }
         let text = bridge_request_wait_agents(&body, self.cancel_rx)?;
+        self.held.add(&text);
         let value: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
         Ok(value.get("agents").and_then(Value::as_array).cloned().unwrap_or_default())
     }
@@ -91,7 +97,7 @@ pub(super) fn run_live(args: &Value, cancel_rx: Option<&Receiver<()>>) -> Result
         serde_json::to_string(&json!({ "code": "INVALID_ARGUMENT", "message": message, "recoverable": false, "retryable": false }))
             .unwrap_or(message)
     })?;
-    let mut io = Live { cancel_rx, started: Instant::now() };
+    let mut io = Live { cancel_rx, started: Instant::now(), held: receipt::Hold::of("") };
     match run(plan, &mut io) {
         Ok(value) => Ok(value.to_string()),
         Err(Stop::Cancelled) => Err(REQUEST_CANCELLED_JSON.into()),

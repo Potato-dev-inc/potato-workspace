@@ -777,6 +777,15 @@
   top: 6px;
   right: 6px;
 }
+/* An address that must wrap (a long link on a narrow window or large text): the Copy button sits above it, not on top of it. */
+.settings .st-code.is-wrap .st-btn {
+  position: static;
+  margin-bottom: 6px;
+}
+.settings .st-code.is-wrap pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .settings .st-code pre {
   margin: 0;
   padding: 10px 12px;

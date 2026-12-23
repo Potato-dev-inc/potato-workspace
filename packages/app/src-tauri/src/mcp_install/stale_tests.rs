@@ -1,6 +1,6 @@
 use super::*;
 
-const NEW: &str = "C:/Apps/Potato/bin/puppet-master-mcp.exe";
+const NEW: &str = "C:/Apps/Potato/bin/potato-workspace-mcp.exe";
 const OLD: &str = "C:/Old/puppet-master-mcp.exe";
 
 fn current() -> McpLaunchSpec {
@@ -131,10 +131,10 @@ fn a_stale_claude_project_file_is_flagged() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-const INSTALLED: &str = "C:/Program Files/Potato Workspace/puppet-master-mcp.exe";
+const INSTALLED: &str = "C:/Program Files/Potato Workspace/potato-workspace-mcp.exe";
 
 fn dev_current() -> McpLaunchSpec {
-    McpLaunchSpec { command: "D:/work/x/resources/bin/puppet-master-mcp.exe".into(), args: vec![] }
+    McpLaunchSpec { command: "D:/work/x/resources/bin/potato-workspace-mcp.exe".into(), args: vec![] }
 }
 
 fn host_home(name: &str) -> PathBuf {

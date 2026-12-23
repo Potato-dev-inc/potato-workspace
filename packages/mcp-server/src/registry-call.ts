@@ -51,7 +51,7 @@ export async function invokeRegistryTool(
     } else if (name === 'agent_transcript') {
       path = appendQuery(resolveRegistryPath(path, args), args, ['project_path', 'operation_id', 'after']);
     } else if (name === 'list_agents' || name === 'list_workers') {
-      path = appendQuery(path, args, ['project_path']);
+      path = appendQuery(path, args, ['project_path', 'mine_only', 'active_only', 'ended_within_ms', 'detail']);
     } else if (name === 'read_opencode_worker_status') {
       path = appendQuery(path, args, ['pane_id', 'worker_id']);
     } else if (path.includes('{')) {

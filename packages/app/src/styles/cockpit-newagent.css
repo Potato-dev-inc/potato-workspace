@@ -770,3 +770,15 @@
     display: none;
   }
 }
+
+/* The permission and effort chips are the composer's own pills, sized like the chips beside them. */
+.cockpit .ck-na-row > .ck-menu-rel {
+  flex: 0 1 auto;
+  min-width: min(max-content, 100%);
+}
+.cockpit .ck-na-row .ck-pill {
+  height: auto;
+  min-height: 28px;
+  max-width: min(220px, 100%);
+  font-size: var(--fs-meta);
+}

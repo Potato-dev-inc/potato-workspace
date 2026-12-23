@@ -342,7 +342,7 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
     {
       id: 'mode-toggle',
       group: 'Navigate',
-      label: 'Switch between one window at a time and a window per agent, from any app',
+      label: 'Switch between One window and Separate windows, from any app',
       handlers: [handler('src-tauri/src/global_shortcuts.rs', '("mode-toggle", "Mod+Alt+M", "Mod+Alt+Shift+M")')],
     },
     'Mod+Alt+M',

@@ -12,6 +12,12 @@ use crate::acp::lane::RunLane;
 struct Facts {
     labs: bool,
     major: Option<u32>,
+    /// Settings > Agents > Show terminals.
+    terminals: bool,
+    /// A terminal run would start.
+    works: bool,
+    /// The chat add-on is installed.
+    addon: bool,
     /// Each agent's chat config, read once: `find_builtin` also reads the person's overlay file in the app-data
     /// folder, which other tests (running in parallel) write, so two reads could disagree mid-test.
     configs: std::sync::Mutex<std::collections::HashMap<String, Option<AgentConfig>>>,
@@ -19,7 +25,7 @@ struct Facts {
 
 impl Facts {
     fn new(labs: bool, major: Option<u32>) -> Facts {
-        Facts { labs, major, configs: Default::default() }
+        Facts { labs, major, terminals: true, works: true, addon: true, configs: Default::default() }
     }
 }
 
@@ -39,6 +45,12 @@ impl LaneLookup for Facts {
     fn opencode_major(&self) -> Option<u32> {
         self.major
     }
+    fn terminals_shown(&self) -> bool {
+        self.terminals
+    }
+    fn terminal_works(&self, _: &str) -> bool {
+        self.works
+    }
 }
 
 fn every_agent() -> Vec<String> {
@@ -52,7 +64,7 @@ fn every_agent() -> Vec<String> {
 }
 
 fn run_decide(facts: &Facts, body: &Value) -> super::decide::Decided {
-    let installed = |_: &AgentConfig| true;
+    let installed = |_: &AgentConfig| facts.addon;
     let ctx = Ctx { lookup: facts, adapter_installed: &installed, chat_ids: crate::acp::config::builtin_agents().into_iter().map(|c| c.id).collect(), chat_broken: false };
     decide(body, &ctx)
 }
@@ -165,4 +177,59 @@ fn the_try_leaves_out_the_first_attempts_idempotency_key() {
     let Route::Refused(error) = run_decide(&facts, &body).route else { panic!("labs off") };
     assert_eq!(error.code, "ACP_OFF");
     assert!(error.context["try"]["args"].get("idempotency_key").is_none());
+}
+
+#[test]
+fn with_show_terminals_off_a_new_agent_is_a_chat_or_is_refused_never_a_terminal() {
+    let facts = Facts { terminals: false, ..Facts::new(true, None) };
+    // Whatever an old or new client says about the lane.
+    for extra in [json!({}), json!({ "lane": "terminal" }), json!({ "lane": "auto" }), json!({ "headless": false, "keep_pane": true }), json!({ "read_only": true })] {
+        let mut body = json!({ "task": "t", "agent_type": "claude", "project_path": "p" });
+        body.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        assert!(matches!(run_decide(&facts, &body).route, Route::Chat { explicit: true, .. }), "{body}");
+    }
+    let isolated = json!({ "task": "t", "agent_type": "claude", "project_path": "p", "isolation": "worktree" });
+    let Route::Refused(error) = run_decide(&facts, &isolated).route else { panic!("a chat has no worktree") };
+    assert_eq!(error.code, "TERMINALS_OFF");
+    assert!(error.message.contains("a separate copy of the project") && error.message.contains("Settings > Agents > All agents > Show terminals"), "{}", error.message);
+    // Every agent: a terminal only for a background run, an agent with no terminal mode, or no agent at all.
+    for agent in every_agent() {
+        for lane in [None, Some("terminal"), Some("acp")] {
+            let mut body = json!({ "task": "t", "agent_type": agent, "project_path": "p" });
+            if let Some(lane) = lane {
+                body["lane"] = json!(lane);
+            }
+            let decided = run_decide(&facts, &body);
+            if matches!(decided.route, Route::Terminal { .. }) {
+                assert!(!crate::tui::is_registered(&agent) || !crate::tui::run_modes(&agent).visible, "{body}");
+            }
+            if let Route::Refused(error) = &decided.route {
+                assert!(!error.message.is_empty(), "{body}");
+            }
+        }
+    }
+    let background = json!({ "task": "t", "agent_type": "claude", "project_path": "p", "headless": true });
+    assert!(matches!(run_decide(&facts, &background).route, Route::Terminal { .. }), "a background run opens no terminal");
+}
+
+#[test]
+fn a_refusal_never_gives_advice_that_would_not_work() {
+    let message = |facts: &Facts, body: Value| match run_decide(facts, &body).route {
+        Route::Refused(error) => error.message,
+        other => panic!("{body}: {other:?}"),
+    };
+    let isolated = |agent: &str| json!({ "task": "t", "agent_type": agent, "project_path": "p", "isolation": "worktree" });
+    // No terminal would start: the switch is not suggested.
+    let none = Facts { terminals: false, works: false, ..Facts::new(true, None) };
+    assert!(!message(&none, isolated("claude")).contains("turn it on"));
+    // OpenCode 2.x: the native agent has no terminal, whatever the switch says.
+    for terminals in [true, false] {
+        let two = Facts { terminals, ..Facts::new(true, Some(2)) };
+        let said = message(&two, isolated("opencode_native"));
+        assert!(!said.contains("turn it on") && !said.contains("honour isolation"), "{said}");
+    }
+    // A missing add-on: the Install on the New agent page, not the switch.
+    let bare = Facts { terminals: false, addon: false, ..Facts::new(true, None) };
+    let said = message(&bare, json!({ "task": "t", "agent_type": "claude", "project_path": "p" }));
+    assert!(said.contains("add-on") && said.contains("New agent page") && !said.contains("Show terminals is off, and the chat"), "{said}");
 }

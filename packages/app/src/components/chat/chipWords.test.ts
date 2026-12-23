@@ -23,6 +23,12 @@ describe('chipWord', () => {
     useEnglish();
     expect(chipWord('Manual')).toBe('Manual');
   });
+  it('reads Xhigh as "Extra high" in English and keeps the id the agent is sent', () => {
+    useEnglish();
+    expect(chipWord('Xhigh')).toBe('Extra high');
+    const chip = localizeChip({ id: 'effort', label: 'Effort', category: null, value: 'xhigh', choices: [{ value: 'xhigh', name: 'Xhigh', description: null }, { value: 'high', name: 'High', description: null }] });
+    expect(chip.choices.map((c) => [c.value, c.name])).toEqual([['xhigh', 'Extra high'], ['high', 'High']]);
+  });
   it('keeps values and notes when it translates a chip', () => {
     useChinese();
     const chip = localizeChip({ id: 'fast', label: 'Fast mode', category: null, value: 'off', choices: [{ value: 'off', name: 'Off', description: 'Normal speed' }, { value: 'on', name: 'On', description: null }] });

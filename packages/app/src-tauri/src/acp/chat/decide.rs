@@ -63,6 +63,32 @@ impl Decided {
     }
 }
 
+/// Terminals are off and the chat add-on is not there: what the person does about it.
+pub fn add_on_missing(agent: &str) -> OperationError {
+    crate::show_terminals::refusal_with(&format!("{agent} needs its chat add-on, which is not installed"), &format!("The person can install it with the Install button for {agent} on the New agent page."))
+}
+
+/// A request field a chat cannot do, in words for a person.
+fn plain_words(field: &str) -> &'static str {
+    match field {
+        "read_only" => "read-only work",
+        "isolation" => "a separate copy of the project",
+        "locks" => "locks",
+        "budget_turns" | "budget_minutes" | "budget_parent" => "a budget",
+        "backup_agents" => "backup agents",
+        "allow_shell" | "allowed_commands" => "commands approved in advance",
+        "trust_workspace" => "trusting the folder",
+        "until_checks_pass" => "repeating until the checks pass",
+        _ => "context carried over from earlier work",
+    }
+}
+
+fn plain_list(fields: &[&str]) -> String {
+    let mut words: Vec<&str> = fields.iter().map(|f| plain_words(f)).collect();
+    words.dedup();
+    words.join(" and ")
+}
+
 /// Decides the lane for a `run_agent` body and, for a refusal, finds the call that works.
 pub fn decide(value: &Value, ctx: &Ctx) -> Decided {
     let mut decided = decide_inner(value, ctx);
@@ -121,7 +147,8 @@ fn decide_inner(value: &Value, ctx: &Ctx) -> Decided {
     // What a chat cannot honour. A chat that has a read-only mode honours `read_only`; the terminal keeps the run when
     // it can enforce read-only itself (unless the lane was insisted on), so an agent that worked before runs as before.
     let mut terminal_only = chat_cannot_do(value);
-    if read_only && chat_ro && (lane.as_deref() == Some("acp") || !terminal_ro) {
+    let terminals = ctx.lookup.terminals_shown();
+    if read_only && chat_ro && (lane.as_deref() == Some("acp") || !terminal_ro || !terminals) {
         terminal_only.retain(|field| *field != "read_only");
     }
     let facts = Facts { labs_on, has_definition: config.is_some(), adapter_installed: config.as_ref().is_some_and(|cfg| (ctx.adapter_installed)(cfg)), headless, terminal_only: terminal_only.clone() };
@@ -129,6 +156,35 @@ fn decide_inner(value: &Value, ctx: &Ctx) -> Decided {
         Ok(plan) => plan,
         Err(why) => return refused(OperationError::new("INVALID_ARGUMENT", why, false), agent, config, labs_on, hint),
     };
+    // Show terminals is off: a new agent is a chat or nothing, whatever `lane` or "How to run" say. (A background run opens
+    // no terminal; an agent with no terminal mode, and an id that is no agent, go on to their own answers.)
+    let opens_terminal = |id: &str| config.is_some() || (ctx.lookup.registered(id) && crate::tui::run_modes(id).visible);
+    if let Some(id) = agent.clone().filter(|id| !terminals && !headless && opens_terminal(id)) {
+        // The switch is suggested only when a terminal would then really run this (never for a rerouted `opencode_native`).
+        let works = routed.is_none() && ctx.lookup.terminal_works(&id) && (!read_only || terminal_ro);
+        let advice = |otherwise: &str| if works { crate::show_terminals::switch_advice() } else { otherwise.to_string() };
+        let refuse = |why: String, otherwise: &str| crate::show_terminals::refusal_with(&why, &advice(otherwise));
+        let error = if config.is_none() {
+            Some(refuse(format!("{id} cannot run as a chat"), "Pick an agent that can run as a chat."))
+        } else if !config.as_ref().is_some_and(|cfg| (ctx.adapter_installed)(cfg)) {
+            Some(add_on_missing(&id))
+        } else if !chat_ready {
+            Some(refuse(format!("the chat for {id} could not start"), "Pick another agent."))
+        } else if !terminal_only.is_empty() {
+            Some(refuse(format!("this asks for {}, which a chat cannot do", plain_list(&terminal_only)), "Leave that out and try again."))
+        } else {
+            None
+        };
+        if let Some(error) = error {
+            return refused(error, agent, config, labs_on, hint);
+        }
+        let why = "Show terminals is off (Settings > Agents > All agents), so it started as a chat.";
+        if lane.as_deref() == Some("terminal") {
+            adjustments.push(adjusted("lane", "terminal", "acp", why));
+        }
+        let route = Route::Chat { explicit: true, reason: routed.unwrap_or_else(|| why.to_string()), adjusted: adjustments };
+        return Decided { agent, config, labs_on, hint, route };
+    }
     // The terminal can run it unless the request needs read-only and this agent cannot enforce it there.
     let terminal_ok = !read_only || agent.is_none() || terminal_ro;
     let asked_lane = lane.clone().filter(|l| l == "acp" || l == "terminal");
@@ -183,6 +239,11 @@ fn decide_inner(value: &Value, ctx: &Ctx) -> Decided {
             Route::Chat { explicit, reason: routed.clone().unwrap_or(reason), adjusted: adjustments }
         }
     };
+    // `opencode_native` was sent to OpenCode's chat (2.x). A terminal would still start the native agent, which cannot.
+    if routed.is_some() && matches!(route, Route::Terminal { .. }) {
+        let why = format!("opencode_native has no terminal with OpenCode 2.x, and a chat cannot do {}. Nothing was started. Use agent_type \"opencode\".", plain_list(&terminal_only));
+        return refused(OperationError::new("NO_LANE_FITS", why, false), agent, config, labs_on, hint);
+    }
     Decided { agent, config, labs_on, hint, route }
 }
 

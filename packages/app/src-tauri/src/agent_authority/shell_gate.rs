@@ -123,7 +123,7 @@ fn body_key(body: &Value) -> String {
 /// The card for a call from an MCP session (not a shell): same words, same Allow, keyed on the session.
 pub fn check_session_call(session: &str, method: &str, segments: &[&str], body: &Value, now: u64) -> Result<(), OperationError> {
     let route = format!("{method} /{}", segments.join("/"));
-    let requester = crate::mcp_sessions::session_client_name(session).unwrap_or_else(|| gate::UNKNOWN_REQUESTER.to_string());
+    let requester = crate::mcp_sessions::session_client_label(session).unwrap_or_else(|| gate::UNKNOWN_REQUESTER.to_string());
     let ask = Ask {
         session: session.to_string(),
         subject: route.clone(),
@@ -134,6 +134,7 @@ pub fn check_session_call(session: &str, method: &str, segments: &[&str], body: 
         target: target_words(segments),
         risk: None,
         risk_headline: detail(segments, body),
+        chat_request: None,
     };
     let target = ask.target.clone();
     gate::run(ask, now)?;
@@ -155,7 +156,7 @@ pub fn is_orchestration(method: &str, segments: &[&str]) -> bool {
     method == "POST"
         && matches!(
             crate::mobile_pairing::normalize_bridge_segments(segments),
-            ["agents", "run" | "quick" | "followup" | "send" | "wait" | "batch" | "review" | "cancel" | "message-parent" | "attach" | "release-lease" | "transfer"]
+            ["agents", "run" | "quick" | "followup" | "send" | "wait" | "ack" | "batch" | "review" | "cancel" | "message-parent" | "attach" | "release-lease" | "transfer"]
                 | ["operations", "delegate"]
         )
 }
@@ -219,6 +220,7 @@ fn ask_and_record(
         target: target_words(segments),
         risk: None,
         risk_headline: detail(segments, body),
+        chat_request: None,
     };
     let target = ask.target.clone();
     gate::run(ask, now)?;
@@ -716,7 +718,7 @@ mod no_tap_tests {
         let run = json!({"agent_type": "opencode", "model": "deepseek-v4.1-flash-1017", "project_path": "C:/work/example", "placement": "grid", "task": "x"});
         mcp(&ok_headers(), "POST", &["agents", "run"], run).expect("run_agent goes through with no card");
         for segments in [
-            vec!["agents", "run"], vec!["agents", "quick"], vec!["agents", "followup"], vec!["agents", "send"], vec!["agents", "wait"],
+            vec!["agents", "run"], vec!["agents", "quick"], vec!["agents", "followup"], vec!["agents", "send"], vec!["agents", "wait"], vec!["agents", "ack"],
             vec!["agents", "cancel"], vec!["agents", "review"], vec!["agents", "batch"], vec!["agents", "attach"], vec!["agents", "transfer"],
             vec!["agents", "release-lease"], vec!["agents", "message-parent"], vec!["operations", "delegate"],
         ] {

@@ -43,7 +43,7 @@ fn every_p21_row_is_a_watch_read_for_any_paired_pc_and_nothing_for_a_pc_that_is_
 
 #[test]
 fn a_row_that_changes_something_is_not_in_the_block() {
-    for cmd in ["agent_lane_set", "agent_rules_set_force_yes_agent", "agent_rules_pin_set", "agent_rules_fence_add", "project_forget", "project_remember", "project_pick_folder", "agents_definition_approve"] {
+    for cmd in ["agent_lane_set", "agent_rules_set_force_yes_agent", "agent_rules_set_yolo_agent", "agent_rules_overview", "agent_rules_pin_set", "agent_rules_fence_add", "project_forget", "project_remember", "project_pick_folder", "agents_definition_approve"] {
         assert_eq!(calls::need(cmd), None, "{cmd}");
     }
 }

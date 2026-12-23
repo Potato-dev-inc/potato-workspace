@@ -121,6 +121,8 @@ pub fn authorize(
         || (method == "POST" && clean_path == "/mcp/mode")
         || (method == "GET" && clean_path == "/mcp/session")
         || (method == "GET" && clean_path == "/mcp/spin-off")
+        // The tool program's own receipt, not a tool: `acp/chat/surface.rs` checks who sends it.
+        || (method == "POST" && clean_path == "/agents/ack")
     {
         return Ok(());
     }

@@ -52,7 +52,13 @@ pub fn agents(opts: &str, dir: &Path) -> Arc<Agents> {
         let mode = if kind.starts_with("plan") { "plan" } else { "" };
         cfg.read_only = Some(crate::acp::config::ReadOnlyChat { mode: mode.into(), mode_option: if mode.is_empty() { String::new() } else { "mode".into() }, asks_before_tools: kind.ends_with("ask") });
     }
-    Arc::new(Agents(BTreeMap::from([("fake".to_string(), Arc::new(cfg))])))
+    // `id=<name>`: the same agent under a second id too, for a test that changes a saved setting of its agent (the store is shared).
+    let mut table = BTreeMap::new();
+    if let Some(id) = opts.split(';').find_map(|pair| pair.trim().strip_prefix("id=")) {
+        table.insert(id.to_string(), Arc::new(AgentConfig { id: id.to_string(), ..cfg.clone() }));
+    }
+    table.insert("fake".to_string(), Arc::new(cfg));
+    Arc::new(Agents(table))
 }
 
 pub fn conversations_in(dir: &Path, opts: &str) -> Conversations {

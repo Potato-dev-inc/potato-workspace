@@ -162,6 +162,18 @@
   color: var(--label-2);
   overflow-wrap: anywhere;
 }
+.cockpit .ib-message {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--fill);
+  color: var(--label);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  /* A long message scrolls inside the card so the buttons never leave the screen. */
+  max-height: 7.5em;
+  overflow-y: auto;
+}
 .cockpit .ib-error {
   margin: 0;
   color: var(--label);
@@ -411,6 +423,35 @@
     flex-basis: 100%;
     justify-content: flex-end;
     margin-left: 0;
+  }
+}
+
+/* A take-control / consent card stays small: its long text scrolls inside the body, so the title and every answer button stay on screen
+   on a phone-width pane and at a big Text size. */
+.cockpit .ib-card[data-kind='consent'] .ib-body {
+  max-height: max(7rem, calc(28vh / var(--ui-scale, 1)));
+  overflow-y: auto;
+}
+.cockpit .ib-card[data-kind='consent'] .ib-message {
+  max-height: none;
+  overflow-y: visible;
+}
+@container (max-width: 420px) {
+  .ib-card[data-kind='consent'] {
+    padding: 8px;
+    row-gap: 4px;
+    column-gap: 6px;
+  }
+  /* The "name as reported" line wraps instead of being cut. */
+  .ib-card[data-kind='consent'] .ib-meta {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+  }
+  .ib-card[data-kind='consent'] .ib-actions > .ck-btn {
+    flex: 1 1 auto;
+    justify-content: center;
   }
 }
 

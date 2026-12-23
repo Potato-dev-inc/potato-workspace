@@ -80,8 +80,18 @@ pub(super) fn refresh_stale_in(
     claude_user: fn(&Path) -> Option<Value>,
 ) -> Vec<EnsureMcpResult> {
     let mut out = Vec::new();
+    // Entries this app wrote under the old server key move to the current key (see legacy.rs).
+    let moved = super::legacy::migrate_legacy_in(current, home, opencode);
     if let Some(home) = home {
         let codex = home.join(".codex").join("config.toml");
+        if moved.codex {
+            if let Ok(result) = ensure_codex_mcp_at(&codex, McpLaunchSource::Auto, "codex_cli_global") {
+                out.push(result);
+            }
+        }
+        if moved.claude {
+            out.push(ensure_claude_user_mcp_with_source(McpLaunchSource::Auto));
+        }
         if fs::read_to_string(&codex).is_ok_and(|text| codex_block_is_stale(&text, current)) {
             if let Ok(result) = ensure_codex_mcp_at(&codex, McpLaunchSource::Auto, "codex_cli_global") {
                 out.push(result);
@@ -92,6 +102,11 @@ pub(super) fn refresh_stale_in(
         }
     }
     if let Some(path) = opencode {
+        if moved.opencode {
+            if let Ok(result) = ensure_opencode_mcp_at(path, McpLaunchSource::Auto, "opencode_cli_global") {
+                out.push(result);
+            }
+        }
         let stale = read_json_safe(path)
             .and_then(|doc| doc.pointer(&format!("/mcp/{MCP_SERVER_NAME}")).cloned())
             .is_some_and(|entry| opencode_entry_is_stale(&entry, current));

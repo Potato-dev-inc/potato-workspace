@@ -1,4 +1,4 @@
-// The Puppet Master team relay as a Cloudflare Worker + Durable Objects.
+// The Potato Workspace team relay as a Cloudflare Worker + Durable Objects.
 //
 // Same wire protocol as relay/server (axum + SQLite), so the app's `RelayTransport` works against
 // it unchanged: same routes, same signed requests (`x-pm-auth`), same status codes and messages.
@@ -652,7 +652,7 @@ export default {
     // path it used, prefix included, so verify exactly what arrived.
     const at = url.pathname.indexOf("/v1/");
     if (at < 0) {
-      return url.pathname === "/" ? new Response("Puppet Master team relay\n", { headers: { "content-type": "text/plain" } }) : refuse(404, "not found");
+      return url.pathname === "/" ? new Response("Potato Workspace team relay\n", { headers: { "content-type": "text/plain" } }) : refuse(404, "not found");
     }
     const parts = url.pathname.slice(at + 1).split("/");
     if (parts.length === 2 && parts[1] === "health") {

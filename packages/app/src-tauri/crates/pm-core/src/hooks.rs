@@ -57,6 +57,8 @@ pub trait EngineHooks: Send + Sync {
     fn agent_terminals_stop_all(&self) {}
     /// A pane left the registry: windows refresh their lists.
     fn pane_removed(&self) {}
+    /// One pane left the registry (closed or taken): forget anything keyed by its id, so a later pane with the same id inherits nothing.
+    fn pane_forgotten(&self, _pane_id: &str) {}
     /// A pane's size changed (the viewer's, or by lease): tell the bridge's listeners.
     fn pane_resized(&self, _pane_id: &str, _cols: u16, _rows: u16) {}
     fn pty_resized_by_lease(&self, _pane_id: &str, _cols: u16, _rows: u16) {}

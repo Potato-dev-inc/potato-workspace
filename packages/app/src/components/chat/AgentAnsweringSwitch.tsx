@@ -18,6 +18,10 @@ export function AgentAnsweringSwitch({ paneId, state, api = tauriAcpChatApi }: {
 
   if (!state) return null;
   const on = pending ?? confirmed;
+  // "Off" must stay true: Settings may already let the agent that started this chat answer safe questions (`agentOptions`).
+  const asking = state.permissions?.[0];
+  const theirs = asking?.options?.filter((o) => asking.agentOptions?.includes(o.id)) ?? [];
+  const off = theirs.some((o) => o.kind.startsWith('allow')) ? 'chat.agentAnswering.offSafe' : theirs.length > 0 ? 'chat.agentAnswering.offNo' : 'chat.agentAnswering.off';
   const toggle = () => {
     const next = !on;
     setError(null);
@@ -35,7 +39,7 @@ export function AgentAnsweringSwitch({ paneId, state, api = tauriAcpChatApi }: {
           <span className="ck-switch-knob" />
         </button>
       </div>
-      <p className="ck-acp-answering-note">{on ? t('chat.agentAnswering.on') : t('chat.agentAnswering.off')}</p>
+      <p className="ck-acp-answering-note">{on ? t('chat.agentAnswering.on') : t(off)}</p>
       {error && (
         <p className="ck-acp-answering-note" role="alert">
           {error}

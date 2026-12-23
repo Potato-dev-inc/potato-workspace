@@ -50,7 +50,7 @@ fn console_hosts_prompt_tools_and_the_mcp_shim_are_not_jobs() {
         row(20, 10, "conhost.exe", 60_000, ""),
         row(21, 10, "openconsole.exe", 60_000, ""),
         row(22, 10, "oh-my-posh.exe", 60_000, ""),
-        row(23, 11, "puppet-master-mcp.exe", 60_000, ""),
+        row(23, 11, "potato-workspace-mcp.exe", 60_000, ""),
         row(24, 11, "node.exe", 60_000, "node server.js"),
     ];
     let jobs = select(&rows, &no_ports(), Some((11, None)), &[], NOW);
@@ -158,7 +158,7 @@ fn table() -> Vec<ProcEntry> {
         entry(30, 1, "node.exe"),      // another pane's, or the user's
         entry(31, 30, "node.exe"),
         entry(12, 10, "conhost.exe"),
-        entry(40, 11, "puppet-master-mcp.exe"),
+        entry(40, 11, "potato-workspace-mcp.exe"),
     ]
 }
 

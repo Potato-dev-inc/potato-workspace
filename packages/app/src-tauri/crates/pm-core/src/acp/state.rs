@@ -618,7 +618,13 @@ impl SessionState {
         let wait = PermissionWait {
             ask_id,
             tool_call_id: Some(call.tool_call_id.clone()).filter(|id| !id.is_empty()),
-            title: call.title.as_deref().map(|t| cut(t, MAX_TEXT_CHARS)),
+            // A shell tool the adapter does not know (Claude's PowerShell: kind "other") titles its question with the agent's own
+            // description, so the command itself goes under it: the person must see what they allow.
+            title: match (call.kind.as_deref(), call.title.as_deref(), super::ask_facts::command_of(call)) {
+                (Some("other") | None, Some(title), Some(command)) if !title.contains(&command) => Some(cut(&format!("{title}
+{command}"), MAX_TEXT_CHARS)),
+                (_, title, _) => title.map(|t| cut(t, MAX_TEXT_CHARS)),
+            },
             tool_kind: call.kind.clone(),
             options: request
                 .options
@@ -723,6 +729,18 @@ mod tests {
 
     fn tool_update(id: &str, status: &str) -> SessionUpdate {
         update(json!({"sessionUpdate": "tool_call_update", "toolCallId": id, "status": status}))
+    }
+
+    #[test]
+    fn a_powershell_question_shows_the_command_not_only_the_agents_description() {
+        let mut state = SessionState::new();
+        let mut ask = permission("p1");
+        ask.tool_call.kind = Some("other".into());
+        ask.tool_call.title = Some("Install the OpenCC dependency".into());
+        ask.tool_call.raw_input = Some(json!({ "command": "python -m pip install opencc" }));
+        let id = state.on_permission_request(&ask, 1);
+        assert_eq!(state.pending_wait(id).and_then(|w| w.title).as_deref(), Some("Install the OpenCC dependency
+python -m pip install opencc"));
     }
 
     fn permission(id: &str) -> RequestPermissionRequest {

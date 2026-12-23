@@ -2,7 +2,7 @@
   "name": "potato-workspace",
   "version": "0.2.2",
   "private": true,
-  "description": "Puppet Master — multi-agent terminal orchestrator (Tauri + React + MCP)",
+  "description": "Potato Workspace — multi-agent terminal orchestrator (Tauri + React + MCP)",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Potato-dev-inc/potato-workspace.git"

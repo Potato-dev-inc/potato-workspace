@@ -94,7 +94,7 @@ describe('the ... menu after the clean-up', () => {
     const c = cockpit(true);
     await mount(c);
     await openMore();
-    const individual = [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find((r) => r.textContent?.trim() === 'A window per agent')!;
+    const individual = [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find((r) => r.textContent?.trim() === 'Separate windows')!;
     await act(async () => individual.click());
     expect(c.setMode).toHaveBeenCalledWith('individual');
     expect(document.querySelector('[role="menu"]')).toBeNull();

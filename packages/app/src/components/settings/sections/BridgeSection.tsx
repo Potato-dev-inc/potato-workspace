@@ -7,6 +7,7 @@ import type { RowDef } from '../model';
 import { CodeBlock, InfoRow, SettingToggle } from '../settings-ui';
 import { AgentPackGroup } from '../pack/AgentPackGroup';
 import { ToolbeltGroup } from '../toolbelt/ToolbeltGroup';
+import { WatchPageSetting } from '../blocks/WatchPageSetting';
 import { McpInstallBlock } from './bridge/McpInstall';
 import { McpStatusBlock } from './bridge/McpStatus';
 import { McpUninstallBlock } from './bridge/McpUninstall';
@@ -44,6 +45,14 @@ export const bridgeRows: RowDef[] = [
         value={env.bridgeUrl ?? t('bridge.notFound')}
       />
     ),
+  },
+  {
+    id: 'watch-page',
+    label: 'Show a watch link to agents started by other apps',
+    hint: 'A view-only page per agent. Only your Windows user on this computer can open it.',
+    keywords: 'watch link page follow view only read only agents started by other apps codex claude code cursor mcp helper address copy',
+    group: 'Bridge',
+    render: (env) => <WatchPageSetting onSaved={env.markSaved} />,
   },
   {
     id: 'mcp-status',

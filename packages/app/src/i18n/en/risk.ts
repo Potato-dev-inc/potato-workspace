@@ -31,6 +31,10 @@ export const risk = {
   'risk.signIn.defaultOne': 'Default sign-in',
 
   'risk.stuck': '{name} seems stuck: {summary}.',
+  'risk.stuckWhy.repeated_error': 'the same error {n} times',
+  'risk.stuckWhy.repeated_action': 'repeating the same steps {n} times',
+  'risk.stuckWhy.no_progress': '{n} rounds in a few minutes without getting anywhere',
+  'risk.stuckWhy.stalled': 'no new output for {n} minutes',
 
   'risk.error.startAgain': 'Start again',
   'risk.error.install': 'Install',

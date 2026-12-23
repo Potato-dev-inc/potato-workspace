@@ -53,8 +53,22 @@ pub trait PushedSource: Send + Sync {
 struct FeedInner {
     generation: u64,
     seq: u64,
+    /// Changes that said something new (a heartbeat that only moves an item's time does not count).
+    progress: u64,
     /// `(seq it last changed at, item)`, in the order the items stand.
     entries: VecDeque<(u64, ChatItem)>,
+}
+
+/// The two items differ at most in their `at` (agents re-send a running tool call every half minute).
+fn same_but_time(a: &ChatItem, b: &ChatItem) -> bool {
+    let strip = |item: &ChatItem| {
+        let mut value = serde_json::to_value(item).unwrap_or_default();
+        if let Some(map) = value.as_object_mut() {
+            map.remove("at");
+        }
+        value
+    };
+    strip(a) == strip(b)
 }
 
 /// The ordered list a producer pushes into. Cheap to read: a reader holds the lock only to copy what changed.
@@ -71,7 +85,7 @@ impl Default for Feed {
 
 impl Feed {
     pub fn new() -> Self {
-        Feed { inner: Mutex::new(FeedInner { generation: 1, seq: 0, entries: VecDeque::new() }), closed: AtomicBool::new(false) }
+        Feed { inner: Mutex::new(FeedInner { generation: 1, seq: 0, progress: 0, entries: VecDeque::new() }), closed: AtomicBool::new(false) }
     }
 
     /// Puts `item` where the item with its id stands (nothing changes when it is the same), else at the end.
@@ -80,11 +94,13 @@ impl Feed {
         match inner.entries.iter().rposition(|(_, known)| known.id() == item.id()) {
             Some(at) if inner.entries[at].1 == item => {}
             Some(at) => {
+                inner.progress += u64::from(!same_but_time(&inner.entries[at].1, &item));
                 inner.seq += 1;
                 let seq = inner.seq;
                 inner.entries[at] = (seq, item);
             }
             None => {
+                inner.progress += 1;
                 inner.seq += 1;
                 let seq = inner.seq;
                 inner.entries.push_back((seq, item));
@@ -93,6 +109,11 @@ impl Feed {
                 }
             }
         }
+    }
+
+    /// Goes up each time the chat shows something new.
+    pub fn progress(&self) -> u64 {
+        self.inner.lock().progress
     }
 
     /// Starts the list over: readers from before get a reset. (Used by the resume path, A3.)
@@ -194,6 +215,17 @@ mod tests {
         let next = feed.changes_since(Some(first.pos));
         assert!(!next.reset);
         assert_eq!(next.items, vec![user("c", "three")]);
+    }
+
+    #[test]
+    fn progress_ignores_a_resend_that_only_moves_the_time() {
+        let at = |at: &str, text: &str| ChatItem::User { id: "a".into(), at: Some(at.into()), text: text.into(), attachments: Vec::new(), from: None };
+        let feed = Feed::new();
+        feed.upsert(at("1", "run"));
+        feed.upsert(at("2", "run"));
+        assert_eq!(feed.progress(), 1);
+        feed.upsert(at("3", "ran"));
+        assert_eq!(feed.progress(), 2);
     }
 
     #[test]

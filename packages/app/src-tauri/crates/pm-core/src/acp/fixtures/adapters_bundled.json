@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "issued_at": 1797400000,
+  "agents": {
+    "codex": {
+      "package": "@agentclientprotocol/codex-acp",
+      "entry": "dist/index.js",
+      "versions": [
+        { "version": "1.1.4", "sha256": "7534a0ad3cc4c9affd0b2da5007fa53ea0f1d6fcd71b2c5ef202e2056a976a97", "tested": "2026-11-01" }
+      ]
+    },
+    "claude": {
+      "package": "@agentclientprotocol/claude-agent-acp",
+      "entry": "dist/index.js",
+      "versions": [
+        { "version": "0.74.0", "sha256": "9d73d1f0f121fb96cc8badb28c22d5bff02d8582eb2e40360a81c189e1b9422a", "tested": "2026-11-01" }
+      ]
+    }
+  }
+}

@@ -3,6 +3,7 @@ import { PaneStreamManager } from '../terminal/pane-stream';
 import { createOwnerReplayReader } from '../terminal/pane-replay';
 import type { PaneDataListener, PaneDataSubscriber, PaneResizeListener } from '../terminal/types';
 import type { Host } from '../lib/host/host';
+import { promoteOrphanMinions } from '../lib/pane-helpers';
 import { farPaneIo, type PaneBytes, type PaneIo } from '../lib/host/farPanes';
 import {
   tauri,
@@ -322,14 +323,17 @@ export function usePaneRegistry(host?: Host): PaneRegistryApi {
   };
 
 
+  // What every screen reads: a minion with no agent row to sit under is an ordinary chat (`promoteOrphanMinions`).
+  const shown = useMemo(() => new Map(promoteOrphanMinions(Array.from(panes.values())).map((p) => [p.info.id, p] as const)), [panes]);
+
   const paneList = useMemo(
     // Oldest first; chats made in the same moment (restored together) go by id (byte order, as the far PC sorts its own), so the list is the same after every restart.
-    () => Array.from(panes.values()).sort((a, b) => a.info.created_at - b.info.created_at || (a.info.id < b.info.id ? -1 : a.info.id > b.info.id ? 1 : 0)),
-    [panes],
+    () => Array.from(shown.values()).sort((a, b) => a.info.created_at - b.info.created_at || (a.info.id < b.info.id ? -1 : a.info.id > b.info.id ? 1 : 0)),
+    [shown],
   );
 
   return {
-    panes,
+    panes: shown,
     paneList,
     initialReady,
     spawnPane,

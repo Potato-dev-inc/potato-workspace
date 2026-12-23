@@ -242,7 +242,7 @@ pub(crate) fn lanes_of(descriptor: &Value, id: &str) -> Value {
     })
 }
 
-/// `agent_types` for `list_agents`: one short row per dispatchable agent, so a lead sees the
+/// `agent_types` for `list_agents` with `detail: "full"`: one short row per dispatchable agent, so a lead sees the
 /// choice even when no worker is live.
 pub fn types_summary() -> Value {
     let listing = decorate_listing(crate::tui::agent_types_listing());

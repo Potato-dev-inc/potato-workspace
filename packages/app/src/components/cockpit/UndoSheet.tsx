@@ -4,7 +4,7 @@ import { errorSentence } from '../../lib/sayError';
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '../../i18n';
 import { cockpitApi, type Checkpoint, type CheckpointsApi } from '../../lib/cockpit-api';
-import { alreadyUndone, lastTurnStart } from './history-model';
+import { undoTarget } from './history-model';
 import { useHost } from '../../lib/host/context';
 import { turnReviewApiFor } from '../../lib/turn-review';
 import { RestoreSheet } from './RestoreSheet';
@@ -34,12 +34,12 @@ export function UndoSheet({
 
   useEffect(() => {
     alive.current = true;
-    // Not known whether the turn was undone: ask as usual.
+    // Not known what the turn did: ask as usual.
     const review = Promise.resolve().then(() => turnReviewApiFor(host).review(paneId)).catch(() => null);
     Promise.all([api.checkpointsList(paneId), review]).then(
       ([listing, last]) => {
         if (!alive.current) return;
-        const start = listing.state === 'ok' && !alreadyUndone(listing.items, last?.undoneAtMs) ? lastTurnStart(listing.items) : undefined;
+        const start = listing.state === 'ok' ? undoTarget(listing.items, last) : undefined;
         if (start) {
           setTarget(start);
           void filesAfter(api, paneId, listing.items, start).then((f) => alive.current && setFiles(f));

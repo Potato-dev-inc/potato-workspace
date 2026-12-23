@@ -131,7 +131,7 @@ pub fn link_child_session(child: &str, parent: &str) -> Result<(), OperationErro
 /// What each connection said its MCP host is called (`initialize` → `clientInfo.name`), for the
 /// words on a consent card. It is the caller's own claim, so it is cut down to plain characters and
 /// only ever used as a label, never to decide anything.
-static SESSION_CLIENTS: once_cell::sync::Lazy<std::sync::Mutex<std::collections::HashMap<String, String>>> =
+static SESSION_CLIENTS: once_cell::sync::Lazy<std::sync::Mutex<std::collections::HashMap<String, (String, usize)>>> =
     once_cell::sync::Lazy::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
 
 pub fn note_session_client(session_id: &str, name: &str) {
@@ -145,12 +145,21 @@ pub fn note_session_client(session_id: &str, name: &str) {
         return;
     }
     if let Ok(mut clients) = SESSION_CLIENTS.lock() {
-        if clients.get(session_id) != Some(&clean) {
-            clients.insert(session_id.to_string(), clean);
+        if clients.get(session_id).map(|(n, _)| n) != Some(&clean) {
+            // The number of this connection among those that gave the same name, so two cards from two ChatGPTs differ.
+            let nth = clients.iter().filter(|(id, (n, _))| *n == clean && id.as_str() != session_id).count() + 1;
+            clients.insert(session_id.to_string(), (clean, nth));
         }
     }
 }
 
 pub fn session_client_name(session_id: &str) -> Option<String> {
-    SESSION_CLIENTS.lock().ok()?.get(session_id).cloned()
+    SESSION_CLIENTS.lock().ok()?.get(session_id).map(|(n, _)| n.clone())
+}
+
+/// The name for a consent card: the reported name, plus "(connection 2)" from the second connection with that name on.
+pub fn session_client_label(session_id: &str) -> Option<String> {
+    let clients = SESSION_CLIENTS.lock().ok()?;
+    let (name, nth) = clients.get(session_id)?;
+    Some(if *nth > 1 { format!("{name} (connection {nth})") } else { name.clone() })
 }

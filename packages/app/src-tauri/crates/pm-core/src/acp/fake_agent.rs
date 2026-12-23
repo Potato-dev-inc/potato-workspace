@@ -221,7 +221,7 @@ impl Shared {
             if let Some(list) = options.as_array_mut() {
                 list.push(json!({
                     "id": "mode", "name": "Mode", "category": "mode", "type": "select", "currentValue": *self.mode.lock(),
-                    "options": [{"value": "default", "name": "Default"}, {"value": "plan", "name": "Plan"}]
+                    "options": [{"value": "default", "name": "Default"}, {"value": "plan", "name": "Plan"}, {"value": "bypassPermissions", "name": "Bypass permissions"}]
                 }));
             }
         }

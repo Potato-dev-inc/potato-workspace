@@ -206,8 +206,11 @@ pub fn with_account_env(cfg: &mut AgentConfig, launch: &crate::tui::LaunchEnv) {
 pub fn with_borrowed_chat(cfg: &mut AgentConfig, chat: &crate::capacity_proxy::BorrowedChat) {
     with_account_env(cfg, &chat.env);
     cfg.args.extend(chat.args.iter().cloned());
-    // A borrowed sign-in carries its own placeholder key: the person's real key never goes with it.
+    // A borrowed sign-in carries its own placeholder key: the person's real key never goes with it, and neither do the
+    // model and budget choices of their shell (it is the lender's plan that pays).
     cfg.optional_keys.clear();
+    cfg.env_allow.clear();
+    cfg.effort_env.clear();
     cfg.authenticate_with = chat.authenticate.clone();
 }
 
@@ -305,6 +308,7 @@ pub fn for_remote(cfg: &AgentConfig) -> Result<AgentConfig, AcpError> {
     out.resume_command.clear();
     out.env.clear();
     out.env_allow.clear();
+    out.effort_env.clear();
     out.env_which.clear();
     out.mcp_config = McpConfig::default();
     out.pins.clear();
@@ -833,7 +837,7 @@ mod tests {
         let mut cfg = codex();
         cfg.mcp_servers = vec![json!({
             "name": crate::mcp_install::MCP_SERVER_NAME,
-            "command": "C:/Program Files/Potato Workspace/resources/bin/puppet-master-mcp.exe",
+            "command": "C:/Program Files/Potato Workspace/resources/bin/potato-workspace-mcp.exe",
             "args": [],
             "env": [{"name": "POTATO_WORKSPACE_BRIDGE_PORT_FILE", "value": "C:/pm/port"}, {"name": "POTATO_WORKSPACE_PANE_ID", "value": "p1"}],
         })];
@@ -855,7 +859,7 @@ mod tests {
         let ours = &value["mcp_servers"]["potato-workspace"];
         assert_eq!(ours["enabled"], true, "on, not off: {value}");
         assert_eq!(ours["default_tools_approval_mode"], "approve");
-        assert_eq!(ours["command"], "C:/Program Files/Potato Workspace/resources/bin/puppet-master-mcp.exe");
+        assert_eq!(ours["command"], "C:/Program Files/Potato Workspace/resources/bin/potato-workspace-mcp.exe");
         assert_eq!(ours["env"]["POTATO_WORKSPACE_PANE_ID"], "p1");
         assert_eq!(ours["env"]["POTATO_WORKSPACE_BRIDGE_PORT_FILE"], "C:/pm/port");
         assert_eq!(value["mcp_servers"]["chrome-devtools"]["enabled"], false, "the other servers stay off");
@@ -982,6 +986,65 @@ slot = \"openai_api_key\"
         assert_eq!(cfg.resume_command, vec!["--resume".to_string(), "{session}".to_string()]);
         let env_names: Vec<&String> = cfg.env.keys().chain(cfg.env_allow.iter()).collect();
         assert!(env_names.iter().all(|n| !n.to_ascii_uppercase().contains("KEY")), "no API key is asked for");
+    }
+
+    const SHELL_CHOICES: [&str; 9] = [
+        "ANTHROPIC_MODEL",
+        "ANTHROPIC_SMALL_FAST_MODEL",
+        "CLAUDE_CODE_SUBAGENT_MODEL",
+        "ANTHROPIC_DEFAULT_OPUS_MODEL",
+        "ANTHROPIC_DEFAULT_SONNET_MODEL",
+        "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+        "ANTHROPIC_DEFAULT_FABLE_MODEL",
+        "MAX_THINKING_TOKENS",
+        "ENABLE_TOOL_SEARCH",
+    ];
+    const SECRETS: [&str; 7] = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY", "GITHUB_TOKEN"];
+
+    fn shell_with_everything() -> Host {
+        let mut host = Host::new();
+        for name in SHELL_CHOICES.iter().chain(&SECRETS).chain(&["CLAUDE_CODE_EFFORT_LEVEL"]) {
+            host.vars.insert(name.to_string(), format!("value of {name}"));
+        }
+        host
+    }
+
+    #[test]
+    fn a_claude_chat_gets_the_persons_model_choices_from_the_shell_and_never_a_secret() {
+        let cfg = find_builtin("claude").unwrap();
+        let env = build_env(&cfg, &shell_with_everything(), None);
+        for name in SHELL_CHOICES {
+            assert_eq!(lookup(&env, name), Some(format!("value of {name}")), "{name}");
+        }
+        for name in SECRETS {
+            assert!(lookup(&env, name).is_none(), "{name} must not reach the adapter");
+        }
+        // It would outrank the effort picker inside the agent: it only names the starting effort.
+        assert!(lookup(&env, "CLAUDE_CODE_EFFORT_LEVEL").is_none());
+        assert_eq!(cfg.effort_env, "CLAUDE_CODE_EFFORT_LEVEL");
+    }
+
+    #[test]
+    fn no_built_in_table_lets_a_secret_name_through() {
+        for id in ["claude", "codex", "opencode"] {
+            for name in find_builtin(id).unwrap().env_allow {
+                let secret = ["_KEY", "_TOKEN", "_SECRET", "_URL", "_HEADERS", "PASSWORD"].iter().any(|end| name.ends_with(end)) || name.contains("AUTH");
+                assert!(!secret && !name.contains('*'), "{id} passes on {name}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_borrowed_chat_gets_none_of_the_borrowers_shell_choices() {
+        let mut cfg = find_builtin("claude").unwrap();
+        let env = crate::tui::LaunchEnv { set: vec![("ANTHROPIC_BASE_URL".into(), "http://127.0.0.1:1/x".into())], remove: Vec::new() };
+        with_borrowed_chat(&mut cfg, &crate::capacity_proxy::BorrowedChat { env, ..Default::default() });
+        let env = build_env(&cfg, &shell_with_everything(), None);
+        for name in SHELL_CHOICES.iter().chain(&["CLAUDE_CODE_EFFORT_LEVEL", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"]) {
+            assert!(lookup(&env, name).is_none(), "{name}");
+        }
+        assert!(cfg.effort_env.is_empty());
+        assert_eq!(lookup(&env, "ANTHROPIC_BASE_URL").as_deref(), Some("http://127.0.0.1:1/x"), "the lend's own address stays");
     }
 
     #[test]

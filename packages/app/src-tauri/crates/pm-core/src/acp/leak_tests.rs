@@ -12,14 +12,14 @@ fn images() -> Vec<String> {
 }
 
 fn arg(marker: &str) -> String {
-    format!("\"C:/Program Files/Potato Workspace/puppet-master-mcp.exe\" {MARKER_FLAG}{marker}")
+    format!("\"C:/Program Files/Potato Workspace/potato-workspace-mcp.exe\" {MARKER_FLAG}{marker}")
 }
 
 #[test]
 fn a_marked_child_under_the_shared_server_is_ours() {
     let procs = vec![
         p(10, 1, "opencode.exe", "opencode.exe serve --service"),
-        p(11, 10, "puppet-master-mcp.exe", &arg(M)),
+        p(11, 10, "potato-workspace-mcp.exe", &arg(M)),
         p(12, 10, "mcp-server-windows-x64.exe", "pencil --app cursor"),
     ];
     assert_eq!(owned_by_marker(&procs, M, &images()), vec![11], "only the marked child, never the person's other server");
@@ -27,32 +27,32 @@ fn a_marked_child_under_the_shared_server_is_ours() {
 
 #[test]
 fn a_grandchild_is_found_through_the_chain() {
-    let procs = vec![p(10, 1, "opencode.exe", "serve"), p(20, 10, "cmd.exe", "cmd /c x"), p(11, 20, "puppet-master-mcp.exe", &arg(M))];
+    let procs = vec![p(10, 1, "opencode.exe", "serve"), p(20, 10, "cmd.exe", "cmd /c x"), p(11, 20, "potato-workspace-mcp.exe", &arg(M))];
     assert_eq!(owned_by_marker(&procs, M, &images()), vec![11]);
 }
 
 #[test]
 fn another_sessions_marker_is_not_ours() {
-    let procs = vec![p(10, 1, "opencode.exe", "serve"), p(11, 10, "puppet-master-mcp.exe", &arg(OTHER))];
+    let procs = vec![p(10, 1, "opencode.exe", "serve"), p(11, 10, "potato-workspace-mcp.exe", &arg(OTHER))];
     assert!(owned_by_marker(&procs, M, &images()).is_empty());
 }
 
 #[test]
 fn a_marker_with_no_proof_of_the_parent_is_left_alone() {
     // The parent (10) is not in the list: nothing proves where it runs.
-    let missing = vec![p(11, 10, "puppet-master-mcp.exe", &arg(M))];
+    let missing = vec![p(11, 10, "potato-workspace-mcp.exe", &arg(M))];
     assert!(owned_by_marker(&missing, M, &images()).is_empty(), "missing parent");
     // The parent is there but is not the agent's server.
-    let wrong = vec![p(10, 1, "explorer.exe", "explorer"), p(11, 10, "puppet-master-mcp.exe", &arg(M))];
+    let wrong = vec![p(10, 1, "explorer.exe", "explorer"), p(11, 10, "potato-workspace-mcp.exe", &arg(M))];
     assert!(owned_by_marker(&wrong, M, &images()).is_empty(), "parent chain does not lead to the agent");
     // No images configured: nothing is ever matched.
-    let right = vec![p(10, 1, "opencode.exe", "serve"), p(11, 10, "puppet-master-mcp.exe", &arg(M))];
+    let right = vec![p(10, 1, "opencode.exe", "serve"), p(11, 10, "potato-workspace-mcp.exe", &arg(M))];
     assert!(owned_by_marker(&right, M, &[]).is_empty());
 }
 
 #[test]
 fn a_cycle_in_the_chain_proves_nothing() {
-    let procs = vec![p(10, 11, "x.exe", ""), p(11, 10, "puppet-master-mcp.exe", &arg(M))];
+    let procs = vec![p(10, 11, "x.exe", ""), p(11, 10, "potato-workspace-mcp.exe", &arg(M))];
     assert!(owned_by_marker(&procs, M, &images()).is_empty());
 }
 
@@ -70,9 +70,9 @@ fn the_marker_must_be_a_whole_argument_and_well_formed() {
 fn stale_ones_need_a_dead_app_run() {
     let procs = vec![
         p(10, 1, "opencode.exe", "serve --service"),
-        p(11, 10, "puppet-master-mcp.exe", &arg(M)),
-        p(13, 99, "puppet-master-mcp.exe", &arg(OTHER)), // parent gone
-        p(14, 10, "puppet-master-mcp.exe", "puppet-master-mcp.exe"), // no marker
+        p(11, 10, "potato-workspace-mcp.exe", &arg(M)),
+        p(13, 99, "potato-workspace-mcp.exe", &arg(OTHER)), // parent gone
+        p(14, 10, "potato-workspace-mcp.exe", "potato-workspace-mcp.exe"), // no marker
     ];
     let dead = |_pid: u32| false;
     let mut got = stale_pids(&procs, &images(), &dead);
@@ -85,7 +85,7 @@ fn stale_ones_need_a_dead_app_run() {
 
 #[test]
 fn a_foreign_parent_is_not_stale_work() {
-    let procs = vec![p(10, 1, "explorer.exe", "explorer"), p(11, 10, "puppet-master-mcp.exe", &arg(M))];
+    let procs = vec![p(10, 1, "explorer.exe", "explorer"), p(11, 10, "potato-workspace-mcp.exe", &arg(M))];
     assert!(stale_pids(&procs, &images(), &|_| false).is_empty());
 }
 
@@ -113,7 +113,7 @@ fn real_opencode_close_ends_only_our_marked_tool_server() {
     let Some(out_dir) = std::env::var_os("PM_REAL_OPENCODE_PROOF") else { return };
     let out_dir = std::path::PathBuf::from(out_dir);
     std::fs::create_dir_all(&out_dir).unwrap();
-    let mcp = std::env::var("PM_REAL_MCP_EXE").unwrap_or_else(|_| "C:/Program Files/Potato Workspace/puppet-master-mcp.exe".into());
+    let mcp = std::env::var("PM_REAL_MCP_EXE").unwrap_or_else(|_| "C:/Program Files/Potato Workspace/potato-workspace-mcp.exe".into());
     let mut cfg = find_builtin("opencode").expect("opencode");
     // The same entry shape `default_mcp_servers` builds for the app's own tool server.
     cfg.mcp_servers = vec![serde_json::json!({ "name": crate::mcp_install::MCP_SERVER_NAME, "command": mcp, "args": [], "env": [] })];
@@ -209,7 +209,7 @@ fn real_opencode_sweep_ends_a_tool_server_that_outlives_session_close() {
     let Some(out_dir) = std::env::var_os("PM_REAL_OPENCODE_PROOF") else { return };
     let out_dir = std::path::PathBuf::from(out_dir);
     std::fs::create_dir_all(&out_dir).unwrap();
-    let mcp = std::env::var("PM_REAL_MCP_EXE").unwrap_or_else(|_| "C:/Program Files/Potato Workspace/puppet-master-mcp.exe".into());
+    let mcp = std::env::var("PM_REAL_MCP_EXE").unwrap_or_else(|_| "C:/Program Files/Potato Workspace/potato-workspace-mcp.exe".into());
     let marker = new_marker();
     let cwd = std::env::temp_dir().join(format!("pm-mcp-leak-proof2-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&cwd).unwrap();

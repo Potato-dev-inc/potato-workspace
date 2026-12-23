@@ -127,6 +127,7 @@ pub fn set_started_as(registry: &Arc<Mutex<PaneRegistry>>, child: &str, kind: &s
 
 thread_local! {
     static REQUEST_CALLER: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+    static CALLER_UNKNOWN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// While alive, the pane whose agent is on the other end of the bridge request this thread is serving (found by the
@@ -136,6 +137,7 @@ pub struct RequestCaller(());
 
 impl RequestCaller {
     pub fn enter(pane: Option<String>) -> Self {
+        CALLER_UNKNOWN.with(|slot| slot.set(pane.is_none()));
         REQUEST_CALLER.with(|slot| *slot.borrow_mut() = pane);
         RequestCaller(())
     }
@@ -143,6 +145,7 @@ impl RequestCaller {
 
 impl Drop for RequestCaller {
     fn drop(&mut self) {
+        CALLER_UNKNOWN.with(|slot| slot.set(false));
         REQUEST_CALLER.with(|slot| *slot.borrow_mut() = None);
     }
 }
@@ -150,6 +153,11 @@ impl Drop for RequestCaller {
 /// The pane the request being served on this thread came from (see [`RequestCaller`]).
 pub fn request_caller() -> Option<String> {
     REQUEST_CALLER.with(|slot| slot.borrow().clone())
+}
+
+/// This thread serves an agent's request, and which pane it came from could not be found (a headless run, a program outside the app).
+pub fn request_caller_unknown() -> bool {
+    CALLER_UNKNOWN.with(std::cell::Cell::get)
 }
 
 #[cfg(test)]

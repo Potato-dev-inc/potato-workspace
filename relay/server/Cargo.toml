@@ -5,7 +5,7 @@ edition = "2021"
 # Licence pending the founder's decision (AGPL-3.0 or proprietary): see ../LICENSE.
 license-file = "../LICENSE"
 publish = false
-description = "The Puppet Master team relay: a self-hostable, end-to-end encrypted mailbox for teammates' Puppet Masters. It stores sealed envelopes for 7 days and never sees their content."
+description = "The Potato Workspace team relay: a self-hostable, end-to-end encrypted mailbox for teammates' Potato Workspaces. It stores sealed envelopes for 7 days and never sees their content."
 
 [lib]
 name = "pm_relay"

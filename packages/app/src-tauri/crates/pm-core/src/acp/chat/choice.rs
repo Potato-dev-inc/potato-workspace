@@ -120,6 +120,14 @@ pub fn offered_model(chat: &AcpChat, requested: &str) -> Option<String> {
     select(group, requested).ok().map(|(value, _)| value)
 }
 
+/// The agent's effort setting and the value it offers for `requested`, when it offers one. Nothing is sent.
+pub fn offered_effort(chat: &AcpChat, requested: &str) -> Option<(String, String)> {
+    let options = chat.session().snapshot().config_options;
+    let group = group(&options, REASONING_CATEGORY, REASONING_IDS)?;
+    let (value, _) = select(group, requested).ok()?;
+    Some((group.get("id").and_then(Value::as_str)?.to_string(), value))
+}
+
 /// Puts a waiting session (no chat around it yet) on the model it offers for `requested`: what a standby does while it warms,
 /// so the model is already set when a task takes it. `Ok(Some(value))`: set (or already in use); `Ok(None)`: the agent offers no
 /// such model; `Err`: the agent refused it. The caller says so in words at claim time (`default_model::apply_standby_model`).

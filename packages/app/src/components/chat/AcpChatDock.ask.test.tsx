@@ -5,7 +5,9 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CockpitApi } from '../../hooks/useCockpit';
 import { fakeAcpApi } from '../../lib/acpChatFake';
-import type { Question } from '../../lib/questions';
+import { modeAskPanes, type Question } from '../../lib/questions';
+import { deriveNeedsYou } from '../../lib/attention';
+import { setLanguagePref } from '../../i18n';
 import { AcpChatDock } from './AcpChatDock';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -88,5 +90,47 @@ describe('AcpChatDock ask_user card', () => {
   it('other panes and other kinds draw no card', async () => {
     await mount([ask({ pane_id: 'p2' }), ask({ id: 'b', kind: 'budget' }), ask({ id: 'c', kind: 'acp_permission' })]);
     expect(host.querySelector('[data-testid="ask-user-card"]')).toBeNull();
+  });
+});
+
+describe('AcpChatDock permission-mode ask', () => {
+  const loosen = ask({
+    id: 'm1',
+    pane_id: undefined,
+    allow_free_text: false,
+    choices: [
+      { id: 'allow_once', label: 'Allow' },
+      { id: 'deny', label: 'Deny' },
+    ],
+    consent: { action: 'permission_mode', requester: 'Codex', target: 'Bypass permissions', pane_id: 'p1', risk: 'high' },
+  });
+
+  it('is drawn in the chat it is about, naming who asks and the mode', async () => {
+    const { answerQuestion } = await mount([loosen]);
+    expect(host.textContent).toContain('Codex wants to switch Claude to "Bypass permissions"');
+    await act(async () => button('Allow')!.click());
+    expect(answerQuestion).toHaveBeenCalledWith('m1', { choice_id: 'allow_once' });
+  });
+
+  it('says the mode in the picker\'s words, and a caller with no name starts with a capital', async () => {
+    const unnamed = { ...loosen, agent: 'Another agent', consent: { ...loosen.consent!, requester: 'Another agent', target: 'Build' } };
+    await mount([unnamed]);
+    expect(host.textContent).toContain('Another agent wants to switch Claude to "Build"');
+    await act(async () => setLanguagePref('zh-TW', false));
+    expect(host.textContent).toContain('「動手做」');
+    expect(host.textContent).not.toContain('Another agent');
+    await act(async () => setLanguagePref('en', false));
+  });
+
+  it('marks its chat, and only it, as waiting on the person', () => {
+    expect([...modeAskPanes([loosen])]).toEqual(['p1']);
+    expect(modeAskPanes([{ ...loosen, state: 'answered' }]).size).toBe(0);
+    const items = deriveNeedsYou({ panes: [{ id: 'p1', status: 'idle' }], questions: [loosen] });
+    expect(items.map((i) => i.paneId)).toEqual(['p1']);
+  });
+
+  it('is not drawn in another chat', async () => {
+    await mount([{ ...loosen, consent: { ...loosen.consent!, pane_id: 'p2' } }]);
+    expect(host.querySelector('[data-consent-id]')).toBeNull();
   });
 });

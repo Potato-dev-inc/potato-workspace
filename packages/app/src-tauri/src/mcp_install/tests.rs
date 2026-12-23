@@ -21,12 +21,22 @@ fn claude_install_writes_mcp_json_and_approves_project_servers() {
     assert!(cwd.join(".mcp.json").is_file());
     let doc: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(cwd.join(".mcp.json")).unwrap()).unwrap();
-    assert_eq!(doc["mcpServers"][MCP_SERVER_NAME]["alwaysLoad"], true);
+    assert!(doc["mcpServers"][MCP_SERVER_NAME].get("alwaysLoad").is_none());
     assert!(cwd.join(".claude").join("settings.json").is_file());
 
     let again = ensure_claude_mcp(&cwd, McpLaunchSource::Auto).expect("reinstall");
     assert!(again.installed);
     assert!(!again.changed);
+
+    // An entry an earlier version wrote loses the flag; other servers are left as they are.
+    let mut old = doc.clone();
+    old["mcpServers"][MCP_SERVER_NAME]["alwaysLoad"] = serde_json::json!(true);
+    old["mcpServers"]["other"] = serde_json::json!({ "command": "node", "alwaysLoad": true });
+    fs::write(cwd.join(".mcp.json"), old.to_string()).unwrap();
+    assert!(ensure_claude_mcp(&cwd, McpLaunchSource::Auto).expect("refresh").changed);
+    let now: serde_json::Value = serde_json::from_str(&fs::read_to_string(cwd.join(".mcp.json")).unwrap()).unwrap();
+    assert!(now["mcpServers"][MCP_SERVER_NAME].get("alwaysLoad").is_none());
+    assert_eq!(now["mcpServers"]["other"]["alwaysLoad"], true);
 }
 
 #[test]

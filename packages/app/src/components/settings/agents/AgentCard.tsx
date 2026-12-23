@@ -17,9 +17,11 @@ import { openAddAgentWith } from './agentTarget';
 import { CapChips } from './CapChips';
 import { CardSignIn } from './CardSignIn';
 import { forgetTest } from '../../../lib/setup-checks/test-memory';
+import { applyMark, canMark, clearMark, setMark, shouldClear, useSignInMarks } from '../../../lib/signInMark';
+import { Switch } from '../controls';
 import { useTestMemory } from '../../../lib/useAgentReadiness';
 import { ownLoginApi, ownLoginApiFor, signOutOwnLogin, watchOwnLogins, type OwnLogin } from './ownSignIn';
-import { nextStep, rowReadiness, type AgentRow } from './useAgentRows';
+import { chatNote, nextStep, rowReadiness, type AgentRow } from './useAgentRows';
 
 export interface CardApis {
   accounts: AccountsApi;
@@ -128,8 +130,17 @@ export function AgentCard({
   const cli = row.caps !== null && terminalOnly(row.caps);
   const tests = useTestMemory();
   // ONE answer for the header and the Sign-in row below it (`agentReadiness`): they cannot disagree.
-  const standing = rowReadiness(row, logins, tests);
+  const detected = rowReadiness(row, logins, tests);
+  // "I'm signed in" (this computer only): fills in "cannot tell" and nothing else; a login problem the app sees clears it.
+  const marks = useSignInMarks();
+  const marked = !!marks[row.id];
+  const standing = applyMark(detected, marked);
+  const markedNow = marked && canMark(detected);
+  useEffect(() => {
+    if (marked && shouldClear(detected)) clearMark(row.id);
+  }, [marked, detected, row.id]);
   const step = nextStep(row, standing);
+  const note = chatNote(row);
   // "Ready" with no Test time is an agent that cannot be tested and whose sign-in was not read: the row claims neither.
   const own = (standing.state === 'ready' && standing.at) || standing.state === 'signed_in' ? 'in' : standing.state === 'needs_sign_in' ? 'out' : 'cant';
   // The sign-in a Sign out can act on: my first extra account for this agent (never a lend or borrowed one).
@@ -199,7 +210,7 @@ export function AgentCard({
   const stateWords = accountState === 'signed_in' ? ` · ${t('accounts.stateIn')}` : accountState === 'signed_out' ? ` · ${t('accounts.stateOut')}` : '';
   return (
     <section className="ag-card" data-testid={`agent-row-${row.id}`} data-agent={row.id} data-installed={row.installed ? 'true' : 'false'} data-signin={session ? 'open' : undefined} aria-label={row.label}>
-      <button type="button" className="ag-open" aria-label={t('agentList.openAria', { label: row.label, standing: standing.label })} onClick={() => onOpen(row.id)}>
+      <button type="button" className="ag-open" aria-label={t('agentList.openAria', { label: row.label, standing: note ? `${standing.label} · ${note}` : standing.label })} onClick={() => onOpen(row.id)}>
         <span className="ag-mark ag-card-mark">
           <AgentLogo id={row.id} name={row.label} size={28} decorative />
         </span>
@@ -207,7 +218,7 @@ export function AgentCard({
           <span className="ag-name">{row.label}</span>
           <span className="ag-standing" data-state={standing.state}>
             {standing.label}
-            {cli ? ` · ${t('agentList.terminalOnly')}` : ''}
+            {note ? ` · ${note}` : ''}
           </span>
         </span>
         <span className="ag-go" aria-hidden="true">
@@ -235,7 +246,7 @@ export function AgentCard({
           )}
         </dl>
       )}
-      {row.caps && !cli && (
+      {row.caps && !cli && row.chat !== 'terminal' && (
         <div className="ag-card-chips">
           <CapChips caps={row.caps} name={row.label} compact />
         </div>
@@ -260,7 +271,7 @@ export function AgentCard({
                 {t('agentList.step.signin')}
               </Btn>
             )}
-            {signedIn && asking && (
+            {signedIn && !markedNow && asking && (
               <span className="ag-card-ask" role="group" aria-label={t('accounts.signOutAsk', { label: who })}>
                 <span>{t(ownOut ? 'agentCard.signOutOwnAsk' : 'accounts.signOutAsk', { label: who })}</span>
                 <Btn small disabled={busy} data-testid={`card-signout-yes-${row.id}`} onClick={() => void doSignOut()}>
@@ -271,7 +282,7 @@ export function AgentCard({
                 </Btn>
               </span>
             )}
-            {signedIn && !asking && (
+            {signedIn && !markedNow && !asking && (
               <Btn
                 small
                 disabled={signOutOff}
@@ -291,7 +302,16 @@ export function AgentCard({
           </>
         )}
       </div>
-      {standing.state !== 'not_installed' && signedIn && !account && !ownOut && (
+      {standing.state !== 'not_installed' && canMark(detected) && !account && (
+        <div className="ag-card-mark-row" data-testid={`card-mark-${row.id}`}>
+          <span className="ag-card-mark-text">
+            <span>{t('inst.markLabel')}</span>
+            <small className="ag-card-why">{t('inst.markHelp', { label: row.label })}</small>
+          </span>
+          <Switch checked={marked} label={t('inst.markAria', { label: row.label })} onChange={(on) => (on ? setMark(row.id) : clearMark(row.id))} />
+        </div>
+      )}
+      {standing.state !== 'not_installed' && signedIn && !markedNow && !account && !ownOut && (
         <p className="ag-card-why" data-testid={`card-why-${row.id}`}>
           {t('agentCard.signOutOwn')}
         </p>

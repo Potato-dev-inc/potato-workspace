@@ -30,6 +30,7 @@ vi.mock('../../../lib/agentRules', async (importOriginal) => {
       state.overview = { ...state.overview, forceYesAgents: on ? [agent] : [] };
       return on;
     },
+    setYoloAgent: async (_agent, on) => on,
     fenceAdd: async (project, path) => {
       calls.fenceAdd(project, path);
       const key = real.ruleKey(project);

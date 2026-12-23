@@ -34,6 +34,8 @@ pub mod ending;
 pub mod helper_answers;
 pub mod images;
 pub mod mapper;
+pub mod owed;
+pub mod permission_mode;
 pub mod start;
 pub mod trial;
 pub use start::start_failure_sentence;
@@ -211,10 +213,14 @@ pub struct AcpChat {
     /// the chat too, so a chat the person dragged under an agent can be driven by it (`surface::owned`). In memory;
     /// put back from the saved link when chats are restored.
     nested_under: Mutex<Option<String>>,
+    /// The turn whose end the agent above still has to hear about (`owed.rs`).
+    owed: Mutex<owed::Owed>,
     /// `{lane_used, lane_reason}` of the `run_agent` that started this chat; also saved with its conversation.
     lane_note: Mutex<Option<serde_json::Value>>,
     /// What the agent that started this chat made it (`minion` / `spin_off`, or One type's `helper`) and why; the reply says it.
     started: Mutex<Option<crate::agent_run_mode::StartedRecord>>,
+    /// The run that started this chat is waiting for the person's yes to a looser mode, so its task was not sent. Only meaningful while no turn has run.
+    task_held: AtomicBool,
     /// This chat was taken from the warm (ready-made) chats instead of started fresh; the receipt says so.
     warm_claimed: AtomicBool,
     /// The run said `keep_pane: false` (or the person's setting says close when done): the pane closes when its task is done.
@@ -503,8 +509,10 @@ impl AcpChat {
             waking: AtomicBool::new(false),
             started_by: Mutex::new(None),
             nested_under: Mutex::new(None),
+            owed: Mutex::new(owed::Owed::default()),
             lane_note: Mutex::new(None),
             started: Mutex::new(None),
+            task_held: AtomicBool::new(false),
             warm_claimed: AtomicBool::new(false),
             close_when_done: AtomicBool::new(false),
             seat: Mutex::new(None),
@@ -564,6 +572,9 @@ impl AcpChat {
     /// The person moved this chat under another agent (or back to a main agent): kept with the conversation, so a
     /// restart brings it back. The agent that started it keeps its own control.
     pub fn adopt_under(&self, parent: Option<&str>) {
+        if self.nested_under().is_none() {
+            self.forget_settled();
+        }
         self.set_nested_under(parent);
         if let Some(conversations) = &self.conversations {
             conversations.update(&self.pane_id, |r| r.parent_pane_id = parent.map(str::to_string));
@@ -613,9 +624,14 @@ impl AcpChat {
         helper_answers::enabled()
     }
 
-    /// Where a minion's ask goes (`None`: this chat is not a minion, the usual card applies).
+    /// Where a minion's ask goes (`None`: the usual card for the person applies). Only a minion whose agent has a pane here keeps
+    /// its asks from the person: one started by an app outside Potato Workspace has no pane to show or wake, so the person is asked
+    /// (its agent still reads the question from the run tools and may answer the safe ones).
     fn minion_route(&self, wait: &PermissionWait) -> Option<helper_answers::MinionAsk> {
-        self.is_minion().then(|| helper_answers::minion_route(&self.ask_words(wait), wait.tool_kind.as_deref().unwrap_or(""), self.session.cwd(), self.answers_on()))
+        if self.is_minion() && self.nested_under.lock().is_some() && wait.options.iter().any(|o| self.loosens_by_answer(wait, &o.id, &o.kind)) {
+            return Some(helper_answers::MinionAsk::Person("it changes how much the agent may do without asking".into()));
+        }
+        (self.is_minion() && self.nested_under.lock().is_some()).then(|| helper_answers::minion_route(&self.ask_words(wait), wait.tool_kind.as_deref().unwrap_or(""), self.session.cwd(), self.answers_on()))
     }
 
     /// The asks of this minion that only its agent answers: `(ask_id, since_ms)`, for the wake-up note.
@@ -691,6 +707,16 @@ impl AcpChat {
     /// The standby seat this chat belongs to.
     pub fn seat(&self) -> Option<String> {
         self.seat.lock().clone()
+    }
+
+    /// Says the starting run's task was held back for the person's yes (`true`), so the empty chat and the tools' answers can say so.
+    pub fn set_task_held(&self, held: bool) {
+        self.task_held.store(held, Ordering::SeqCst);
+    }
+
+    /// The first task was not sent (it waited for the person's yes to a looser mode) and nothing has been said in this chat since.
+    pub fn task_not_sent(&self) -> bool {
+        self.task_held.load(Ordering::SeqCst) && self.session.snapshot().turn == 0
     }
 
     pub fn lane_note(&self) -> Option<serde_json::Value> {
@@ -1041,6 +1067,16 @@ impl AcpChat {
 
     // ---- permission cards --------------------------------------------------------------------------------
 
+    /// What is known of a question: its title, kind, files and command, filled in from the tool call it belongs to.
+    fn ask_context(&self, wait: &PermissionWait) -> (Option<String>, Option<String>, Vec<String>, Option<String>) {
+        let mapper = self.mapper.lock();
+        let call_id = wait.tool_call_id.as_deref();
+        let title = wait.title.clone().or_else(|| call_id.and_then(|id| mapper.tool_title(id)));
+        let brief = call_id.and_then(|id| mapper.tool_brief(id));
+        let command = call_id.and_then(|id| mapper.tool_command(id));
+        (title, wait.tool_kind.clone().or_else(|| brief.as_ref().map(|b| b.0.clone())), brief.map(|b| b.1).unwrap_or_default(), command)
+    }
+
     /// Makes sure every open question of the agent has a card the person can answer, and raises a new one for a
     /// card that ran out of time or is gone. Cheap when there is nothing open.
     pub fn reconcile_cards(&self) {
@@ -1073,14 +1109,7 @@ impl AcpChat {
                 if !needed {
                     continue;
                 }
-                let (title, kind, paths, mapped_command) = {
-                    let mapper = self.mapper.lock();
-                    let call_id = wait.tool_call_id.as_deref();
-                    let title = wait.title.clone().or_else(|| call_id.and_then(|id| mapper.tool_title(id)));
-                    let brief = call_id.and_then(|id| mapper.tool_brief(id));
-                    let command = call_id.and_then(|id| mapper.tool_command(id));
-                    (title, wait.tool_kind.clone().or_else(|| brief.as_ref().map(|b| b.0.clone())), brief.map(|b| b.1).unwrap_or_default(), command)
-                };
+                let (title, kind, paths, mapped_command) = self.ask_context(wait);
                 if !cards.contains_key(&wait.ask_id) {
                     if let Some(decision) = self.rule_for(wait, kind.as_deref(), title.as_deref(), &paths, mapped_command.as_deref()) {
                         let fresh = !matches!(decision, rules::Ruled::Already);
@@ -1235,7 +1264,8 @@ impl AcpChat {
             Some("agent") => AnswerSource::Agent,
             _ => AnswerSource::Person,
         };
-        if matches!(by, AnswerSource::Person) && !matches!(plan, Send::Nothing) {
+        let by_rules = question.answer.as_ref().is_some_and(|a| a.answered_by == rules::ANSWERED_BY_RULES);
+        if matches!(by, AnswerSource::Person) && !by_rules && !matches!(plan, Send::Nothing) {
             self.session.person_answered(said_no);
         }
         let result = match plan {
@@ -1684,6 +1714,12 @@ impl AcpChat {
             };
             (card.question_id.clone(), option.clone(), *ask_id)
         };
+        if let Some(wait) = self.session.snapshot().permission_waits.iter().find(|w| w.ask_id == ask_id) {
+            // Before the person's switch: it lets agents answer questions, not give an agent more freedom.
+            if self.loosens_by_answer(wait, &option.option_id, &option.kind) {
+                return Err(AgentAnswerError::NeedsPerson("it would let this agent do more without asking than the person's usual setting".into()));
+            }
+        }
         if !person_allowed {
             let snapshot = self.session.snapshot();
             if let Some(wait) = snapshot.permission_waits.iter().find(|w| w.ask_id == ask_id) {
@@ -1728,7 +1764,7 @@ impl AcpChat {
                 // Which options the agent that started this chat may pick (`helper_answers`), and why not the others.
                 let words = self.ask_words(wait);
                 let agent_options: Vec<Value> = card
-                    .map(|c| c.options.iter().filter(|o| person_allowed || (helper_may && helper_answers::needs_person(&words, wait.tool_kind.as_deref().unwrap_or(""), &o.kind, &cwd).is_none())).map(|o| json!(o.choice_id)).collect())
+                    .map(|c| c.options.iter().filter(|o| !self.loosens_by_answer(wait, &o.option_id, &o.kind) && (person_allowed || (helper_may && helper_answers::needs_person(&words, wait.tool_kind.as_deref().unwrap_or(""), &o.kind, &cwd).is_none()))).map(|o| json!(o.choice_id)).collect())
                     .unwrap_or_default();
                 let agent_why = (helper_may && !person_allowed).then(|| card.and_then(|c| c.options.iter().find(|o| o.kind == "allow_once").and_then(|o| helper_answers::needs_person(&words, wait.tool_kind.as_deref().unwrap_or(""), &o.kind, &cwd)))).flatten();
                 json!({
@@ -1759,6 +1795,7 @@ impl AcpChat {
             "phase": serde_json::to_value(snapshot.phase).unwrap_or(Value::Null),
             "status": self.person_status(&snapshot).as_str(),
             "turnInFlight": snapshot.turn_in_flight(),
+            "taskNotSent": self.task_not_sent(),
             // What it is doing right now: the newest tool that has not ended ("Run command dir"). A short live line for the lists.
             "doing": (snapshot.phase == Phase::Working).then(|| snapshot.running_tools.iter().rev().map(|t| t.title.trim()).find(|t| !t.is_empty()).map(|t| t.chars().take(120).collect::<String>())).flatten(),
             // How many files the running turn has changed or is changing.
@@ -1783,6 +1820,7 @@ impl AcpChat {
             "agentAnswering": self.agent_answering(),
             "forceYes": self.force_yes(),
             "yolo": self.yolo(),
+            "yoloFromSwitch": self.yolo_from_switch(),
             "fences": self.fences().len(),
             "autoAllow": self.auto_allowed_kinds(),
             "interruptedTurn": self.interrupted.load(Ordering::SeqCst),

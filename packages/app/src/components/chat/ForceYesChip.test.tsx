@@ -84,6 +84,18 @@ describe('Always allow chip on a chat', () => {
     expect(host.querySelector('[data-testid="go-yolo"]')).toBeNull();
   });
 
+  it('says when yolo comes from the switch in Settings, and one click turns it off for this chat only', async () => {
+    const setForceYes = vi.fn(async () => chatState(false));
+    const on = { forceYes: true, yolo: true, yoloFromSwitch: true, label: 'Claude', closed: false } as unknown as AcpChatState;
+    await act(async () => root.render(<ForceYesChip paneId="p1" isAcp state={on} agent="claude" cwd="C:\\work" chatApi={{ setForceYes }} />));
+    expect(chip()?.textContent).toBe('Yolo on (from Settings)');
+    expect(chip()?.title).toContain('all Claude chats');
+    expect(chip()?.className).toContain('is-danger');
+    await act(async () => chip()!.click());
+    await flush();
+    expect(setForceYes).toHaveBeenCalledWith('p1', false);
+  });
+
   it('goes from yolo back to plain Always allow with one click', async () => {
     const setForceYes = vi.fn(async () => chatState(true));
     await act(async () => root.render(<ForceYesChip paneId="p1" isAcp state={{ forceYes: true, yolo: true, closed: false } as unknown as AcpChatState} agent="fake" cwd="C:\\work" chatApi={{ setForceYes }} />));

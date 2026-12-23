@@ -29,6 +29,11 @@ pub struct NodeHint {
 /// Prefix of a borrowed account id on a pane (`lend:<grant>`).
 pub const ACCOUNT_PREFIX: &str = "lend:";
 
+/// Whether an account id is somebody else's sign-in, used through Lend.
+pub fn is_borrowed(account: &str) -> bool {
+    account.trim().starts_with(ACCOUNT_PREFIX)
+}
+
 /// Why a chat cannot be borrowed through a PC for an agent.
 pub const NO_CHAT: &str = "Chat can't be borrowed through a PC for this agent yet. Open it in a terminal.";
 

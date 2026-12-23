@@ -83,6 +83,8 @@ impl AcpChat {
         if sent.is_err() {
             self.next_from.lock().take();
             self.wire_prefix.lock().take();
+        } else {
+            self.owe_turn();
         }
         sent.map(|_| ())
     }

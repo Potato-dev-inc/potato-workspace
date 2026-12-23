@@ -4,6 +4,7 @@
 // Nothing here names an agent: "can chat" is what the backend's lane view says.
 import { t } from '../i18n';
 import { errorCode } from './sayError';
+import { needsInstall, type AddonStatus } from './acpAddon';
 import { startFailure, tauriAcpChatApi, type AcpChatApi, type AcpLaneView } from './acpChat';
 import { setChatModelOn, startChatSession } from '../components/cockpit/newagent/start';
 
@@ -16,6 +17,14 @@ export function chatAgentIds(view: AcpLaneView | null | undefined): Set<string> 
 /** Whether a chat can start for this agent. An unknown view says no (the caller decides what unknown means). */
 export function canChat(view: AcpLaneView | null | undefined, agentId: string): boolean {
   return chatAgentIds(view).has(agentId.toLowerCase());
+}
+
+/** What choosing Chat for an agent leads to: a chat, a "get the add-on first" card, or no chat at all. */
+export type ChatWay = 'chat' | 'addon' | 'terminal';
+
+/** The one rule behind the New agent picker's note and Settings > Agents. `offered`: the lane view lists a chat (`canChat`). */
+export function chatWay(offered: boolean, addon: AddonStatus | null | undefined): ChatWay {
+  return !offered ? 'terminal' : needsInstall(addon) ? 'addon' : 'chat';
 }
 
 /**

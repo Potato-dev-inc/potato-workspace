@@ -404,7 +404,7 @@ fn prompts_include_status_check() {
 /// constant deliberately when a tool is added or changed; a pure refactor must not move it.
 #[test]
 fn catalog_version_is_pinned() {
-    assert_eq!(catalog_version(), "90-f9eb367c0a305e55");
+    assert_eq!(catalog_version(), "90-12ff09bf0dc52e5c");
 }
 
 /// Every tool input that names an agent (`agent_type`, or `backend` on quick_ask) uses the one
@@ -418,7 +418,7 @@ fn agent_type_schema_has_pattern_not_enum() {
     assert!(schema["description"]
         .as_str()
         .unwrap()
-        .contains("GET /agents/types"));
+        .contains("agent_type_ids"));
     let re = regex::Regex::new(schema["pattern"].as_str().unwrap()).unwrap();
     for ok in ["claude", "codex", "cursor", "cursor_agent", "opencode_native", "cmd", "kilo"] {
         assert!(re.is_match(ok), "{ok} should match");
@@ -690,6 +690,14 @@ fn run_agent_is_short_and_leads_with_the_launch_and_wait_example() {
         let text = run.input_schema["properties"][field]["description"].as_str().unwrap();
         assert!(text.starts_with("Advanced:"), "{field}: {text}");
     }
+    let names: Vec<&str> = run.input_schema["properties"].as_object().unwrap().keys().map(String::as_str).collect();
+    assert_eq!(
+        names.iter().copied().collect::<std::collections::BTreeSet<_>>(),
+        "acceptance_criteria account agent_run_id agent_type allow_broad allow_shell allowed_commands as auto_approve background backup_agents budget_minutes budget_parent budget_turns checks context_mode context_policy detail handle headless helper idempotency_key isolation keep_pane lane locks model name pane_id permission_mode placement project_path read_only reasoning review_by role scope selected_history shell strict structured_result task timeout_ms trust_workspace until_checks_pass wait_ms worker_id"
+            .split(' ')
+            .collect(),
+        "shorter wording never drops an argument"
+    );
     // 6_000 before review_by (about 300 more bytes) joined the schema; trust's `detail` field
     // and the merged schema measured 6_405 bytes; auto_approve and the model note bring it to 6_790; `strict` and the lane hint make 6_840, so the limit was 6_850; the standby `helper` field makes it 7_050; `as` (minion / spin-off) makes it 7_300; the spin-off's message_parent / refusals sentence on `as` makes it 7_700; the clearer `as`, `task` and `keep_pane` words make it 8_200.
     assert!(run.input_schema.to_string().len() < 8_200, "{} bytes", run.input_schema.to_string().len());

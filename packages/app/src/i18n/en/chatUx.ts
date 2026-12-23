@@ -82,5 +82,6 @@ export const chatUx = {
   'copyOffer.always': 'Always offer',
   'copyOffer.never': 'Never offer',
   'chat.readyIdle': 'Ready. Type to use it yourself.',
+  'chat.taskNotSent': "The task that started this chat was not sent. It was waiting for you to allow a looser mode, and allowing only switches the mode. The agent that asked has to send it again, or type it here yourself.",
   'chat.loadingChat': 'Loading…',
 } as const;

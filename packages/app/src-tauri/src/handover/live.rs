@@ -105,7 +105,15 @@ impl World for LiveWorld {
 
 /// The person's choice, from the sidebar. `names` are the names the window shows (task, old owner, new owner), when it sent them.
 pub fn hand_over_live(registry: &Arc<Mutex<PaneRegistry>>, task: &str, to: &str, mode: Mode, names: HashMap<String, String>) -> Result<Outcome, Refused> {
-    hand_over(&LiveWorld::new(registry.clone(), names), book(), task, to, mode)
+    let chat = crate::acp::chat::get(task).map(|chat| (chat.session().snapshot(), chat));
+    let outcome = hand_over(&LiveWorld::new(registry.clone(), names), book(), task, to, mode)?;
+    // It had ended and the notice carried the result: the new agent is not woken for that turn again.
+    if let Some((before, chat)) = chat.filter(|(before, _)| outcome.told_new && !before.background_tasks.iter().any(|t| t.is_running())) {
+        if !book().lock().is_handed(task) {
+            chat.turn_delivered(before.turn);
+        }
+    }
+    Ok(outcome)
 }
 
 /// The person changed their mind about "when it finishes" before it did.
@@ -130,7 +138,11 @@ pub fn turn_ended_soon(pane: &str) {
                 return;
             }
             if world.finished(&pane).is_some() {
-                turn_ended(&world, book(), &pane);
+                let told = turn_ended(&world, book(), &pane);
+                // The notice carried the result: the agent it moved to is not woken for that turn again.
+                if let Some(chat) = crate::acp::chat::get(&pane).filter(|chat| chat.nested_under().is_some_and(|p| told.contains(&p))) {
+                    chat.turn_delivered(chat.session().snapshot().turn);
+                }
                 return;
             }
         }

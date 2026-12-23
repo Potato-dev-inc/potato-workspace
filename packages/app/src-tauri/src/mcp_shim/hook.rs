@@ -1,4 +1,4 @@
-//! `puppet-master-mcp hook <agent-id>`: the Hook Lane emitter (DESIGN-HOOK-LANE §3).
+//! `potato-workspace-mcp hook <agent-id>`: the Hook Lane emitter (DESIGN-HOOK-LANE §3).
 //!
 //! An agent CLI runs this at its lifecycle points with the event JSON on stdin. It forwards the
 //! JSON to `POST /hooks/event` on the loopback bridge named in its env and exits. The contract:

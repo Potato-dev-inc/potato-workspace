@@ -7,6 +7,7 @@ import type { PaneInfo } from '@potato-workspace/shared';
 import type { PaneData } from '../../hooks/usePaneRegistry';
 import type { CockpitApi } from '../../hooks/useCockpit';
 import { ACP_LANE } from '../acpChat';
+import { promoteOrphanMinions } from '../pane-helpers';
 import { t } from '../../i18n';
 
 /** The name of an agent this PC does not list (it is not installed here): the id with a capital, so "agy" reads "Agy", as on its own PC. */
@@ -100,7 +101,7 @@ const askedOf = (node: string, needs: FarNeeds): CockpitApi['asked'] => ({
 });
 
 export function farCockpit(c: CockpitApi, client: PcLinkClient, name: string, rows: readonly FarRow[], notYet: string, openRow: (key: string) => void, needs: FarNeeds | null = null): CockpitApi {
-  const far = rows.map((r) => paneOf(client.node, name, r));
+  const far = promoteOrphanMinions(rows.map((r) => paneOf(client.node, name, r)));
   const panes = new Map(c.registry.panes);
   for (const p of far) panes.set(p.info.id, p);
   const names = new Map(c.names);

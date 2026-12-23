@@ -64,6 +64,7 @@ pub use pm_core::acp::adapter_catalog;
 pub use pm_core::acp::adapter_health;
 pub use pm_core::acp::adapter_keys;
 pub use pm_core::acp::adapter_overlay;
+pub use pm_core::acp::adapter_update;
 pub use pm_core::acp::agent_python;
 pub mod bridge;
 pub mod chat;

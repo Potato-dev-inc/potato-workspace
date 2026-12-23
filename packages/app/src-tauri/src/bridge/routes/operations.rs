@@ -50,6 +50,9 @@ fn delegate(cx: &Ctx) -> RouteResult {
     let app = cx.app.clone();
     let mut req: crate::operations::DelegateWorkRequest = parse_json(body)?;
     req.owner_session_id = request_session(headers).map(str::to_string);
+    if crate::show_terminals::blocks_new_terminal(req.owner_session_id.is_some(), crate::show_terminals::shown(), false, req.pane_id.is_some()) {
+        return Err(operation_http_error(crate::show_terminals::refusal_for(&req.agent_type, "delegate_work only runs agents in terminals (use run_agent, which starts a chat)")));
+    }
     // "Keep helpers open when they finish": the pane this helper opens is not closed when it ends.
     if req.pane_id.is_none() && crate::agent_run_mode::apply_keep_open(&mut req.keep_pane) {
         req.worker.kept_open_note = Some(crate::agent_run_mode::KEPT_OPEN_NOTE.to_string());

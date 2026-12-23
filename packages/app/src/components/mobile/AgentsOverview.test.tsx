@@ -190,9 +190,9 @@ describe('phone AgentsOverview', () => {
   });
 
   it('shows a stalled signal in place of the last output line', async () => {
-    const stuck = new Map([['b', { kind: 'stalled', summary: 'no output for 20 minutes' } as unknown as LoopSignalInfo]]);
+    const stuck = new Map([['b', { kind: 'stalled', turns: 20, summary: 'no new output for 20 minutes' } as LoopSignalInfo]]);
     await mount({ stuck });
-    expect(row('Billing tests').textContent).toContain('Looks stuck: no output for 20 minutes');
+    expect(row('Billing tests').textContent).toContain('Looks stuck: no new output for 20 minutes');
   });
 
   it('shows the last preview line of the screen when nothing is stuck', async () => {

@@ -209,6 +209,13 @@ pub(super) fn spawn(cx: &Ctx) -> RouteResult {
         .as_ref()
         .and_then(|v| v.get("viewer").and_then(|p| p.as_str().map(str::to_string)));
     let phone_size = req.cols.zip(req.rows);
+    // An agent's `spawn_agent` with Show terminals off: a chat instead (a phone or the app sends no session).
+    if session.is_some() && !crate::show_terminals::shown() {
+        let deps = crate::commands::acp_chat::live_deps(app, registry);
+        let pane_id = crate::acp::chat::surface::spawn_chat(&agent_type, req.cwd.clone(), req.account.clone(), &deps, session).map_err(operation_http_error)?;
+        register_spawned_pane(session, &agent_type, &pane_id).map_err(operation_http_error)?;
+        return Ok((201, json!({ "pane_id": pane_id, "lane": "acp", "next_action": "Show terminals is off, so this is a chat. Give it work with run_agent(pane_id, task)." })));
+    }
     let pane_id =
         registry_spawn_pane(registry, req).map_err(|err| (500, json!({ "error": err })))?;
     if let (Some(viewer), Some((cols, rows))) = (viewer.as_deref(), phone_size) {

@@ -113,10 +113,10 @@ describe('first switch to Individual', () => {
 });
 
 describe('launch that fell back from Individual', () => {
-  it('shows "You were in Individual mode" with Switch back, which switches without the sheet', async () => {
+  it('shows "You were using Separate windows" with Switch back, which switches without the sheet', async () => {
     m.fellBack = true;
     await mount();
-    const toast = api.toasts.find((t) => t.text === 'You were in Individual mode');
+    const toast = api.toasts.find((t) => t.text === 'You were using Separate windows, but no agents were open.');
     expect(toast?.action?.label).toBe('Switch back');
     await act(async () => toast!.action!.run());
     expect(m.setUiMode).toHaveBeenCalledWith('individual');

@@ -255,6 +255,11 @@ fn the_rules_are_saved_to_the_file_and_read_back() {
     assert!(again.force_yes_for_agent("agy"));
     assert_eq!(again.fences("D:/work/app"), ["secrets"]);
     assert_eq!(again.pin(None).model.as_deref(), Some("big"));
+    // A change that cannot be saved is not in force: what Settings shows and what the chats do stay the same.
+    let blocked = RulesStore::at(&dir.join("no-folder-because-a-file").join("agent_rules.json"));
+    std::fs::write(dir.join("no-folder-because-a-file"), "x").unwrap();
+    assert!(blocked.set_yolo_for_agent("agy", true).is_err());
+    assert!(!blocked.yolo_for_agent("agy"));
     // A broken file is the defaults, not a crash.
     std::fs::write(&file, "not json").unwrap();
     assert!(!RulesStore::at(&file).force_yes_for_agent("agy"));

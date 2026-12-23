@@ -11,13 +11,16 @@ export const agentRules: Partial<Record<EnglishKey, string>> = {
   'forceYes.warnTitle': '要開啟一律允許嗎？',
   'forceYes.warnBody':
     '當 AI 助理想讀取、搜尋、修改這個專案的檔案或執行一般指令時，App 會替你回答「同意一次」。有風險或會刪除東西的詢問，以及任何跟密碼或登入有關的，仍會交給你。圍欄內的檔案照樣受保護。每次回答都會寫進稽核紀錄。',
+  'forceYes.warnWaiting': '開啟後，這裡正在等你回答的詢問也會立刻依同樣的規則處理。',
   'forceYes.chipYolo': 'Yolo 已開',
   'forceYes.chipYoloTip': 'Yolo 已開。連有風險的詢問也會替你回答「同意一次」，只有密碼、金鑰、登入和圍欄內的檔案仍會交給你。按一下回到一般的一律允許。',
+  'forceYes.chipYoloSwitch': 'Yolo 已開（來自設定）',
+  'forceYes.chipYoloSwitchTip': '所有 {label} 對話都已在「設定 > AI 助理」開啟 Yolo。按一下只關閉這個對話的 Yolo。',
   'forceYes.goYolo': '改用 Yolo',
   'forceYes.goYoloTip': '連有風險的詢問也讓 App 代你回答。先讀清楚它做什麼。',
   'forceYes.yoloWarnTitle': '要開啟 Yolo 嗎？',
   'forceYes.yoloWarnBody':
-    'Yolo 是一律允許再加一層：連風險檢查沒有判定為安全的詢問（不是 App 認得的指令，或風險不低，包括可能刪除或覆蓋東西的指令），App 也會替你回答「同意一次」，而且不會先問你。任何跟密碼、金鑰或登入有關的詢問、圍欄內的檔案，以及 AI 助理沒有提供「允許一次」的詢問，仍會交給你。只對這個對話有效，每次回答都會標示為 Yolo 並寫進稽核紀錄。',
+    'Yolo 是一律允許再加一層：連風險檢查沒有判定為安全的詢問（不是 App 認得的指令，或風險不低，包括可能刪除或覆蓋東西的指令），App 也會替你回答「同意一次」，而且不會先問你。任何跟密碼、金鑰或登入有關的詢問、圍欄內的檔案，以及 AI 助理沒有提供「允許一次」的詢問，仍會交給你。確認後，這裡正在等你回答的詢問也會立刻回答。只對這個對話有效，每次回答都會標示為 Yolo 並寫進稽核紀錄。',
   'forceYes.goYoloConfirm': '開啟 Yolo',
   'forceYes.turnOn': '開啟',
   'forceYes.cancel': '取消',

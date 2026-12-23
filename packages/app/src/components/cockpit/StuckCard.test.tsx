@@ -5,15 +5,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CockpitApi } from '../../hooks/useCockpit';
 import {
   LoopGuardContext,
+  stuckTitle,
   useLoopSignals,
   type LoopGuardApi,
   type LoopSignal,
   type StopReport,
 } from '../../lib/loop-guard';
+import { useChinese, useEnglish } from '../../i18n/test-utils';
 import { Inbox } from './Inbox';
 import { PanicSheet } from './PanicSheet';
 import { Palette } from './Palette';
-import { OPEN_NEW_MENU, PaneStuckCard, StuckCard } from './StuckCard';
+import { OPEN_NEW_MENU, PaneStuckCard, StuckCard, focusTerminal } from './StuckCard';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -63,6 +65,15 @@ const cockpit = (over: Record<string, unknown> = {}) =>
   }) as unknown as CockpitApi;
 
 describe('stuck card', () => {
+  it('is all in Traditional Chinese when the app is, not the backend\'s English sentence', () => {
+    useChinese();
+    try {
+      expect(stuckTitle('Claude', signal)).toBe('Claude 好像卡住了：同樣的錯誤出現了 4 次。');
+    } finally {
+      useEnglish();
+    }
+  });
+
   it('says what is wrong in one plain sentence, shows the evidence and the four actions', () => {
     act(() =>
       root.render(
@@ -77,6 +88,8 @@ describe('stuck card', () => {
       'Ask another agent',
       'Dismiss',
     ]);
+    // No "Stopped" badge: a stuck agent may still be running.
+    expect(host.querySelector('.ib-chip')).toBeNull();
   });
 
   it('wires the actions: hint focuses the terminal, interrupt, ask opens the plus menu, dismiss', () => {
@@ -193,5 +206,18 @@ describe('panic sheet', () => {
     expect(row).toBeDefined();
     act(() => (row as HTMLElement).click());
     expect(stop).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Give it a hint', () => {
+  it('focuses the message box of a chat, which has no terminal', () => {
+    vi.useFakeTimers();
+    const box = document.body.appendChild(document.createElement('textarea'));
+    box.setAttribute('data-chat-composer', '');
+    focusTerminal();
+    vi.advanceTimersByTime(100);
+    expect(document.activeElement).toBe(box);
+    box.remove();
+    vi.useRealTimers();
   });
 });

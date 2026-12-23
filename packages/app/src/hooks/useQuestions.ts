@@ -2,6 +2,7 @@
 // with a slow poll as a safety net (events are fire-and-forget).
 import { errorSentence } from '../lib/sayError';
 import { useCallback, useEffect, useState } from 'react';
+import { t } from '../i18n';
 import { cockpitApi } from '../lib/cockpit-api';
 import { isLive, type Question, type QuestionAnswer } from '../lib/questions';
 
@@ -41,7 +42,7 @@ export function useQuestions(notify: (text: string) => void, now: number): Quest
     async (id: string, action: Promise<{ accepted: boolean }>, done: string) => {
       try {
         const res = await action;
-        notify(res.accepted ? done : 'Already resolved');
+        notify(res.accepted ? done : t('inboxCards.alreadyResolved'));
       } catch (err) {
         notify(errorSentence(err));
       }
@@ -53,10 +54,10 @@ export function useQuestions(notify: (text: string) => void, now: number): Quest
 
   const answerQuestion = useCallback(
     (id: string, answer: QuestionAnswer) =>
-      settle(id, cockpitApi.answerQuestion(id, 'choice_id' in answer ? { choice_id: answer.choice_id } : { text: answer.text }), 'Answer sent'),
+      settle(id, cockpitApi.answerQuestion(id, 'choice_id' in answer ? { choice_id: answer.choice_id } : { text: answer.text }), t('choice_id' in answer && answer.choice_id === 'deny' ? 'inboxCards.denied' : 'inboxCards.answerSent')),
     [settle],
   );
-  const dismissQuestion = useCallback((id: string) => settle(id, cockpitApi.dismissQuestion(id), 'Dismissed'), [settle]);
+  const dismissQuestion = useCallback((id: string) => settle(id, cockpitApi.dismissQuestion(id), t('inboxCards.dismissed')), [settle]);
 
   return { questions: all.filter((q) => isLive(q, now)), answerQuestion, dismissQuestion };
 }

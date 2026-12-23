@@ -14,7 +14,7 @@ import { cliBundleOptions } from './cli-bundle-options.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const outfile = resolve(root, 'packages/app/src-tauri/resources/mcp-stdio.bundle.cjs');
 const entry = resolve(root, 'packages/mcp-server/src/index.ts');
-const binName = process.platform === 'win32' ? 'puppet-master-mcp.exe' : 'puppet-master-mcp';
+const binName = process.platform === 'win32' ? 'potato-workspace-mcp.exe' : 'potato-workspace-mcp';
 const mcpDistBinary = resolve(root, 'packages/mcp-server/dist', binName);
 const resourceBin = resolve(root, 'packages/app/src-tauri/resources/bin');
 const resourceBinary = resolve(resourceBin, binName);
@@ -62,7 +62,7 @@ mkdirSync(dirname(outfile), { recursive: true });
 // Standalone watcher for `watch_command`: an absolute-path script works from any directory,
 // unlike `npx potato-workspace`. ESM because the CLI uses import.meta.
 try {
-  await esbuild.build(cliBundleOptions(root, resolve(root, 'packages/app/src-tauri/resources/puppet-master-cli.bundle.mjs')));
+  await esbuild.build(cliBundleOptions(root, resolve(root, 'packages/app/src-tauri/resources/potato-workspace-cli.bundle.mjs')));
 } catch (err) {
   console.error('[bundle-mcp] CLI bundle failed — watch_command falls back to npx', err);
 }

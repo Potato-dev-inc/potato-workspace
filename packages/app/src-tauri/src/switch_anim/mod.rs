@@ -196,6 +196,15 @@ pub fn should_animate(mode: UiMode, state: &WindowState) -> bool {
     }
 }
 
+/// Whether the real windows are what `mode` says: Individual is a hidden cockpit, the bar and a visible pop-out per
+/// pane; Orchestration is a visible cockpit, no bar and no pop-out. A minimized cockpit still counts as shown (the person did that).
+pub fn windows_agree(mode: UiMode, state: &WindowState, mini_bar_visible: bool) -> bool {
+    match mode {
+        UiMode::Individual => !state.cockpit_visible && mini_bar_visible && state.visible_pop_outs >= state.panes,
+        UiMode::Orchestration => state.cockpit_visible && !mini_bar_visible && state.visible_pop_outs == 0,
+    }
+}
+
 /// The longest the switch waits for the overlay after it started: the animation plus the slack, never more than
 /// `MAX_TOTAL_MS` of animation (a cockpit that claims more is not believed).
 /// Whether the overlay was on screen drawing proxies when the switch ended (so it must hand over to the real windows).

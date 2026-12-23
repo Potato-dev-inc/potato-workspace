@@ -311,6 +311,9 @@ pub fn parse_status(out: &[u8], prefix: &str) -> Vec<FileMark> {
         if code.contains('R') || code.contains('C') {
             let _ = entries.next();
         }
+        if crate::git_exclude::is_app_file(&path) {
+            continue;
+        }
         let Some(inside) = path.strip_prefix(prefix) else { continue };
         let mark = if code == "??" || code.starts_with('A') { "N" } else { "M" };
         marks.push(FileMark { path: inside.to_string(), mark: mark.to_string() });

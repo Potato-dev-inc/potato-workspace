@@ -317,7 +317,8 @@ pub fn run_agent(
                     FollowupOpts {
                         context_policy: Some(request.context_policy),
                         selected_history: request.selected_history.clone(),
-                        requested_model: request.model.clone(),
+                        // The person's default is for a NEW helper; a worker that is reused keeps the model it runs on.
+                        requested_model: request.model.clone().filter(|_| !request.model_from_helper_default),
                         requested_reasoning: request.reasoning.clone(),
                         role: request.role.clone(),
                         scope: request.scope.clone(),
@@ -347,6 +348,12 @@ pub fn run_agent(
                 request.agent_run_id = Some(handle);
             }
         }
+    }
+    // The backstop behind the lane resolver: a follow-up on a closed terminal, or a worker_id that names nothing, would open a
+    // new one here.
+    let in_open_pane = [&request.pane_id, &request.worker_id].into_iter().flatten().any(|id| registry.lock().panes.contains_key(id.as_str()));
+    if crate::show_terminals::blocks_new_terminal(session_id.is_some(), crate::show_terminals::shown(), request.headless, in_open_pane) {
+        return Err(crate::show_terminals::refusal_for(&request.agent_type, "this run would open a new terminal (start a new agent with run_agent, which starts a chat)"));
     }
     let previous = request
         .agent_run_id
@@ -478,6 +485,11 @@ pub fn run_agent(
     }
     if request.model_from_helper_default && request.turn_index == 0 {
         worker.model_note = Some(crate::agent_run_mode::HELPER_MODEL_NOTE.to_string());
+    }
+    // A model named for a terminal that is already running cannot reach it: say so, never let it read as applied.
+    if !request.model_from_helper_default && !request.headless && request.pane_id.is_some() {
+        let running = previous.as_ref().and_then(|p| p.worker.requested_model.as_deref());
+        worker.model_note = persist::model_not_applied(&agent_type, request.model.as_deref(), running).or(worker.model_note);
     }
     if request.kept_open_by_setting && !request.headless && request.turn_index == 0 {
         worker.kept_open_note = Some(crate::agent_run_mode::KEPT_OPEN_NOTE.to_string());

@@ -9,6 +9,7 @@ import { useT } from '../../../i18n';
 import { requestChatTab } from '../../../lib/chatTab';
 import { pushComposerInsert } from '../../../lib/composer-insert';
 import { markStep } from '../../../lib/getting-started';
+import { openFileSide } from '../../../lib/file-tabs';
 import { editorApi, type EditorApi } from '../../../lib/my-editor';
 import { errorSentence } from '../../../lib/sayError';
 import {
@@ -75,6 +76,7 @@ export function TurnFiles({
   const [open, setOpen] = useState<string | null>(null);
   const [patches, setPatches] = useState<Record<string, string | null>>({});
   const [notice, setNotice] = useState<string | null>(null);
+  const [keysShown, setKeysShown] = useState(false);
   // A change refused because newer text would be lost: what to run if the person says to replace it.
   const [ask, setAsk] = useState<{ name: string; replace: () => void } | null>(null);
   const mounted = useRef(true);
@@ -196,6 +198,8 @@ export function TurnFiles({
   };
 
   const openEditor = async (path: string, line?: number) => {
+    // No code editor on this PC: show the file here instead.
+    if (opener.none) return openFileSide(paneId, path, line);
     const problem = await opener.open(path, line);
     setNotice(problem);
   };
@@ -280,8 +284,11 @@ export function TurnFiles({
         <span className="ck-tf-looked" data-testid="turn-files-looked">
           {t('review.lookedCount', { done: counts.looked, total: counts.total })}
         </span>
+        <button type="button" className="ck-btn ck-btn--plain ck-btn--sm" aria-expanded={keysShown} title={t('inbox.keyboardShortcuts')} onClick={() => setKeysShown((k) => !k)}>
+          {t('inbox.keys')}
+        </button>
       </header>
-      <p className="ck-sub ck-tf-keys">{t('review.keys')}</p>
+      {keysShown && <p className="ck-sub ck-tf-keys">{t('review.keys')}</p>}
       <ul className="ck-tf-list" aria-label={t('review.filesLabel')}>
         {files.map((f, i) => {
           const s = stateOf(paneId, f);
@@ -352,15 +359,9 @@ export function TurnFiles({
                     {t('review.tell')}
                   </button>
                   {/* My editor opens files of this PC only: a file on another PC cannot be opened there. */}
-                  {f.status !== 'D' && host.place.kind !== 'pc' && (
-                    <button
-                      type="button"
-                      className="ck-btn ck-btn--sm ck-btn--plain"
-                      disabled={opener.none}
-                      title={opener.none ? t('editor.none') : undefined}
-                      onClick={() => void openEditor(f.path)}
-                    >
-                      {opener.name ? t('editor.open', { name: opener.name }) : t('editor.openGeneric')}
+                  {f.status !== 'D' && host.place.kind !== 'pc' && (opener.name || opener.none) && (
+                    <button type="button" className="ck-btn ck-btn--sm ck-btn--plain" onClick={() => void openEditor(f.path)}>
+                      {opener.name ? t('editor.open', { name: opener.name }) : t('files.menuOpen')}
                     </button>
                   )}
                 </span>

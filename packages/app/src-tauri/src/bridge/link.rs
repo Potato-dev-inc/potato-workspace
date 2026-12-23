@@ -77,6 +77,8 @@ fn call_inner(node: &str, method: &str, target: &str, body: &[u8]) -> RouteResul
     };
     CURRENT_NODE.with(|n| *n.borrow_mut() = Some(node.to_string()));
     let _reset = NodeGuard;
+    // A chat started for another person's computer never follows this person's Yolo switches.
+    let _foreign = (!crate::device_link::app::is_own_pc(node)).then(crate::acp::chat::rules::StartBar::foreign);
     route_authorized(method, &segments, query, body, &registry, &app, LINK_HEADERS, false, None)
 }
 

@@ -83,6 +83,24 @@ describe('Settings window', () => {
     expect(h.openSettings).not.toHaveBeenCalled();
   });
 
+  it('Escape closes the window like its Close button, but not while a field is being typed into', async () => {
+    await mount('?settings=1&tab=keys');
+    const input = document.createElement('input');
+    host.appendChild(input);
+    input.focus();
+    await act(async () => void input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+    expect(h.close).not.toHaveBeenCalled();
+    expect(document.activeElement).not.toBe(input);
+    await act(async () => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+    expect(h.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens on the page used last when no page is named', async () => {
+    await mount('?settings=1&tab=keys');
+    await mount('?settings=1');
+    expect(host.textContent).toContain('PANEL keys');
+  });
+
   it('moves into the cockpit when asked, on the page it shows, then closes', async () => {
     await mount('?settings=1&tab=agents');
     h.page = 'phone';

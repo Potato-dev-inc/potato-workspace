@@ -63,6 +63,23 @@ describe('usePaneRegistry refresh ordering', () => {
   });
 });
 
+describe('usePaneRegistry lists every running agent', () => {
+  it('a helper started from outside the app (a minion with no agent pane) reads as an ordinary chat', async () => {
+    pending.length = 0;
+    let latest: PaneRegistryApi | null = null;
+    function Probe() {
+      latest = usePaneRegistry();
+      return null;
+    }
+    const root = createRoot(document.createElement('div'));
+    await act(async () => root.render(<Probe />));
+    await act(async () => pending[0]([{ ...pane('h', 1), cwd: 'D:\work2\potato-gateway\locale', started_as: 'minion', parent_pane_id: null } as PaneInfo]));
+    expect(latest!.paneList[0].info.started_as).toBeNull();
+    expect(latest!.panes.get('h')!.info.started_as).toBeNull();
+    await act(async () => root.unmount());
+  });
+});
+
 describe('usePaneRegistry keeps unchanged panes identical across refreshes', () => {
   // pty://panes-changed fires for every pane and standby event; most answers equal the last one.
   it('an identical pane list returns the same map, so nothing re-renders', () => {

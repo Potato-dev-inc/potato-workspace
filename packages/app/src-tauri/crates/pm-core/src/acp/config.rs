@@ -105,6 +105,11 @@ pub struct AgentConfig {
     pub runtime: String,
     /// Extra names to pass through from the app's environment.
     pub env_allow: Vec<String>,
+    /// A variable of the app's environment that names the reasoning effort a new chat starts on. It is never passed on.
+    /// Left out when empty: this struct is hashed into approval fingerprints, so a new field that always serializes
+    /// would make every approved chat agent ask for approval again after an update.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub effort_env: String,
     /// Fixed variables.
     pub env: BTreeMap<String, String>,
     /// Keys an approved adapter receives from the credential store at start: the variable name and the slot that
@@ -443,6 +448,9 @@ pub fn problems(cfg: &AgentConfig) -> Vec<(String, String)> {
         if !valid_env_name(name) {
             add("env", format!("{name:?} is not a variable name"));
         }
+    }
+    if !cfg.effort_env.is_empty() && !valid_env_name(&cfg.effort_env) {
+        add("effort_env", "is not a variable name".into());
     }
     if cfg.env.len() > 32 || cfg.env_allow.len() > 32 || cfg.env_which.len() > 8 || !cfg.env.values().all(|v| plain_text(v)) {
         add("env", "too many variables, or a value is too long".into());

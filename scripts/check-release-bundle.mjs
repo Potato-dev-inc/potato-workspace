@@ -65,14 +65,17 @@ if (win) {
   for (const f of GIT_PRUNED) if (existsSync(join(res, 'git', f))) problems.push(`resources/git/${f} should have been pruned (git-prune-list.mjs)`);
   for (const f of GIT_MUST_KEEP) need(`resources/git/${f}`);
 }
+// The read-only watch page (watch/build.mjs, staged by stage-watch-dist.mjs).
+need('resources/watch-dist/app.js');
+need('resources/watch-dist/app.css');
 // cloudflared, for the phone's away-from-home tunnel (fetch-cloudflared.mjs).
 need(`resources/bin/cloudflared${exe}`);
 // The Rust MCP server, in release form (bundle-mcp.mjs runs build-rust-mcp.mjs, which builds --release).
 // Staged for dev runs only: the installer takes the copy next to the app, so no glob covers this one (N5-5).
-if (!existsSync(join(res, `bin/puppet-master-mcp${exe}`))) problems.push(`not staged: resources/bin/puppet-master-mcp${exe}`);
+if (!existsSync(join(res, `bin/potato-workspace-mcp${exe}`))) problems.push(`not staged: resources/bin/potato-workspace-mcp${exe}`);
 {
-  const mcp = join(res, `bin/puppet-master-mcp${exe}`);
-  if (existsSync(mcp) && statSync(mcp).size < 1024 * 1024) problems.push(`resources/bin/puppet-master-mcp${exe} is too small to be a real build`);
+  const mcp = join(res, `bin/potato-workspace-mcp${exe}`);
+  if (existsSync(mcp) && statSync(mcp).size < 1024 * 1024) problems.push(`resources/bin/potato-workspace-mcp${exe} is too small to be a real build`);
 }
 // One MCP exe in the installer: the copy next to the app (Tauri ships every cargo bin there). The resources glob must
 // not take the staged `resources/bin/<mcp exe>` too (N5-5).
@@ -82,7 +85,7 @@ if (!mac) need('resources/tools-manifest.json'); // the Mac app has no tools-man
 // The app-only installer config: no tools, everything else (checked below, after the staged files are known).
 // The bundled bridges the app loads at run time.
 need('resources/mcp-stdio.bundle.cjs');
-need('resources/puppet-master-cli.bundle.mjs');
+need('resources/potato-workspace-cli.bundle.mjs');
 // The relay Worker that "Create team relay" uploads to the person's Cloudflare account (relay/worker/scripts/bundle-for-app.mjs).
 for (const f of ['manifest.json', 'index.js', 'pm_relay_wasm_bg.wasm']) need(`resources/relay-worker/${f}`);
 // The agent adapters and definitions.

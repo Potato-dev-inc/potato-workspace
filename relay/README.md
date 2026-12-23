@@ -1,6 +1,6 @@
 # Team relay
 
-The post office for Puppet Master's Team ("Heads-up") feature: teammates' apps leave sealed,
+The post office for Potato Workspace's Team ("Heads-up") feature: teammates' apps leave sealed,
 signed envelopes here and pick them up later. It is end-to-end encrypted; the relay sees only team
 ids, device public keys, sizes and times.
 
@@ -16,7 +16,7 @@ ids, device public keys, sizes and times.
 | **Cloudflare** | No machine to run, free to start, TLS included | **Create team relay** in Settings › Team (the app deploys it into your own account with a Cloudflare token), or by hand: the "Deploy to Cloudflare" button in [`worker/README.md`](worker/README.md), or `npm run deploy` there |
 | **Docker** | A machine you already have | `docker build -t pm-relay relay` then `docker run -d --restart unless-stopped -p 127.0.0.1:8787:8787 -v pm-relay-data:/data pm-relay`, with TLS in front |
 | **The binary** | The same, without Docker | `cargo run --release -p pm-relay` (below) |
-| Puppet Master's own | Nothing to host | A hosted relay is planned; it speaks the same protocol (see [`HOSTED-RELAY.md`](HOSTED-RELAY.md)) |
+| Potato Workspace's own | Nothing to host | A hosted relay is planned; it speaks the same protocol (see [`HOSTED-RELAY.md`](HOSTED-RELAY.md)) |
 
 All of them keep only sealed envelopes, so which one you pick changes who runs the mailbox, not who can
 read it. For the others, turn on Settings › Team › Use my own address and paste the `https://…` address of whichever you run.

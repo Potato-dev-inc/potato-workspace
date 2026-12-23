@@ -13,7 +13,7 @@ pub const MAX_COMMAND_CHARS: usize = 200;
 /// tool servers, its helpers), not something it left running later.
 pub const STARTUP_GRACE_MS: u64 = 10_000;
 /// Potato Workspace's own MCP shim: every agent starts one, it is plumbing and not a job.
-const OWN_HELPERS: [&str; 2] = ["puppet-master-mcp.exe", "puppet-master-mcp"];
+const OWN_HELPERS: [&str; 4] = ["potato-workspace-mcp.exe", "potato-workspace-mcp", "puppet-master-mcp.exe", "puppet-master-mcp"];
 
 /// One process under a pane, with what the OS says about it.
 #[derive(Debug, Clone, PartialEq, Eq)]

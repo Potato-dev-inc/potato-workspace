@@ -28,6 +28,7 @@ pub fn enable(chat: &AcpChat) -> Result<(), Unsupported> {
     let rule = session.config().read_only.clone().ok_or_else(|| Unsupported(format!("{} has no way to run a chat read-only.", chat.label())))?;
     // The permission guard comes first: nothing the agent asks while the mode is being picked can pass.
     session.set_read_only(true);
+    chat.bar_yolo_switch(crate::acp::record::YoloBar::Excluded);
     if rule.mode.trim().is_empty() {
         return Ok(());
     }

@@ -268,7 +268,7 @@ mod tests {
     fn server() -> PaneMcpServer {
         PaneMcpServer {
             name: "potato-workspace".into(),
-            command: "C:/app/bin/puppet-master-mcp.exe".into(),
+            command: "C:/app/bin/potato-workspace-mcp.exe".into(),
             args: vec![],
             env: vec![
                 ("POTATO_WORKSPACE_BRIDGE_PORT_FILE".into(), "C:/data/potato-workspace.bridge.port".into()),
@@ -291,7 +291,7 @@ mod tests {
     fn the_file_shape_names_the_server_command_and_this_panes_env() {
         let config = config_value(ConfigShape::McpServers, &server(), None);
         let entry = &config["mcpServers"]["potato-workspace"];
-        assert_eq!(entry["command"], "C:/app/bin/puppet-master-mcp.exe");
+        assert_eq!(entry["command"], "C:/app/bin/potato-workspace-mcp.exe");
         assert_eq!(entry["env"]["POTATO_WORKSPACE_PANE_ID"], "pane-7");
         assert_eq!(entry["env"]["POTATO_WORKSPACE_BRIDGE_PORT_FILE"], "C:/data/potato-workspace.bridge.port");
     }
@@ -301,7 +301,7 @@ mod tests {
         let mut s = server();
         s.args = vec!["--x".into()];
         let config = config_value(ConfigShape::Opencode, &s, Some("C:/data/pane-mcp/helpers-note.md"));
-        assert_eq!(config["mcp"]["potato-workspace"]["command"], json!(["C:/app/bin/puppet-master-mcp.exe", "--x"]));
+        assert_eq!(config["mcp"]["potato-workspace"]["command"], json!(["C:/app/bin/potato-workspace-mcp.exe", "--x"]));
         assert_eq!(config["mcp"]["potato-workspace"]["type"], "local");
         assert_eq!(config["mcp"]["potato-workspace"]["environment"]["POTATO_WORKSPACE_PANE_ID"], "pane-7");
         assert_eq!(config["instructions"], json!(["C:/data/pane-mcp/helpers-note.md"]));
@@ -318,7 +318,7 @@ mod tests {
         assert!(launch.env.is_empty());
         assert_eq!(launch.files.len(), 1);
         assert_eq!(launch.files[0].path, dir.join("pane-7.mcp.json"));
-        assert!(launch.files[0].content.contains("puppet-master-mcp.exe"));
+        assert!(launch.files[0].content.contains("potato-workspace-mcp.exe"));
     }
 
     #[test]

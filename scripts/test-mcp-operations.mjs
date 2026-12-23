@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const cargo = join(process.env.USERPROFILE ?? '', '.cargo', 'bin', process.platform === 'win32' ? 'cargo.exe' : 'cargo');
-const binary = process.env.POTATO_WORKSPACE_TEST_MCP_BINARY ?? join(root, 'packages', 'app', 'src-tauri', 'target', 'debug', process.platform === 'win32' ? 'puppet-master-mcp.exe' : 'puppet-master-mcp');
+const binary = process.env.POTATO_WORKSPACE_TEST_MCP_BINARY ?? join(root, 'packages', 'app', 'src-tauri', 'target', 'debug', process.platform === 'win32' ? 'potato-workspace-mcp.exe' : 'potato-workspace-mcp');
 const temp = mkdtempSync(join(tmpdir(), 'pm-operation-smoke-'));
 const portFile = join(temp, 'bridge.port');
 const project = join(temp, 'project');
@@ -28,7 +28,7 @@ function buildBinary() {
     return;
   }
   assert.ok(existsSync(cargo), `cargo missing: ${cargo}`);
-  const result = spawnSync(cargo, ['build', '--bin', 'puppet-master-mcp'], {
+  const result = spawnSync(cargo, ['build', '--bin', 'potato-workspace-mcp'], {
     cwd: join(root, 'packages', 'app', 'src-tauri'), stdio: 'inherit', windowsHide: true,
   });
   assert.equal(result.status, 0, 'Rust MCP binary build failed');

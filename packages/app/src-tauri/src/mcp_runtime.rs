@@ -25,9 +25,9 @@ pub fn bundled_mcp_binary() -> Option<&'static Path> {
 /// The MCP binary's file name on this platform.
 fn mcp_binary_name() -> &'static str {
     if cfg!(windows) {
-        "puppet-master-mcp.exe"
+        "potato-workspace-mcp.exe"
     } else {
-        "puppet-master-mcp"
+        "potato-workspace-mcp"
     }
 }
 

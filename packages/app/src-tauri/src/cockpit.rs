@@ -172,22 +172,33 @@ fn listed_in_sidebar(pane_id: &str, started_as: Option<&str>, standby_chat: bool
 /// otherwise, and whenever the cockpit or the overlay does not answer, they move at once. Either way the mode itself
 /// flips first, so the windows opened below already own their panes. A second switch while one is moving cancels it
 /// (it jumps to its end state) and then runs.
+///
+/// Switches are serialized by the switch turn, and each one moves the windows to the mode that is requested when it
+/// gets its turn (not the one it was asked for), so a burst of requests always ends with the windows of the last one,
+/// whatever order the threads run in. Asking for the mode already set re-applies the windows if they disagree with it.
 pub fn set_mode(app: &AppHandle, mode: UiMode) -> Result<(), String> {
     let previous = crate::ui_mode::current();
     // Ownership flips first, so the windows opened below already own their panes.
     crate::ui_mode::set_current(mode);
     // Saved off the click path (a file write must not hold the first frame back); serial, and always the latest mode.
     persist_in_background(app);
+    let app = app.clone();
     if previous == mode {
-        announce_mode(app);
+        announce_mode(&app);
+        // Self-heal: only when no switch is moving (one that is will end on the mode that is set now).
+        std::thread::spawn(move || {
+            if let Some(turn) = crate::switch_anim::try_turn() {
+                settle(&TauriLayer(&app), crate::ui_mode::current, &turn);
+                announce_mode(&app);
+            }
+        });
         return Ok(());
     }
     // Orchestration tells the cockpit now, so its tiles are mounted when the motion needs them. Individual tells it when
     // the windows have moved: the tiles must stay up until then (the overlay draws from them).
     if mode == UiMode::Orchestration {
-        announce_mode(app);
+        announce_mode(&app);
     }
-    let app = app.clone();
     if mode == UiMode::Individual {
         crate::mini_bar::note_switch();
     } else {
@@ -195,15 +206,44 @@ pub fn set_mode(app: &AppHandle, mode: UiMode) -> Result<(), String> {
     }
     std::thread::spawn(move || {
         let turn = crate::switch_anim::take_turn();
-        crate::switch_anim::glue::run(&app, mode, &turn, || match mode {
-            UiMode::Individual => {
-                announce_mode(&app);
-                switch_to_individual_now(&app);
-            }
-            UiMode::Orchestration => switch_to_orchestration_now(&app),
-        });
+        settle(&TauriLayer(&app), crate::ui_mode::current, &turn);
+        announce_mode(&app);
     });
     Ok(())
+}
+
+/// The windows a switch moves, so the "last request wins" rule can be tested without opening any.
+trait Layer {
+    fn agrees(&self, mode: UiMode) -> bool;
+    fn apply(&self, mode: UiMode, turn: &crate::switch_anim::Turn);
+}
+
+/// With the turn held: read the mode that is requested NOW and move the windows to it unless they already are there.
+fn settle(layer: &impl Layer, requested: impl Fn() -> UiMode, turn: &crate::switch_anim::Turn) -> UiMode {
+    let mode = requested();
+    if !layer.agrees(mode) {
+        layer.apply(mode, turn);
+    }
+    mode
+}
+
+struct TauriLayer<'a>(&'a AppHandle);
+
+impl Layer for TauriLayer<'_> {
+    fn agrees(&self, mode: UiMode) -> bool {
+        crate::switch_anim::glue::agrees(self.0, mode)
+    }
+
+    fn apply(&self, mode: UiMode, turn: &crate::switch_anim::Turn) {
+        let app = self.0;
+        crate::switch_anim::glue::run(app, mode, turn, || match mode {
+            UiMode::Individual => {
+                announce_mode(app);
+                switch_to_individual_now(app);
+            }
+            UiMode::Orchestration => switch_to_orchestration_now(app),
+        });
+    }
 }
 
 static PERSIST_LOCK: parking_lot::Mutex<()> = parking_lot::const_mutex(());
@@ -246,7 +286,7 @@ fn switch_to_individual_now(app: &AppHandle) {
     // The bar sits on the monitor the cockpit was on, so read that before hiding it.
     crate::mini_bar::remember_cockpit_monitor(app);
     if plan.show_mini_bar {
-        crate::mini_bar::show(app);
+        crate::mini_bar::show_now(app);
     }
     if plan.hide_cockpit {
         crate::app_windows::hide_cockpit_window(app);
@@ -263,12 +303,109 @@ fn switch_to_orchestration_now(app: &AppHandle) {
     if crate::app_windows::ask_settings_to_move_inline(app) {
         tracing::info!("ui mode -> orchestration: Settings window asked to move into the cockpit");
     }
-    crate::app_windows::open_cockpit_window(app, None, true);
+    crate::app_windows::open_cockpit_window_now(app, None, true);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    /// Two windows moved in two steps with a pause between, so two switches moving at once would visibly interleave.
+    #[derive(Default)]
+    struct Fake {
+        requested: parking_lot::Mutex<Option<UiMode>>,
+        cockpit: parking_lot::Mutex<bool>,
+        bar: parking_lot::Mutex<bool>,
+        moving: AtomicUsize,
+        overlaps: AtomicUsize,
+        applied: AtomicUsize,
+    }
+
+    impl Layer for Fake {
+        fn agrees(&self, mode: UiMode) -> bool {
+            let (cockpit, bar) = (*self.cockpit.lock(), *self.bar.lock());
+            match mode {
+                UiMode::Individual => !cockpit && bar,
+                UiMode::Orchestration => cockpit && !bar,
+            }
+        }
+
+        fn apply(&self, mode: UiMode, _turn: &crate::switch_anim::Turn) {
+            if self.moving.fetch_add(1, Ordering::SeqCst) != 0 {
+                self.overlaps.fetch_add(1, Ordering::SeqCst);
+            }
+            self.applied.fetch_add(1, Ordering::SeqCst);
+            let (first, second) = match mode {
+                UiMode::Individual => (&self.bar, &self.cockpit),
+                UiMode::Orchestration => (&self.cockpit, &self.bar),
+            };
+            *first.lock() = true;
+            std::thread::sleep(std::time::Duration::from_millis(2));
+            *second.lock() = false;
+            self.moving.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
+
+    fn fake_mode(f: &Fake) -> UiMode {
+        f.requested.lock().unwrap()
+    }
+
+    #[test]
+    fn a_burst_of_switch_requests_ends_with_the_windows_of_the_last_one() {
+        for round in 0..8u64 {
+            let fake = Arc::new(Fake::default());
+            *fake.requested.lock() = Some(UiMode::Orchestration);
+            *fake.cockpit.lock() = true;
+            let mut threads = Vec::new();
+            for i in 0..20u64 {
+                let mode = if (i + round) % 2 == 0 { UiMode::Individual } else { UiMode::Orchestration };
+                *fake.requested.lock() = Some(mode);
+                let f = fake.clone();
+                // The threads reach the turn lock in any order, as they do when requests land faster than a hand clicks.
+                let jitter = (i * 7 + round * 3) % 5;
+                threads.push(std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_micros(jitter * 700));
+                    let turn = crate::switch_anim::take_turn();
+                    settle(&*f, || fake_mode(&f), &turn);
+                }));
+            }
+            for t in threads {
+                t.join().unwrap();
+            }
+            assert_eq!(fake.overlaps.load(Ordering::SeqCst), 0, "round {round}: two switches moved windows at once");
+            let last = fake_mode(&fake);
+            assert!(fake.agrees(last), "round {round}: windows do not match the final mode {last:?}");
+        }
+    }
+
+    #[test]
+    fn asking_for_the_mode_already_set_re_applies_windows_that_disagree_and_leaves_matching_ones() {
+        let fake = Fake::default();
+        *fake.requested.lock() = Some(UiMode::Individual);
+        // The stuck state: Individual is set, the cockpit is up and the bar is gone.
+        *fake.cockpit.lock() = true;
+        let turn = crate::switch_anim::take_turn();
+        settle(&fake, || fake_mode(&fake), &turn);
+        assert!(fake.agrees(UiMode::Individual));
+        assert_eq!(fake.applied.load(Ordering::SeqCst), 1);
+        settle(&fake, || fake_mode(&fake), &turn);
+        assert_eq!(fake.applied.load(Ordering::SeqCst), 1, "matching windows are left alone");
+    }
+
+    #[test]
+    fn the_window_rule_names_what_each_mode_looks_like() {
+        use crate::switch_anim::{windows_agree, WindowState};
+        let st = |cockpit_visible, visible_pop_outs| WindowState { cockpit_exists: true, cockpit_visible, cockpit_minimized: false, visible_pop_outs, panes: 2 };
+        assert!(windows_agree(UiMode::Individual, &st(false, 2), true));
+        assert!(!windows_agree(UiMode::Individual, &st(true, 0), false), "the stuck state");
+        assert!(!windows_agree(UiMode::Individual, &st(false, 1), true), "a pop-out missing");
+        assert!(windows_agree(UiMode::Orchestration, &st(true, 0), false));
+        assert!(!windows_agree(UiMode::Orchestration, &st(true, 0), true), "bar left behind");
+        assert!(!windows_agree(UiMode::Orchestration, &st(false, 0), false));
+    }
 
     #[test]
     fn settings_is_inline_in_orchestration_and_a_window_in_individual() {

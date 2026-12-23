@@ -146,6 +146,9 @@ pub fn init(registry: Arc<Mutex<PaneRegistry>>, app: tauri::AppHandle) {
             };
             tick_with(&read, &alive, &emit);
             crate::pane_preview::retain_alive(&running);
+            for chat in crate::acp::chat::all() {
+                crate::loop_guard::note_progress(chat.pane_id(), chat.feed.progress());
+            }
             crate::loop_guard::tick(&alive);
             crate::canary::unknown::tick(&alive);
             crate::handoff::tick(&alive);

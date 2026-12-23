@@ -595,3 +595,67 @@ fn timeouts_are_recognised_by_io_error_kind_not_by_message_text() {
     // A contract error that happens to mention a timeout is not a raw transport timeout either.
     assert!(!is_bridge_timeout(&bridge_unavailable("connect timed out")));
 }
+
+#[test]
+fn a_start_with_no_recorded_operation_is_not_reported_as_not_dispatched() {
+    // A chat start records no operation, so the by-key lookup finds nothing even though the chat was started.
+    let bridge = FakeBridge::start(|_, path, _, _| {
+        if path.starts_with("/operations/by-key") {
+            Reply::Json(404, json!({"code": "OPERATION_NOT_FOUND", "message": "no operation found for idempotency_key", "recoverable": false}))
+        } else {
+            Reply::ResetAndDie
+        }
+    });
+    bridge.use_session();
+    let args = json!({"idempotency_key": "k-chat", "background": true});
+    let text = wait_timeout_recovery("/agents/run", &args, format!("{BRIDGE_TIMEOUT}: bridge read failed"));
+    let payload: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(payload["code"], "WAIT_TIMEOUT");
+    assert_ne!(payload["outcome"], "not_dispatched", "{payload}");
+    assert_eq!(payload["idempotency_key"], "k-chat");
+    assert!(payload["message"].as_str().unwrap().contains("same idempotency_key"), "{payload}");
+}
+
+// ---- receipts for helper ends ----
+
+fn acks(bridge: &FakeBridge) -> Vec<Value> {
+    bridge.seen().into_iter().filter(|(_, path, _)| path == "/agents/ack").map(|(_, _, body)| body).collect()
+}
+
+#[test]
+fn a_receipt_goes_out_for_an_answer_that_was_sent_and_never_for_a_cancelled_call() {
+    let done = json!({"handle": "h1", "status": "completed", "result": "ok"});
+    let bridge = FakeBridge::start(move |_, path, _, nth| match path {
+        "/agents/run" if nth == 0 => Reply::HoldThenOk(Duration::from_millis(1500), done.clone()),
+        "/agents/run" => Reply::Json(200, done.clone()),
+        _ => ok_json(),
+    });
+    let stdio = Stdio::start(&bridge.session);
+    let task = json!({"agent_type":"claude","project_path":"C:/x","task":"job","detail":"brief"});
+    stdio.call(1, "run_agent", task.clone());
+    bridge.wait_for("/agents/run", 1);
+    stdio.cancel(1);
+    std::thread::sleep(Duration::from_millis(2500));
+    assert_eq!(acks(&bridge), Vec::<Value>::new(), "cancelled");
+    stdio.call(2, "run_agent", task);
+    stdio.wait_response(2);
+    bridge.wait_for("/agents/ack", 1);
+    stdio.finish();
+    assert_eq!(acks(&bridge), [json!({"handles": ["h1"], "got": true})]);
+}
+
+#[test]
+fn run_agents_holds_the_helpers_that_ended_while_others_start() {
+    let bridge = FakeBridge::start(|_, path, body, _| match (path, body["name"].as_str()) {
+        ("/agents/run", Some("a")) => Reply::Json(200, json!({"handle": "h-a", "status": "completed", "result": "ok"})),
+        ("/agents/run", _) => Reply::HoldThenOk(Duration::from_millis(2500), json!({"handle": "h-b", "status": "completed", "result": "ok"})),
+        _ => ok_json(),
+    });
+    let stdio = Stdio::start(&bridge.session);
+    stdio.call(1, "run_agents", json!({"defaults": {"agent_type":"claude","project_path":"C:/x"}, "tasks": [{"name":"a","task":"x"},{"name":"b","task":"y"}]}));
+    stdio.wait_response(1);
+    stdio.finish();
+    let sent = acks(&bridge);
+    assert!(sent.iter().filter(|a| **a == json!({"handles": ["h-a"], "got": false})).count() >= 2, "{sent:?}");
+    assert!(sent.contains(&json!({"handles": ["h-a", "h-b"], "got": true})), "{sent:?}");
+}

@@ -51,6 +51,14 @@ function ensurePwaDist() {
   writeDevStubPwaDist();
 }
 
+/** `watch-dist` is gitignored and staged by the production build; a dev run gets an empty stub so the resource glob matches. */
+function ensureWatchDist() {
+  const dir = join(root, 'packages/app/src-tauri/resources/watch-dist');
+  if (existsSync(dir)) return;
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'dev-stub.txt'), 'dev\n', 'utf-8');
+}
+
 function ensureCloudflaredBin() {
   const dest = join(binDir, binName);
   if (existsSync(dest)) {
@@ -72,6 +80,7 @@ function ensureRelayBundle() {
 
 export function ensureTauriResources() {
   ensurePwaDist();
+  ensureWatchDist();
   ensureCloudflaredBin();
   ensureRelayBundle();
 }

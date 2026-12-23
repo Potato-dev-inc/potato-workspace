@@ -223,7 +223,7 @@ function AwayPicker({ minutes, onPick }: { minutes: number; onPick: (minutes: nu
 }
 
 const SWITCH_STYLES: SwitchStyle[] = ['domino', 'ink', 'off'];
-const SWITCH_HINT = 'How windows move when you switch modes. Off is a quick fade.';
+const SWITCH_HINT = 'How windows move between One window and Separate windows. Off is a quick fade.';
 
 function ModeSwitchRow({ env }: { env: SettingsEnv }) {
   const t = useT();
@@ -319,7 +319,7 @@ export const generalRows: RowDef[] = [
   languageRow,
   {
     id: 'mode-switch-animation',
-    label: 'Mode switch animation',
+    label: 'Window switch animation',
     hint: SWITCH_HINT,
     keywords: 'animation motion transition individual orchestration domino ink fade reduced motion preview',
     group: 'Appearance',
@@ -357,7 +357,7 @@ export const generalRows: RowDef[] = [
   },
   {
     id: 'individual-window-layout',
-    label: 'Window layout (a window per agent)',
+    label: 'Window layout (for Separate windows)',
     hint: LAYOUT_HINT,
     keywords: 'windows side by side snap grid cascade tile layout individual pop-out arrange',
     group: 'Appearance',

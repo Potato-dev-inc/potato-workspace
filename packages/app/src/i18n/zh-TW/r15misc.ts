@@ -25,6 +25,7 @@ export const r15misc: Partial<Record<EnglishKey, string>> = {
   'r15.canary.noVersion': '讀不到 {name} 的版本。',
   'r15.canary.noLimit': '{name} 沒有設定版本上限。',
   'r15.chip.extra': '特高',
+  'r15.chip.extraHigh': '特高',
   'r15.chip.minimal': '極低',
   'r15.dur.sec': '{n} 秒',
   'r15.dur.minSec': '{m} 分 {s} 秒',

@@ -14,7 +14,8 @@ export function focusTerminal(): void {
   window.setTimeout(() => {
     if (typeof document === 'undefined') return; // the window was torn down (tests, closing)
     const slot = document.querySelector<HTMLElement>('.ck-term-slot');
-    (slot?.querySelector<HTMLElement>('[tabindex], textarea, canvas') ?? slot)?.focus();
+    // A chat pane has no terminal: its message box takes the hint.
+    (slot?.querySelector<HTMLElement>('[tabindex], textarea, canvas') ?? slot ?? document.querySelector<HTMLElement>('[data-chat-composer]'))?.focus();
   }, 60);
 }
 

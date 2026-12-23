@@ -84,6 +84,7 @@ html.mb-root #root {
   display: flex;
   flex: 1;
   min-width: 0;
+  overflow: hidden;
 }
 /* Edge fades show only on the side that has hidden chips. */
 .mb-chips-wrap::before,
@@ -182,6 +183,16 @@ html.mb-root #root {
   white-space: nowrap;
   cursor: pointer;
 }
+.mb-btn {
+  /* Back, New and the gear never shrink or wrap: the chips and labels give way instead. */
+  flex: none;
+}
+.mb-btn--icon {
+  flex: none;
+  justify-content: center;
+  min-width: 28px;
+  padding: 0 6px;
+}
 .mb-chip:hover,
 .mb-btn:hover {
   background: var(--mb-fill-hover);
@@ -222,6 +233,10 @@ html.mb-root #root {
 }
 .mb-empty {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--mb-label-2);
 }
 .mb-toast {
@@ -232,6 +247,8 @@ html.mb-root #root {
   min-width: 0;
 }
 .mb-toast span {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -244,4 +261,6 @@ html.mb-root #root {
   font-weight: 600;
   text-decoration: underline;
   cursor: pointer;
+  flex-shrink: 0;
+  white-space: nowrap;
 }

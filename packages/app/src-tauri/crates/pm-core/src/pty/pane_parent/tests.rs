@@ -108,8 +108,12 @@ fn the_request_caller_lives_only_as_long_as_its_scope() {
     }
     assert_eq!(request_caller(), None, "a pooled thread never carries it to the next request");
     // A request nobody could place in a pane has no caller either.
-    let _scope = RequestCaller::enter(None);
+    assert!(!request_caller_unknown(), "no request at all is not an unknown caller");
+    let scope = RequestCaller::enter(None);
     assert_eq!(request_caller(), None);
+    assert!(request_caller_unknown());
+    drop(scope);
+    assert!(!request_caller_unknown());
 }
 
 #[test]

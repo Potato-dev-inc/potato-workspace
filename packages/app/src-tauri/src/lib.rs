@@ -190,6 +190,7 @@ pub mod turn_summary;
 mod worker_launch;
 pub mod worktrees;
 pub mod watch_command;
+mod watch_page;
 pub use pm_core::env_probe;
 mod webview_service_worker;
 mod live_room;
@@ -630,6 +631,10 @@ pub fn run() {
             commands::agents_install_run,
             commands::agents_install_status,
             commands::agents_install_finish,
+            commands::basics_list,
+            commands::basics_run,
+            commands::basics_finish,
+            commands::basics_failure,
             commands::agent_store_list,
             commands::agent_store_detail,
             commands::agent_store_add,
@@ -828,6 +833,8 @@ pub fn run() {
             commands::one_brain_set_project_enabled,
             commands::open_settings,
             settings_patch::settings_patch,
+            watch_page::get_watch_page_settings,
+            watch_page::set_watch_page_enabled,
             settings_safety::settings_recovery_status,
             settings_safety::settings_restore_last_good,
             settings_safety::settings_recovery_dismiss,
@@ -1027,6 +1034,7 @@ pub fn run() {
             commands::agent_rules_overview,
             commands::agent_rules_effective,
             commands::agent_rules_set_force_yes_agent,
+            commands::agent_rules_set_yolo_agent,
             commands::agent_rules_fences,
             commands::agent_rules_fence_add,
             commands::agent_rules_fence_remove,
@@ -1040,6 +1048,11 @@ pub fn run() {
             commands::acp_addon_status,
             commands::acp_addon_install,
             commands::acp_addon_remove,
+            commands::adapter_update_status,
+            commands::adapter_update_apply,
+            commands::adapter_update_roll_back,
+            commands::adapter_update_set,
+            commands::adapter_update_check_now,
             commands::agent_lane_get,
             terminal_chat::start::terminal_chat_start,
             commands::agent_lane_set,
@@ -1240,15 +1253,15 @@ pub fn run() {
             if let Some(resource) = find_resource("mcp-stdio.bundle.cjs") {
                 mcp_runtime::set_bundled_mcp_script(resource);
             }
-            if let Some(cli) = find_resource("puppet-master-cli.bundle.mjs") {
+            if let Some(cli) = find_resource("potato-workspace-cli.bundle.mjs") {
                 if let Some(dir) = cli.parent() {
                     crate::watch_command::set_resource_dir(dir.to_path_buf());
                 }
             }
             let rust_mcp_name = if cfg!(windows) {
-                "bin/puppet-master-mcp.exe"
+                "bin/potato-workspace-mcp.exe"
             } else {
-                "bin/puppet-master-mcp"
+                "bin/potato-workspace-mcp"
             };
             if let Some(resource) = find_resource(rust_mcp_name) {
                 mcp_runtime::set_bundled_mcp_binary(resource);
@@ -1410,6 +1423,7 @@ pub fn run() {
             standby::init(registry_for_panes.clone(), app.handle().clone());
             acp::warm::init(registry_for_panes.clone());
             canary::init(app.handle().clone());
+            commands::adapter_update_start(app.handle().clone());
             // The Agent Wizard's panes (guided capture, visible test) go through the app's pane registry. The
             // host is installed here, not referenced from the wizard module, so the Tauri window code stays out
             // of the unit-test executables.

@@ -33,6 +33,8 @@ import { settingsToolbelt } from './en/settingsToolbelt';
 import { settingsKeys } from './en/settingsKeys';
 import { settingsPack } from './en/settingsPack';
 import { settingsAgentPage } from './en/settingsAgentPage';
+import { installs } from './en/installs';
+import { adapterUpdate } from './en/adapterUpdate';
 import { settingsPreload } from './en/settingsPreload';
 import { standbyHelpers } from './en/standbyHelpers';
 import { settingsAgents } from './en/settingsAgents';
@@ -132,6 +134,8 @@ export const en = {
   ...settingsKeys,
   ...settingsPack,
   ...settingsAgentPage,
+  ...installs,
+  ...adapterUpdate,
   ...settingsPreload,
   ...standbyHelpers,
   ...settingsAgents,

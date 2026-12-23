@@ -405,7 +405,8 @@ fn answer_card(env: &dyn Env, caller: &Caller, item: &Item, request: &Request, k
         }
         QuestionResult::AlreadyAnswered { by, label } => ok(json!({
             "outcome": "already_answered",
-            "by": if by == "desktop" { "pc" } else { "phone" },
+            // "rules": Always allow on this PC answered it.
+            "by": if by == "desktop" || by == "rules" { "pc" } else { "phone" },
             "choice_label": label,
         })),
         QuestionResult::NotFound => gone("moved_on"),

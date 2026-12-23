@@ -10,18 +10,17 @@ import {
   type FileChange,
 } from "../../lib/cockpit-api";
 import {
-  alreadyUndone,
   checkpointTitle,
   formatAgo,
   formatDelta,
-  lastTurnStart,
   oneEndPerTurn,
+  undoTarget,
 } from "./history-model";
 import { RestoreSheet } from "./RestoreSheet";
 import { filesAfter, restoreWithUndo, type Notify } from "./restore-flow";
 import { BranchSheet } from "./BranchSheet";
 import type { BranchFrom } from "../../lib/branch-from";
-import { turnReviewApiFor, usePaneFilesVersion } from "../../lib/turn-review";
+import { turnReviewApiFor, usePaneFilesVersion, type TurnReviewData } from "../../lib/turn-review";
 
 const errText = (e: unknown): string =>
   errorSentence(e);
@@ -63,7 +62,7 @@ export function History({
   const api = useMemo(() => given ?? checkpointsApiFor(host), [given, host]);
   const [listing, setListing] = useState<CheckpointList | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
-  const [undoneAt, setUndoneAt] = useState<number | undefined>(undefined);
+  const [lastReview, setLastReview] = useState<TurnReviewData | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [diffs, setDiffs] = useState<Record<string, FileChange[] | string>>({});
   const [pending, setPending] = useState<Checkpoint | null>(null);
@@ -86,7 +85,7 @@ export function History({
         Promise.resolve().then(() => turnReviewApiFor(host).review(paneId)).catch(() => null),
       ]);
       if (!alive.current) return;
-      setUndoneAt(review?.undoneAtMs);
+      setLastReview(review);
       setListing(next);
       setError(null);
     } catch (e) {
@@ -202,7 +201,7 @@ export function History({
     );
   }
 
-  const lastStart = alreadyUndone(listing.items, undoneAt) ? undefined : lastTurnStart(listing.items);
+  const lastStart = undoTarget(listing.items, lastReview);
 
   return (
     <>

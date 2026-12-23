@@ -18,6 +18,7 @@ pub use pm_core::agent_pack::host;
 #[cfg(test)]
 pub use host::{skills_host_from_toml, SkillsHostTable};
 pub mod plan;
+mod legacy_key;
 pub mod record;
 pub mod service;
 

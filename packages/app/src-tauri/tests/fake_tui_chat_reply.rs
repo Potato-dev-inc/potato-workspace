@@ -207,6 +207,41 @@ steps = [
 }
 
 #[test]
+fn always_allow_turned_on_answers_the_question_already_on_the_screen_and_off_leaves_the_next_one() {
+    let session = World::get().session("chat-reply-always-allow");
+    session.script(
+        r#"
+agent = "claude"
+boot_ms = 200
+[[turn]]
+on_prompt = "run"
+steps = [
+  { do = "think", ms = 300 },
+  { do = "approve", kind = "bash", command = "git status", on_allow = [{ do = "say", text = "Looked." }] },
+  { do = "think", ms = 1500 },
+  { do = "approve", kind = "bash", command = "git log", on_allow = [{ do = "say", text = "Read." }] },
+]
+"#,
+    );
+    let pane = ready_pane(&session);
+    session.type_as_user(&pane, "run it", true).expect("typed");
+    session.until(40, || session.card(&pane)).unwrap_or_else(|| panic!("no question appeared
+{}", session.screen(&pane)));
+    let answers = || session.events().iter().filter(|event| event["ev"] == "approval_answer").count();
+    std::thread::sleep(Duration::from_millis(1000));
+    assert_eq!(answers(), 0, "off: the question waits");
+
+    session.set_force_yes(&pane, true);
+    session.until(30, || (answers() == 1).then_some(())).unwrap_or_else(|| panic!("the waiting question was not answered
+{}", session.screen(&pane)));
+    session.set_force_yes(&pane, false);
+    session.until(40, || session.card(&pane).filter(|card| card.to_string().contains("git log"))).unwrap_or_else(|| panic!("no second question
+{}", session.screen(&pane)));
+    std::thread::sleep(Duration::from_millis(1500));
+    assert_eq!(answers(), 1, "off again: the next question is the person's");
+}
+
+#[test]
 fn a_pane_that_is_closed_fails_its_waiting_message() {
     let session = World::get().session("chat-reply-closed");
     session.script(

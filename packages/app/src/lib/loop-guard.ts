@@ -110,7 +110,12 @@ export function useLoopSignals(api: LoopGuardApi = tauriLoopApi): LoopGuardState
   return { signals, dismiss };
 }
 
+/** "the same error 4 times", in the app's language (the backend's `summary` is English). */
+export function stuckWhy(signal: Pick<LoopSignal, 'kind' | 'turns'>): string {
+  return t(`risk.stuckWhy.${signal.kind}`, { n: signal.turns });
+}
+
 /** "Claude seems stuck: the same error 4 times." */
 export function stuckTitle(name: string, signal: LoopSignal): string {
-  return t('risk.stuck', { name, summary: signal.summary });
+  return t('risk.stuck', { name, summary: stuckWhy(signal) });
 }

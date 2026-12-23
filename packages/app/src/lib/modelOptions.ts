@@ -17,6 +17,15 @@ export interface ModelOptions {
   presetModels?: string[];
   /** The agent's own list could not be read just now (the probe failed): the picker says so quietly and keeps Default and a typed id. */
   liveFailed?: boolean;
+  /** The agent's own permission-mode and effort settings, as its chat pickers list them. A missing one: the agent has none to pick. */
+  settings?: { mode: AgentSetting | null; effort: AgentSetting | null };
+}
+
+/** One of the agent's own settings: `current` is what a new chat starts on. */
+export interface AgentSetting {
+  id: string;
+  current: string;
+  choices: LiveModel[];
 }
 
 /** One model the agent itself offers: `value` is what a chat is told, exactly as the chat picker sends it. */
@@ -38,6 +47,21 @@ interface Wire {
   models?: unknown;
   live?: unknown;
   live_failed?: unknown;
+  settings?: unknown;
+}
+
+/** The permission-mode (`mode`) and effort (`thought_level`) entries of the wire list; anything not a plain list of named choices is left out. */
+export function settingsFromWire(list: unknown): NonNullable<ModelOptions['settings']> {
+  const out: NonNullable<ModelOptions['settings']> = { mode: null, effort: null };
+  if (!Array.isArray(list)) return out;
+  for (const o of list) {
+    const e = (o ?? {}) as { id?: unknown; category?: unknown; currentValue?: unknown };
+    const choices = liveFromWire(e);
+    const kind = e.category === 'mode' ? 'mode' : e.category === 'thought_level' ? 'effort' : null;
+    if (!kind || out[kind] || !choices || typeof e.id !== 'string') continue;
+    out[kind] = { id: e.id, current: typeof e.currentValue === 'string' ? e.currentValue : '', choices };
+  }
+  return out;
 }
 
 /** The agent's `configOptions` model entry as a list; anything that is not a plain list of named choices is "never reported". */
@@ -59,7 +83,7 @@ export function optionsFromWire(wire: Wire | null | undefined): ModelOptions {
   const def = typeof wire?.default_model === 'string' && wire.default_model.trim() ? wire.default_model.trim() : null;
   const live = liveFromWire(wire?.live);
   // With a live list the ids to remember and check against are the agent's own.
-  return { terminal: wire?.terminal === true, defaultModel: def, models: live ? live.map((m) => m.value) : models, live, presetModels: models, ...(wire?.live_failed === true && !live ? { liveFailed: true } : {}) };
+  return { terminal: wire?.terminal === true, defaultModel: def, models: live ? live.map((m) => m.value) : models, live, presetModels: models, ...(wire?.live_failed === true && !live ? { liveFailed: true } : {}), settings: settingsFromWire(wire?.settings) };
 }
 
 /** A list without the agent's own models: what a terminal pane takes (the launch flag knows the preset names). */
@@ -82,7 +106,10 @@ export function readCachedOptions(agentId: string): ModelOptions | null {
 
 function writeCachedOptions(agentId: string, options: ModelOptions): void {
   try {
-    if (options.live) localStorage.setItem(`${LIVE_KEY}.${agentId.toLowerCase()}`, JSON.stringify({ terminal: options.terminal, default_model: options.defaultModel, models: options.presetModels ?? [], live: { options: options.live } }));
+    // The mode and effort lists too, so the chips show at once on the next visit instead of only after the fresh answer.
+    const wireSetting = (category: string, s: AgentSetting | null) => (s ? [{ id: s.id, category, type: 'select', currentValue: s.current, options: s.choices }] : []);
+    const settings = [...wireSetting('mode', options.settings?.mode ?? null), ...wireSetting('thought_level', options.settings?.effort ?? null)];
+    if (options.live) localStorage.setItem(`${LIVE_KEY}.${agentId.toLowerCase()}`, JSON.stringify({ terminal: options.terminal, default_model: options.defaultModel, models: options.presetModels ?? [], live: { options: options.live }, settings }));
   } catch {
     /* a convenience only */
   }
@@ -95,6 +122,7 @@ const FRESH_MS = 30_000;
 /** Forgets what was asked in the last seconds (tests; and a way to force a fresh look). */
 export function clearModelOptionsCache(): void {
   cache.clear();
+  askedAgain.clear();
 }
 
 export const tauriModelOptionsApi: ModelOptionsApi = {
@@ -106,14 +134,22 @@ export const tauriModelOptionsApi: ModelOptionsApi = {
         writeCachedOptions(agentId, o);
         return o;
       });
-      // A failure is not remembered: the next look asks again.
-      hit.catch(() => cache.delete(key));
+      // A failure is not remembered: the next look asks again. Neither is an answer without any mode or effort list (the agent may
+      // not have been ready, or the probe failed): the next look asks again instead of keeping an empty answer.
+      hit.then((o) => !hasSettings(o) && cache.delete(key), () => cache.delete(key));
       entry = { at: Date.now(), hit };
       cache.set(key, entry);
     }
     return entry.hit;
   },
 };
+
+/** The agent listed a permission-mode or effort setting to pick. */
+export const hasSettings = (o: ModelOptions): boolean => !!(o.settings?.mode || o.settings?.effort);
+
+/** Agents already asked a second time this session because the first answer had no settings (once is enough). */
+const askedAgain = new Set<string>();
+const AGAIN_MS = 6_000;
 
 /** The list for one agent: loading, then ready or failed. A new agent starts loading again. */
 export function useModelOptions(agentId: string | null, api: ModelOptionsApi = tauriModelOptionsApi, useCache = true): ModelListState {
@@ -124,12 +160,26 @@ export function useModelOptions(agentId: string | null, api: ModelOptionsApi = t
   useEffect(() => {
     if (!agentId) return undefined;
     let live = true;
-    api
-      .get(agentId)
-      .then((options) => live && setState({ agentId, value: { status: 'ready', options } }))
-      .catch(() => live && setState({ agentId, value: { status: 'failed' } }));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ask = (again: boolean) =>
+      api
+        .get(agentId)
+        .then((options) => {
+          if (!live) return;
+          setState({ agentId, value: { status: 'ready', options } });
+          // No mode or effort list yet (the agent was not ready when it was read): look once more, so the chips appear without a reload.
+          if (!again && !hasSettings(options) && !askedAgain.has(agentId)) {
+            timer = setTimeout(() => {
+              askedAgain.add(agentId);
+              void ask(true);
+            }, AGAIN_MS);
+          }
+        })
+        .catch(() => live && !again && setState({ agentId, value: { status: 'failed' } }));
+    void ask(false);
     return () => {
       live = false;
+      if (timer) clearTimeout(timer);
     };
   }, [agentId, api]);
   if (agentId && state.agentId === agentId) return state.value.status === 'failed' && cached ? { status: 'ready', options: cached } : state.value;

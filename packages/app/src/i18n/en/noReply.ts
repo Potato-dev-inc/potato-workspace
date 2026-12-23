@@ -11,6 +11,8 @@ export const noReply = {
   'chat.status.waitingAnswer': 'Waiting for your answer',
   'chat.agentAnswering.label': 'Let agents answer these questions',
   'chat.agentAnswering.off': 'Off: only you can answer.',
+  'chat.agentAnswering.offSafe': 'Off: you can answer, and so can the agent that started this chat, because this one is low-risk.',
+  'chat.agentAnswering.offNo': 'Off: only you can allow this. The agent that started this chat can still say no.',
   'chat.agentAnswering.on': 'On: an agent that started this chat may answer its permission questions.',
   'chat.waking': 'Waking up…',
   'phone.st.waking': 'Waking up…',

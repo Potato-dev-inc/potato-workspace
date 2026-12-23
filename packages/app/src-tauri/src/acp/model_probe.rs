@@ -24,6 +24,10 @@ use serde_json::Value;
 /// A failed probe is not repeated sooner than this (the page shows its quiet line meanwhile).
 pub const RETRY_MS: i64 = 5 * 60_000;
 
+/// A look that found no mode or effort setting is trusted only this long: the agent may not have been ready, and an empty
+/// answer must never stay final (the New agent page would show no chips until the adapter updates).
+pub const EMPTY_RECHECK_MS: i64 = 5_000;
+
 /// A cached list is read again after this long even when no version changed (an adapter with no readable version).
 pub const MAX_AGE_MS: i64 = 7 * 24 * 3_600_000;
 
@@ -48,6 +52,19 @@ pub fn model_option(options: &[Value]) -> Option<Value> {
         .cloned()
 }
 
+/// The permission-mode and effort settings (plain `select`s with at least two choices) among `options`, for the New agent page.
+pub fn setting_options(options: &[Value]) -> Vec<Value> {
+    options
+        .iter()
+        .filter(|o| {
+            matches!(o["category"].as_str(), Some("mode" | "thought_level"))
+                && o["type"] == "select"
+                && o["options"].as_array().is_some_and(|l| l.len() >= 2 && l.iter().all(|c| c["value"].is_string() && c["name"].is_string()))
+        })
+        .cloned()
+        .collect()
+}
+
 /// How a look at an agent's list ended.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Outcome {
@@ -66,6 +83,9 @@ struct Entry {
     /// The model setting; `None`: the agent has none (remembered, so nobody asks again).
     option: Option<Value>,
     at_ms: i64,
+    /// The mode and effort settings. `None`: an entry from before they were kept, read again once.
+    #[serde(default)]
+    extras: Option<Vec<Value>>,
 }
 
 pub struct ModelCache {
@@ -91,19 +111,37 @@ impl ModelCache {
     fn put(&self, agent: &str, entry: Entry) {
         self.with_entries(|map| {
             map.insert(agent.to_string(), entry);
-            if let Some(dir) = self.path.parent() {
-                let _ = std::fs::create_dir_all(dir);
-            }
-            let tmp = self.path.with_extension("json.tmp");
-            if serde_json::to_string(map).ok().is_some_and(|text| std::fs::write(&tmp, text).is_ok()) {
-                let _ = std::fs::rename(&tmp, &self.path);
+            self.persist(map);
+        });
+    }
+
+    fn persist(&self, map: &HashMap<String, Entry>) {
+        if let Some(dir) = self.path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let tmp = self.path.with_extension("json.tmp");
+        if serde_json::to_string(map).ok().is_some_and(|text| std::fs::write(&tmp, text).is_ok()) {
+            let _ = std::fs::rename(&tmp, &self.path);
+        }
+    }
+
+    /// Drops what was read for `agent`, so its next look starts a probe (its adapter changed under the same version label).
+    pub fn forget(&self, agent: &str) {
+        self.with_entries(|map| {
+            if map.remove(&agent.trim().to_ascii_lowercase()).is_some() {
+                self.persist(map);
             }
         });
     }
 
     /// The cached entry when it was read on `version` and is not too old.
     fn fresh(&self, agent: &str, version: &Option<String>, now: i64) -> Option<Entry> {
-        self.with_entries(|map| map.get(agent).filter(|e| &e.version == version && now - e.at_ms < MAX_AGE_MS).cloned())
+        self.with_entries(|map| map.get(agent).filter(|e| &e.version == version && now - e.at_ms < MAX_AGE_MS && e.extras.as_ref().is_some_and(|x| !x.is_empty() || now - e.at_ms < EMPTY_RECHECK_MS)).cloned())
+    }
+
+    /// The mode and effort settings cached for `agent` (empty when none were read).
+    pub fn extras(&self, agent: &str) -> Vec<Value> {
+        self.with_entries(|map| map.get(&agent.trim().to_ascii_lowercase()).and_then(|e| e.extras.clone()).unwrap_or_default())
     }
 
     /// The agent's list for the adapter version that runs now.
@@ -124,7 +162,7 @@ impl ModelCache {
             return found(entry);
         }
         if let Some(option) = from_chats {
-            self.put(&agent, Entry { version, option: Some(option.clone()), at_ms: now });
+            self.put(&agent, Entry { version, option: Some(option.clone()), at_ms: now, extras: Some(Vec::new()) });
             return Outcome::Found(option);
         }
         if let Some((v, until, why)) = self.failures.lock().get(&agent).cloned() {
@@ -136,7 +174,7 @@ impl ModelCache {
             Ok(options) => {
                 self.failures.lock().remove(&agent);
                 let option = model_option(&options);
-                self.put(&agent, Entry { version, option: option.clone(), at_ms: now });
+                self.put(&agent, Entry { version, option: option.clone(), at_ms: now, extras: Some(setting_options(&options)) });
                 option.map_or(Outcome::NoList, Outcome::Found)
             }
             Err(why) => {

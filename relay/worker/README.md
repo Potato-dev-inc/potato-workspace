@@ -1,4 +1,4 @@
-# Potato Worker (Puppet Master relay on Cloudflare)
+# Potato Worker (Potato Workspace relay on Cloudflare)
 
 The team relay ("Heads-up") as a Cloudflare Worker with one Durable Object per team. It speaks the
 same wire protocol as the Rust server in `../server`, so the app's team settings work against it
@@ -46,7 +46,7 @@ Nothing needs building: the protocol checks are a WebAssembly file committed in 
 "How it works"). To try it on your own computer first: `npm run dev` serves it on
 `http://127.0.0.1:8787` (no account, no login).
 
-### Then, in Puppet Master
+### Then, in Potato Workspace
 
 Settings › Team › Use my own address: paste the `https://…` address and create the team. Teammates' invite
 links carry the relay address, so they don't type it. Use `https://`; the app only accepts plain
