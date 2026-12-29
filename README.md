@@ -1,240 +1,96 @@
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/Potato-dev-inc/puppet-master)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+<div align="center">
 
-# Puppet Master
+# Potato Workspace
 
-**Turn other coding TUIs into subagents** that another AI can call.
+**Run your AI coding agents side by side, in one window.**
 
-OpenCode, Cursor Agent, Claude Code, Codex, and shells already run as real terminals. Puppet Master wraps those sessions so your orchestrator — Cursor, Claude Desktop, Codex, or the in-app sidebar — can `run_agent`, wait, steer, lock files, and get a receipt. Same idea as a native Task/subagent, except the worker is an inspectable pane with a persistent session, not a hidden helper that vanishes when the turn ends.
+[Download for Windows](https://github.com/Potato-dev-inc/potato-workspace/releases/latest) · [What's new](CHANGELOG.md) · [Report a problem](https://github.com/Potato-dev-inc/potato-workspace/issues)
 
-It is the **control room**, not the coder. The orchestrator plans and delegates. The worker TUI writes the code. The run result tells you whether the agent finished **and** whether the requested checks passed — that distinction is the point.
-
-One HTTP bridge. One tool catalog. Desktop, mobile PWA, and MCP hosts all drive the same workers.
-
-Installers: [GitHub Releases](https://github.com/Potato-dev-inc/puppet-master/releases). Handbook: [docs/wiki](docs/wiki/README.md).
-
-Use it from inside your agent: Settings > Bridge & MCP > **Add Puppet Master to your agents** installs the skills and the connection for Claude Code, Codex, Cursor and OpenCode (with Undo). Or add the Claude Code plugin: `/plugin marketplace add Potato-dev-inc/puppet-master`, then `/plugin install puppet-master@pm`. Details: [integrations/README.md](integrations/README.md).
+</div>
 
 ---
+
+Potato Workspace is a free, open source Windows app for people who use more than one AI coding agent. Open Claude Code, Codex, Cursor and OpenCode next to each other, give each one a task, and see at a glance who is working, who is done and who needs you.
+
+It doesn't replace your agents. They run on your PC with your own accounts, and they write the code.
+
+> **This is a beta.** Expect rough edges, and please report what you find.
 
 ## What you get
 
-| Surface | Role |
-|---------|------|
-| **Desktop app** | Terminal grid + orchestrator sidebar (Tauri 2 + React) |
-| **Mobile PWA** | Mirror desktop panes from your phone (no PTY on the device) |
-| **`@puppet-master/mcp`** | Stdio MCP shim for Cursor / Claude Desktop / Codex |
-| **`puppet-master` CLI** | Launch GUI / worker window; `watch` long-polls a running turn |
-| **Coordination kernel** | Tasks, resource locks, operations, context packs, audit log |
+- **All your agents in one place.** Each agent gets its own chat, with its history, its file changes and a title from your first request.
+- **Agents that help each other.** One agent can hand work to another and get the result back, for example a second opinion or a review. You can watch the helper work.
+- **You stay in charge.** Questions and permission requests come to you as cards. You choose how much each agent may do without asking.
+- **Room to work in parallel.** Give an agent a separate copy of your project, then keep or throw away what it made. If two chats change the same file, you get a warning.
+- **Undo.** Take back an agent's last turn, or go back to an earlier save point.
+- **Usage at a glance.** See how much of each plan is left and when it resets.
+- **Your phone.** Pair it to follow your agents and answer them while you're away from the PC.
+- **A built-in browser.** Agents can open and click through the web app they are building.
+- **English and Traditional Chinese.**
 
----
+## Install
 
-## Vs native subagents
+You need Windows (64-bit) and at least one coding agent. The app can help you install one.
 
-Native delegation (Cursor `Task`, in-host subagents, and similar) feels like a **direct conversation with a helper**. Puppet Master feels like a **control room**: you pick the backend and workspace, watch a real TUI, and get an explicit outcome.
+1. Download the `.msi` from the [latest release](https://github.com/Potato-dev-inc/potato-workspace/releases/latest) and run it. The installer isn't signed yet, so Windows may warn you: click **More info**, then **Run anyway**. To check the file first, compare it with the `.sha256` file on the same page.
+2. Open Potato Workspace and pick your agents. If one is missing, its **Install** button shows you the steps.
+3. Choose a project folder and give your first agent a task.
 
-Independent GPT evaluation of PM vs the native workflow it tested (not a ranking of other orchestrators):
+The app tells you when there is an update.
 
-| Experience | Puppet Master | Native delegation |
-|---|---|---|
-| Starting work | Backend, workspace, and session choices | Simple spawn |
-| Receiving results | Watcher handling; sometimes approvals | Final messages arrived automatically |
-| Verifying work | Built-in acceptance checks and explicit outcomes | Parent must implement verification |
-| Visibility | Inspectable panes, commands, and approvals | Primarily messages and tool outputs |
-| Control | Locks, cancellation, persistent sessions, steering receipts | Simpler coordination |
-| Friction | More orchestration steps; some noisy or missing results | Less coordination overhead |
+## Agents
 
-**PM’s strongest feature is distinguishing “the agent finished” from “the requested checks passed.”** That matters more than launching another model.
+**Fully supported:** Claude Code, Codex, Cursor, OpenCode and Kilo.
 
-What held up in that eval:
+**Basic support**, from the Agent Store inside the app: Aider, Auggie, Cline, Continue, Copilot, Crush, Droid, Gemini, Goose, Kimi, Kiro, Mistral Vibe, Qwen and more.
 
-- **OpenCode (`opencode_native`)** — structured results, working steering, and acceptance checks. The dependable path for implementation work.
-- **Visible Cursor** — needs more supervision. Approvals improved; short replies can still go missing and tool chrome can leak into the result. Headless Cursor captured `[]` correctly when the visible path failed.
-- **Native subagents** — still better for small questions and internal subtasks (less ceremony).
+## Use it from another agent
 
-When to use which:
+Agents you start inside Potato Workspace can already call each other. An agent running somewhere else, such as Claude Code in your own terminal, can do it too: open **Settings**, search for **Let agents ask each other for help** and add it to the agents you use. You can undo it there. Keep the app open while you use it.
 
-| Job | Prefer |
-|-----|--------|
-| Small questions, internal subtasks | Native delegation |
-| Implementation that needs checks, locks, or a visible session | PM + OpenCode |
-| Work that must run in Cursor | PM Cursor, plus independent verification |
+The connection is an MCP server. These are the tools agents use most:
 
-PM currently asks for more attention than a native spawn. The capabilities are already useful; clean automatic result delivery and recovery after disconnects are the remaining bar for it to become a general default.
+| Tool | What it does |
+|---|---|
+| `quick_ask` | Ask another agent a small question |
+| `run_agent` | Start an agent on a task and get its result |
+| `wait_agents` | Wait for agents that are still working |
+| `followup_task` | Give the same agent its next task |
+| `review_worktree` | Look at, merge or throw away work done in a separate copy |
 
----
+More for agents and developers: [orchestrator guide](docs/orchestrator/README.md).
 
-## Architecture
+## Good to know
 
-The desktop process embeds a loopback HTTP bridge (`127.0.0.1`, default `17321`, scans upward). MCP is a **stateless stdio shim** over that API. If the GUI is not running, MCP fails fast.
+- Your agents talk to their own companies (Anthropic, OpenAI and so on) and use your plan or API key, as they do without this app.
+- Pairing a phone starts only when you press **Show code**. The phone then connects through a Cloudflare tunnel.
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│  Puppet Master desktop (Tauri)                              │
-│  terminal grid (xterm.js)  ·  sidebar LLM  ·  PaneRegistry  │
-└──────────────────────────┬──────────────────────────────────┘
-                           │ 127.0.0.1:17321–17399
-           ┌───────────────┼────────────────┬─────────────────┐
-           ▼               ▼                ▼                 ▼
-     MCP stdio shim    Mobile PWA      Sidebar LLM        CLI `watch`
-     @puppet-master/mcp  /bridge proxy   (same HTTP)     long-poll wait
-```
+## Build from source
 
-Two APIs, same panes:
-
-| Path | MCP mode | Use |
-|------|----------|-----|
-| **Agent** — `run_agent`, `wait_agents`, `send_message`, `followup_task` | `agent` (default) | Delegate a task to a **worker handle**; persist an operation; wait for a result |
-| **Shell** — `spawn_agent`, `write_terminal_input`, `press_key` | `shell` or `both` | Drive a **pane id** like a keyboard |
-
-`spawn_agent` only opens a pane. Prefer `run_agent` for implementation work.
-
-Worker backends: `opencode_native` (OpenCode HTTP API + attached TUI) or screen-scraped / headless CLIs. Details: [docs/wiki/architecture.md](docs/wiki/architecture.md).
-
----
-
-## Quick start
+You need Windows, Node.js 22 or newer, [Rust](https://rustup.rs) 1.96 or newer, and the Visual Studio C++ build tools.
 
 ```bash
 npm install
-npm run dev          # Tauri desktop + Vite + embedded bridge
+npm run dev
 ```
 
-That is the full stack. Put agent CLIs on `PATH` (`claude`, `codex`, `opencode`, `cursor-agent`) so preset spawns work.
-
-### Connect an MCP host
-
-The GUI must be running. Register `@puppet-master/mcp` — see [MCP_HOSTS.md](MCP_HOSTS.md).
-
-```json
-{
-  "mcpServers": {
-    "puppet-master": {
-      "command": "npx",
-      "args": ["-y", "@puppet-master/mcp"]
-    }
-  }
-}
-```
-
-For local development, point the host at `packages/mcp-server/dist/puppet-master-mcp.exe` after `npm run build:mcp`. Local editor config is not committed — [CONTRIBUTING.md](CONTRIBUTING.md).
-
-New connections start in **agent mode**. Terminal tools require `set_mode({ "mode": "shell" })` or `"both"`: [agent and shell modes](docs/orchestrator/agent-shell-modes.md).
-
-### Orchestrator loop
-
-```
-bridge_health
-run_agent { task }           → handle  (or WAIT_TIMEOUT + watch_command)
-wait_agents { handles }      → result / needs_input
-send_message | followup_task | answer_prompt
-close_agent
-```
-
-Playbooks: [docs/orchestrator](docs/orchestrator/README.md). Cheatsheet: [mcp-cheatsheet.md](docs/orchestrator/mcp-cheatsheet.md).
-
----
-
-## Prerequisites
-
-| Tool | Windows | macOS | Linux |
-|------|---------|-------|-------|
-| Node | 22.x | 22.x | 22.x |
-| Rust | 1.96+ (`rustup`) | 1.96+ | 1.96+ |
-| Build tools | MSVC 14.51+, Windows SDK 10.0.26100+ | Xcode CLT | `build-essential` |
-
----
-
-## Coordination model
-
-- **Orchestrator** — plans, delegates, waits, unblocks. Does not implement the change in the target repo.
-- **Workers** — Claude, Codex, OpenCode, Cursor Agent, or a shell pane. They edit files and report back on the run.
-- **Operations** — durable JSON snapshots of each turn under `<project>/.puppet-master/operations/`.
-- **Tasks / locks / context packs** — project-scoped coordination so two workers do not collide.
-
-State lives in the **target** project, not this repo:
-
-```text
-<project>/.puppet-master/
-  events.jsonl
-  operations/<id>.json
-  operations/<id>.transcript.jsonl
-  messages/
-```
-
-Add `.puppet-master/` to that project's `.gitignore`. Safe to delete when no run is active. Finished operations are kept; filter with `list_agents` (`active_only`, `ended_within_ms`).
-
-App data (port file, settings, pairing):
-
-- Windows: `%APPDATA%\com.puppetmaster.app`
-- macOS: `~/Library/Application Support/com.puppetmaster.app`
-
----
-
-## Docs
-
-| Doc | Audience |
-|-----|----------|
-| [docs/wiki](docs/wiki/README.md) | Developers and coding agents — architecture, concepts, how to keep building |
-| [docs/orchestrator](docs/orchestrator/README.md) | External MCP hosts driving workers |
-| [MCP_HOSTS.md](MCP_HOSTS.md) | Register the MCP server |
-| [ROUTING.md](ROUTING.md) | Sidebar: API vs CLI orchestrator backends |
-| [docs/REPO_MAP.md](docs/REPO_MAP.md) | File/function map (agents: read before grepping) |
-| [ROADMAP.md](ROADMAP.md) | Planned work |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | Local config is not committed |
-
----
-
-## Monorepo
-
-```
-puppet-master/
-├── packages/
-│   ├── app/            # Tauri 2 + React + PWA; Rust bridge + PTY + run engine
-│   ├── mcp-server/     # @puppet-master/mcp (stdio launcher + Rust exe)
-│   ├── cli/            # puppet-master bin (gui, mcp, worker, watch)
-│   └── shared/         # Zod schemas, agent types, port-file helpers
-├── docs/wiki/          # Product + development handbook
-├── docs/orchestrator/  # MCP playbooks
-└── scripts/            # MCP rebuild, bundles, live regression
-```
-
-The HTTP bridge is Rust inside `packages/app/src-tauri`. There is no `packages/bridge`.
-
----
-
-## Uninstall
-
-| Install type | How to remove |
-|--------------|---------------|
-| **Windows installer** | Settings → Apps → Puppet Master → Uninstall, or in-app **Settings → Advanced → Uninstall** |
-| **macOS** | In-app uninstall, or drag **Puppet Master.app** to Trash |
-| **Dev build** (`npm run dev`) | Stop the app and delete the repo folder |
-
-App data may remain in the folders above. Delete those for a clean removal.
-
-On launch, the desktop app checks [GitHub Releases](https://github.com/Potato-dev-inc/puppet-master/releases) and shows a dismissible update banner.
-
----
-
-## Build and test
+Before you send a change:
 
 ```bash
-npm test
 npm run typecheck
-
-cd packages/app/src-tauri && cargo test --lib
-
-npm run build:rust          # desktop installers
-SKIP_RELEASE_UPLOAD=1 npm run build:rust   # build without GitHub upload
+npm test
 ```
 
-Windows produces NSIS (`.exe`) and WiX (`.msi`); macOS produces `.dmg`. Artifacts: `packages/app/src-tauri/target/release/bundle/`. Upload only: `npm run publish:release-assets` ([GitHub CLI](https://cli.github.com/) required).
+| Folder | What's in it |
+|---|---|
+| `packages/app` | The desktop app: Rust and Tauri, with a React and TypeScript interface |
+| `packages/mcp-server` | The MCP server that other agents connect to |
+| `packages/cli` | The command line tool |
+| `packages/shared` | Code the other packages share |
+| `relay` | The optional relay server |
 
-Day-to-day rebuild, MCP exe swap, and `SCHEMA_DRIFT`: [docs/wiki/developing.md](docs/wiki/developing.md).
-
----
+Start with the [developer guide](docs/wiki/developing.md) and [CONTRIBUTING.md](CONTRIBUTING.md). Some of these docs still say "Puppet Master", the app's old name.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE). The relay server in `relay/server` and `relay/worker` isn't covered yet: its licence is still being decided.
