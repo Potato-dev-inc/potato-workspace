@@ -1,5 +1,6 @@
 // Pure helpers for the pane's chrome: the state line in the header and the dock under the tabs.
 import { t } from '../../i18n';
+import { riskText } from '../../lib/riskWords';
 
 /** `Waiting: allow \`npm test\`?` -> `Waiting: allow npm test?`. Raw backticks are never shown in chrome. */
 export function plainActivity(text: string): string {
@@ -18,7 +19,7 @@ export function headerStateLine(opts: {
   fallback: string;
 }): string {
   const { waiting, headline, elapsed, doing, fallback } = opts;
-  if (waiting && headline) return [t('pane.needsYou'), headline, elapsed].filter(Boolean).join(' · ');
+  if (waiting && headline) return [t('pane.needsYou'), riskText(headline), elapsed].filter(Boolean).join(' · ');
   if (doing) return waiting && elapsed ? `${plainActivity(doing)} · ${elapsed}` : plainActivity(doing);
   return fallback;
 }

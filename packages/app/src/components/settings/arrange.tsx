@@ -37,7 +37,7 @@ export const OTHER_GROUP = 'Other';
 export const MOVED_TO_AGENT_PAGE: readonly string[] = ['agent-default-models', 'agent-lane', 'chat-addons'];
 
 /** Early features list in this order; one added later (a new row with `labs`) is listed after them. */
-const LABS_ORDER = ['ask-bar', 'simple-mode', 'live-updates', 'opencode-automation'];
+const LABS_ORDER = ['ask-bar', 'simple-mode', 'live-updates'];
 
 /** The closed groups of the Advanced page, in order (Developer and the danger list follow them, open). */
 /** The Agents page: every group but these two is a closed card. */
@@ -98,7 +98,6 @@ export const LAYOUT: Record<SectionId, LayoutGroup[]> = {
   ],
   keys: [
     { group: 'Provider keys', rows: ['key-anthropic', 'key-openai', 'key-openrouter'] },
-    { group: 'OpenCode keys', rows: ['opencode-keys'] },
     { group: 'Remove keys', rows: ['remove-all-keys'] },
   ],
   // Shortcuts: one group per kind of shortcut, in the order lib/shortcuts.ts lists them (the section file names the groups).

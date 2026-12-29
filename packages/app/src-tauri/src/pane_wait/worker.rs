@@ -15,7 +15,6 @@ pub fn wait_for_worker(
             timeout_ms,
             task_id: None,
             output_regex: None,
-            model_match: None,
         },
     )
 }
@@ -36,7 +35,6 @@ pub fn wait_for_dispatch_ready(
             timeout_ms,
             task_id: None,
             output_regex: None,
-            model_match: None,
         },
     )?;
     if result.reason != "timeout" {
@@ -44,7 +42,7 @@ pub fn wait_for_dispatch_ready(
     }
     // ponytail: Ink TUIs may never leave `running`; only proceed if the pane
     // is still live and has painted something. Dead/empty panes stay PANE_NOT_READY.
-    if let Some(info) = status::pane_info(registry, pane_id) {
+    if let Some(info) = pane_info(registry, pane_id) {
         if live_enough_for_dispatch(Some(&info.status))
             && pane_has_visible_output(registry, pane_id)
         {
@@ -52,9 +50,6 @@ pub fn wait_for_dispatch_ready(
                 &info.status,
                 pane_id,
                 info.status.clone(),
-                status::wait_snapshot(registry, pane_id).ok().flatten(),
-                None,
-                None,
                 None,
                 None,
                 None,
@@ -62,33 +57,6 @@ pub fn wait_for_dispatch_ready(
         }
     }
     Ok(result)
-}
-
-/// Fast path for `wait_for_dispatch_ready` on opencode_native: one status read and no
-/// wait. Returns the ready result plus the status so callers do not fetch it again.
-pub fn native_fast_dispatch_ready(
-    registry: &Arc<Mutex<PaneRegistry>>,
-    pane_id: &str,
-) -> Option<(
-    WaitForPanesResult,
-    crate::opencode::status::OpenCodeWorkerStatus,
-)> {
-    let status = crate::opencode::status::worker_status(registry, pane_id).ok()?;
-    if !native_status_ready_for_dispatch(&status) {
-        return None;
-    }
-    let result = wait_result(
-        "running",
-        pane_id,
-        status.pane_status.clone(),
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-    );
-    Some((result, status))
 }
 
 pub(super) fn pane_has_visible_output(registry: &Arc<Mutex<PaneRegistry>>, pane_id: &str) -> bool {

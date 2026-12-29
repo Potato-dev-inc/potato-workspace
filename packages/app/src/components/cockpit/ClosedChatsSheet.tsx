@@ -105,7 +105,7 @@ export function ClosedChatsSheet({
                 <div className="ck-closed-main">
                   <span className="ck-closed-title">{name}</span>
                   <span className="ck-closed-meta">
-                    {chat.label} · {folderName(chat.cwd)}{chat.where ? ` · ${chat.where}` : ''} · {formatAgo(Math.max(0, now - chat.updated_ms))}
+                    {chat.label} · {folderName(chat.cwd)}{chat.where ? ` · ${chat.where}` : ''} · {formatAgo(Math.max(0, now - chat.updated_ms))}{chat.not_restored ? ` · ${t('closed.notRestored')}` : ''}
                   </span>
                 </div>
                 <button type="button" className="ck-btn ck-btn--secondary ck-btn--sm" disabled={busy} aria-label={t('r21.closed.reopenAria', { name })} onClick={() => void reopen(chat)}>

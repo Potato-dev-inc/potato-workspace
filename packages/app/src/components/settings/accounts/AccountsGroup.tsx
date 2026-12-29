@@ -29,6 +29,7 @@ export function AccountsGroup({ api = tauriAccountsApi, only }: { api?: Accounts
   const [busy, setBusy] = useState(false);
   /** The account whose "Sign out" is waiting for a yes. */
   const [confirming, setConfirming] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
   const registry = useAgentRegistry();
   const loaded = useRef(false);
 
@@ -73,7 +74,7 @@ export function AccountsGroup({ api = tauriAccountsApi, only }: { api?: Accounts
       label={SIGN_IN.rowLabel}
       description={
         <>
-          {t('accounts.help')} <Tip text={t('accounts.terms')} label={t('accounts.about')} />
+          {t('accounts.help')}{'\u00a0'}<Tip text={t('accounts.terms')} label={t('accounts.about')} />
         </>
       }
     >
@@ -115,7 +116,7 @@ export function AccountsGroup({ api = tauriAccountsApi, only }: { api?: Accounts
               )}
               <ul className="mt-2 divide-y divide-pm-border rounded-lg border border-pm-border">
                 {mine.map((a) => (
-                  <li key={a.id} className="flex items-center gap-2 px-3 py-2">
+                  <li key={a.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
                     <input
                       aria-label={t('accounts.nameOf', { label: a.label })}
                       defaultValue={a.label}
@@ -145,7 +146,7 @@ export function AccountsGroup({ api = tauriAccountsApi, only }: { api?: Accounts
                       </span>
                     )}
                     {confirming === a.id ? (
-                      <span className="flex items-center gap-1" role="group" aria-label={t('accounts.signOutAsk', { label: a.label })}>
+                      <span className="order-last flex basis-full items-center justify-end gap-1" role="group" aria-label={t('accounts.signOutAsk', { label: a.label })}>
                         <span className="text-xs text-pm-muted">{t('accounts.signOutAsk', { label: a.label })}</span>
                         <button
                           type="button"
@@ -178,15 +179,30 @@ export function AccountsGroup({ api = tauriAccountsApi, only }: { api?: Accounts
                         {t('accounts.signOut')}
                       </button>
                     )}
-                    <button
-                      type="button"
-                      className={BTN}
-                      disabled={busy}
-                      title={t('accounts.forgets')}
-                      onClick={() => void run(() => api.remove(a.id, false))}
-                    >
-                      {t('settings.remove')}
-                    </button>
+                    {removing === a.id ? (
+                      <span className="flex basis-full items-center justify-end gap-2 text-xs" role="group" aria-label={t('accounts.removeAsk', { label: a.label })}>
+                        <span>{t('accounts.removeAsk', { label: a.label })}</span>
+                        <button
+                          type="button"
+                          className={BTN}
+                          disabled={busy}
+                          data-testid={`remove-yes-${a.id}`}
+                          onClick={() => {
+                            setRemoving(null);
+                            void run(() => api.remove(a.id, false));
+                          }}
+                        >
+                          {t('settings.remove')}
+                        </button>
+                        <button type="button" className={BTN} onClick={() => setRemoving(null)}>
+                          {t('accounts.signOutNo')}
+                        </button>
+                      </span>
+                    ) : (
+                      <button type="button" className={BTN} disabled={busy} title={t('accounts.forgets')} onClick={() => setRemoving(a.id)}>
+                        {t('settings.remove')}
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>

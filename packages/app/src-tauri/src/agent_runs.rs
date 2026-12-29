@@ -11,7 +11,6 @@ pub(crate) mod headless;
 pub(crate) mod helper_login;
 mod messaging;
 pub(crate) mod model_check;
-mod native;
 pub(crate) mod pane_close;
 pub(crate) mod pane_lease;
 pub(crate) mod pane_api;
@@ -21,7 +20,6 @@ pub(crate) mod stall;
 pub use pm_core::agent_runs::structured;
 pub use pm_core::agent_runs::tree_proof;
 pub use pm_core::agent_runs::readiness;
-mod recovery;
 mod routes;
 mod runtime;
 pub use pm_core::agent_runs::transcript;
@@ -46,9 +44,8 @@ mod delivery_summary_tests;
 #[cfg(test)]
 mod side_panel_reply_tests;
 
-pub(crate) use native::stable_prompt_id;
+pub(crate) use pm_core::agent_runs::stable_prompt_id;
 pub(crate) use persist::resolve_worker_name;
-pub use recovery::on_native_pane_replaced;
 pub use routes::{handle_request, handle_request_as, strip_empty};
 pub(crate) use routes::{answer_decided, answer_for_pane};
 pub(crate) use answer_guard::serialize_answers;

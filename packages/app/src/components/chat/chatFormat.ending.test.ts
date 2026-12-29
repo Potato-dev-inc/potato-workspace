@@ -17,6 +17,8 @@ describe('endingText', () => {
     expect(endingText('Probably signed out')).toBe('可能已登出');
     expect(endingText('No answer for 3 min')).toBe('已 3 分鐘沒有回應');
     expect(endingText('Claude hit its usage limit')).toBe('Claude 已達使用上限');
+    expect(endingText('Claude hit its usage limit. It said: resets 5pm')).toBe('Claude 已達使用上限。它說：resets 5pm');
+    expect(endingText('Your API key was not accepted: invalid x-api-key')).toBe('你的 API 金鑰沒有被接受：invalid x-api-key');
     const { errorSentence } = await import('../../lib/sayError');
     expect(errorSentence('FILES_NOT_FOUND: That file is not there any more.')).toBe('這個檔案已經不在了。');
   });

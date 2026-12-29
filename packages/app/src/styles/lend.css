@@ -41,6 +41,11 @@
   color: var(--label-2, #bbb);
   font-size: 13px;
 }
+.lend-sheet > form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
 .lend-sheet h2 {
   margin: 0;
   font-size: 15px;

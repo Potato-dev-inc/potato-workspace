@@ -104,7 +104,6 @@ impl Disposition {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InterruptAction {
-    AbortNative,
     StopHeadless,
     SignalTui,
 }
@@ -127,7 +126,6 @@ pub struct SteerTarget<'a> {
     pub busy: bool,
     pub waiting_input: bool,
     pub has_pane: bool,
-    pub can_live_steer: bool,
     /// A headless run on a resumable backend with a known provider session: the turn can be
     /// stopped and the message sent as the next turn on that session.
     pub can_restart_steer: bool,
@@ -139,12 +137,6 @@ pub fn steer_target(snapshot: &OperationSnapshot) -> SteerTarget<'_> {
         busy: !snapshot.status.terminal(),
         waiting_input: snapshot.status == OperationStatus::WaitingInput,
         has_pane: snapshot.pane_id.is_some(),
-        can_live_steer: super::capabilities::for_snapshot(snapshot).live_messages
-            && snapshot
-                .worker
-                .provider_session_id
-                .as_deref()
-                .is_some_and(|id| !id.is_empty()),
         can_restart_steer: can_restart_steer(snapshot),
     }
 }
@@ -157,7 +149,6 @@ pub fn can_restart_steer(snapshot: &OperationSnapshot) -> bool {
         && snapshot.pane_id.is_none()
         && super::persist::snapshot_can_resume(snapshot)
         && snapshot.worker.context_policy != crate::operations::ContextPolicy::Fresh
-        && snapshot.agent_type != "opencode_native"
 }
 
 /// Decide how a current-turn message is handled. Never claims TUI injection succeeded.
@@ -168,16 +159,10 @@ pub fn decide_delivery(mode: DeliveryMode, target: SteerTarget<'_>) -> Dispositi
             DeliveryMode::Live | DeliveryMode::LiveOrQueue => Disposition::Rejected,
         };
     }
-    if target.waiting_input && !target.can_live_steer {
+    if target.waiting_input {
         return match mode {
             DeliveryMode::Live => Disposition::Unsupported,
             DeliveryMode::Queue | DeliveryMode::LiveOrQueue => Disposition::Deferred,
-        };
-    }
-    if target.can_live_steer {
-        return match mode {
-            DeliveryMode::Queue => Disposition::Queued,
-            DeliveryMode::Live | DeliveryMode::LiveOrQueue => Disposition::Accepted,
         };
     }
     if target.can_restart_steer && !target.has_pane {
@@ -213,9 +198,6 @@ pub fn interrupt_action(snapshot: &OperationSnapshot) -> Option<InterruptAction>
         return None;
     }
     let caps = super::capabilities::for_snapshot(snapshot);
-    if caps.graceful_interrupt {
-        return Some(InterruptAction::AbortNative);
-    }
     if !caps.visible_terminal {
         return Some(InterruptAction::StopHeadless);
     }
@@ -297,18 +279,6 @@ pub fn expire_terminal_steers(project: &str, handle: &str) {
         matches!(
             receipt.disposition,
             Disposition::Queued | Disposition::Deferred
-        )
-    });
-}
-
-pub fn expire_unsettled_steers(project: &str, handle: &str) {
-    expire_matching(project, handle, |receipt| {
-        matches!(
-            receipt.disposition,
-            Disposition::Accepted
-                | Disposition::AcceptedViaRestart
-                | Disposition::Queued
-                | Disposition::Deferred
         )
     });
 }

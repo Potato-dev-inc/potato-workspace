@@ -103,7 +103,7 @@ fn codex_gets_command_line_overrides_and_no_file() {
 #[test]
 fn agents_with_no_verified_way_start_exactly_as_before() {
     let d = dir("none");
-    for id in ["cursor_agent", "cursor", "opencode_native", "shell", "powershell"] {
+    for id in ["cursor_agent", "cursor", "shell", "powershell"] {
         let Some(profile) = crate::tui::registry::registry().find(id) else { continue };
         assert_eq!(prepare_in(profile.as_ref(), "pane-6", &[], &server("pane-6"), &d), PaneMcpLaunch::default(), "{id}");
     }

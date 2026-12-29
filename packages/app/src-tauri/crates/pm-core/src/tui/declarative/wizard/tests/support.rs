@@ -94,7 +94,7 @@ impl Tree {
             agents_dir: self.agents.clone(),
             temp_root: self.temp.clone(),
             path_dirs: Some(vec![bin_dir().to_path_buf()]),
-            code_ids: ["claude", "codex", "opencode", "opencode_native", "cursor", "cursor_agent", "cmd", "powershell", "bash"]
+            code_ids: ["claude", "codex", "opencode", "cursor", "cursor_agent", "cmd", "powershell", "bash"]
                 .iter()
                 .map(|s| s.to_string())
                 .collect(),

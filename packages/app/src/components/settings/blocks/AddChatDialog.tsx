@@ -30,7 +30,7 @@ import { BTN } from './AgentWizardCapture';
 import { t } from '../../../i18n';
 
 export type AddChatApi = Pick<AcpChatApi, 'overlayDetect' | 'overlaySet'> &
-  Partial<Pick<AcpChatApi, 'overlayResolve' | 'overlayInstall' | 'overlayProgress' | 'adapterKeyStatus' | 'adapterKeySet'>>;
+  Partial<Pick<AcpChatApi, 'overlayResolve' | 'overlayInstall' | 'overlayCancel' | 'overlayProgress' | 'adapterKeyStatus' | 'adapterKeySet'>>;
 
 /** Stable empty lists for an adapter option that names none (the panel reports when these change, so they must not be new each render). */
 const NO_KEYS: never[] = [];
@@ -43,7 +43,7 @@ export const RESOLVE_TIMEOUT_MS = 45_000;
 
 /** The sentence on the confirm screen. */
 export const confirmSentence = (label: string): string =>
-  `Potato Workspace will start this program when you open a chat with ${label}. It cannot read your other environment variables except the ones you allow.`;
+  t('addChat.confirm', { agent: label });
 
 /** The exact command line that will run. */
 export const commandLine = (v: AcpValue): string => [v.command, ...v.args].join(' ');
@@ -57,7 +57,7 @@ export function bestCandidate(d: AcpDetectResult | null | undefined): number {
 }
 
 /** `promise`, or a rejection after `ms`. */
-function withTimeout<T>(promise: Promise<T>, ms: number, message = 'Reading the help text took too long.'): Promise<T> {
+function withTimeout<T>(promise: Promise<T>, ms: number, message = t('acpForm.helpSlow')): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(message)), ms);
     promise.then(
@@ -104,6 +104,9 @@ export function AddChatDialog({
   /** `true`: the person is typing or reviewing their own command (the form), not one of the offered ways. */
   const [manual, setManual] = useState(false);
   const [installing, setInstalling] = useState(false);
+  /** The person pressed Cancel during the download; the window goes once the app has really stopped. */
+  const [stopping, setStopping] = useState(false);
+  const stopAsked = useRef(false);
   /** The reviewed adapter's panel report: ready once every key group has a saved key. */
   const [adapter, setAdapter] = useState<AdapterReport | null>(null);
   const [lines, setLines] = useState<string[]>([]);
@@ -121,7 +124,7 @@ export function AddChatDialog({
     // One look-up per agent, even if React runs the effect twice.
     if (started.current === agent.id) return;
     started.current = agent.id;
-    const none = `Could not find how ${agent.label} offers chat. You can type it in.`;
+    const none = t('addChat.notFound', { agent: agent.label });
     const show = (patch: Partial<AcpDraft>, message: string | null) => {
       setDraft({ ...BLANK, loaded: true, ...patch });
       setNote(message);
@@ -155,7 +158,7 @@ export function AddChatDialog({
     void withTimeout(
       Promise.resolve().then(() => api.overlayResolve!(agent.id)),
       RESOLVE_TIMEOUT_MS,
-      'Looking for a way to chat took too long.',
+      t('acpForm.lookSlow'),
     ).then(
       (found) => {
         const list = normalizeOptions(found);
@@ -266,6 +269,8 @@ export function AddChatDialog({
     const info = picked.registry;
     setBusy(true);
     setInstalling(true);
+    setStopping(false);
+    stopAsked.current = false;
     setError(null);
     setLines([]);
     let stop: (() => void) | undefined;
@@ -278,7 +283,8 @@ export function AddChatDialog({
       await api.overlayInstall(agent.id, { kind: 'registry', id: info?.id, version: info?.version }, true);
       if (alive.current) setDone(info ? `${info.name} ${info.version}` : picked.label);
     } catch (e) {
-      if (alive.current) setError(errorSentence(e));
+      if (alive.current && stopAsked.current) onClose();
+      else if (alive.current) setError(errorSentence(e));
     } finally {
       stop?.();
       if (alive.current) {
@@ -286,6 +292,17 @@ export function AddChatDialog({
         setBusy(false);
       }
     }
+  };
+
+  const cancelInstall = () => {
+    if (stopping) return onClose();
+    stopAsked.current = true;
+    setStopping(true);
+    // Not stopped: the download goes on and this window says how it ends.
+    api.overlayCancel?.(agent.id).catch(() => {
+      stopAsked.current = false;
+      if (alive.current) setStopping(false);
+    });
   };
 
   const toForm = () => {
@@ -311,7 +328,7 @@ export function AddChatDialog({
           <input type="radio" name="add-chat-option" checked={sel === i} disabled={busy} onChange={() => setSel(i)} className="mt-1" />
           <span>
             <span className="block">
-              {o.kind === 'native' ? 'Use the program already on this computer' : o.kind === 'registry' ? 'Download a ready-made one from the official agent registry' : o.kind === 'terminal_chat' ? o.label : o.kind === 'adapter' ? 'Use a reviewed adapter from Potato Workspace' : 'Let Potato Workspace make one (text only)'}
+              {o.kind === 'terminal_chat' ? o.label : t(`addChat.way.${o.kind}`)}
             </span>
             {o.kind === 'terminal_chat' ? (
               <span className="block text-xs text-pm-muted">
@@ -340,9 +357,9 @@ export function AddChatDialog({
               {option.summary}
             </p>
           )}
-          {option.registry.repository && <p className="mt-1 break-all text-xs text-pm-muted">Source: {option.registry.repository}</p>}
+          {option.registry.repository && <p className="mt-1 break-all text-xs text-pm-muted">{t('addChat.source', { url: option.registry.repository })}</p>}
           <p className="mt-3 text-xs text-pm-muted">
-            It is installed in the app&apos;s own folder, checked before every start, and cannot read your other environment variables except the ones you allow.
+            {t('addChat.installNote')}
           </p>
         </div>
       ) : option?.kind === 'terminal_chat' ? (
@@ -373,7 +390,7 @@ export function AddChatDialog({
               {option.note}
             </p>
           )}
-          <p className="mt-2 text-xs text-pm-muted">Potato Workspace runs it with the Python that {agent.label} was installed with. It is checked before every start.</p>
+          <p className="mt-2 text-xs text-pm-muted">{t('addChat.python', { agent: agent.label })}</p>
           <AdapterPanel
             adapterId={option.adapter.id}
             keys={option.env_keys ?? NO_KEYS}
@@ -386,18 +403,17 @@ export function AddChatDialog({
       ) : shownValue ? (
         <div className={radios ? 'mt-3' : ''}>
           <p className="text-sm" data-testid="add-chat-summary">
-            {agent.label} will start{' '}
+            {t('addChat.willStart', { agent: agent.label })}{' '}
             <code data-testid="add-chat-command" className="break-all rounded bg-pm-bg px-1 py-0.5 font-mono text-xs">
               {commandLine(shownValue)}
-            </code>{' '}
-            for chat.
+            </code>
           </p>
           {option?.kind === 'native' && (
             <p data-testid="add-chat-check" className="mt-2 text-xs text-pm-muted">
               {initCheckLine(option.initialize_check)}
             </p>
           )}
-          {shownValue.env_allow.length > 0 && <p className="mt-2 break-all text-xs text-pm-muted">Allowed environment names: {shownValue.env_allow.join(', ')}</p>}
+          {shownValue.env_allow.length > 0 && <p className="mt-2 break-all text-xs text-pm-muted">{t('addChat.allowedEnv', { names: shownValue.env_allow.join(', ') })}</p>}
           <p className="mt-3 text-xs text-pm-muted">{confirmSentence(agent.label)}</p>
         </div>
       ) : null}
@@ -409,14 +425,14 @@ export function AddChatDialog({
           disabled={busy}
           onClick={toForm}
         >
-          Change details
+          {t('addChat.change')}
         </button>
         <div className="flex gap-2">
           <button type="button" className={BTN} disabled={busy} onClick={onClose}>
-            Cancel
+            {t('addChat.cancel')}
           </button>
           <button type="button" className={BTN} disabled={busy || (option?.kind === 'adapter' && adapter?.ready !== true)} onClick={() => void add()}>
-            Add chat
+            {t('addChat.add')}
           </button>
         </div>
       </div>
@@ -426,20 +442,27 @@ export function AddChatDialog({
   const body = () => {
     if (!draft.loaded) {
       return (
-        <p role="status" data-testid="add-chat-reading" className="mt-4 text-xs text-pm-muted">
-          {api.overlayResolve ? 'Looking for the best way to add chat...' : 'Reading the help text...'}
-        </p>
+        <>
+          <p role="status" data-testid="add-chat-reading" className="mt-4 text-xs text-pm-muted">
+            {t(api.overlayResolve ? 'addChat.looking' : 'addChat.readingHelp')}
+          </p>
+          <div className="mt-4 flex justify-end">
+            <button type="button" className={BTN} onClick={onClose}>
+              {t('addChat.cancel')}
+            </button>
+          </div>
+        </>
       );
     }
     if (done) {
       return (
         <div className="mt-4" data-testid="add-chat-done">
           <p role="status" className="text-sm" data-testid="add-chat-success">
-            {done} is ready. Chat is added for {agent.label}.
+            {t('addChat.ready', { name: done, agent: agent.label })}
           </p>
           <div className="mt-4 flex justify-end">
             <button type="button" className={BTN} onClick={() => onAdded(null)}>
-              Done
+              {t('addChat.done')}
             </button>
           </div>
         </div>
@@ -449,7 +472,7 @@ export function AddChatDialog({
       return (
         <div className="mt-4" data-testid="add-chat-installing">
           <p role="status" className="text-sm">
-            Downloading and setting up chat for {agent.label}. This can take a minute.
+            {stopping ? t('storeCheck.stopping') : t('addChat.installing', { agent: agent.label })}
           </p>
           {lines.length > 0 && (
             <ul data-testid="add-chat-progress" className="mt-2 max-h-32 overflow-hidden text-xs text-pm-muted">
@@ -459,6 +482,13 @@ export function AddChatDialog({
                 </li>
               ))}
             </ul>
+          )}
+          {api.overlayCancel && (
+            <div className="mt-4 flex justify-end">
+              <button type="button" className={BTN} onClick={cancelInstall}>
+                {t(stopping ? 'agentDetail.close' : 'addChat.cancel')}
+              </button>
+            </div>
           )}
         </div>
       );
@@ -475,10 +505,10 @@ export function AddChatDialog({
             detect={null}
             detectKey={agent.id}
             hideNotes
-            intro="Chat talks to the agent through a small add-on program (the Agent Client Protocol). Nothing is run to find this except the agent's help."
+            intro={t('addChat.formIntro')}
             draft={draft}
             onDraft={setDraft}
-            nextLabel="Review"
+            nextLabel={t('addChat.review')}
             onNext={(v) => {
               setError(null);
               setValue(v);
@@ -496,11 +526,11 @@ export function AddChatDialog({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={`Add chat for ${agent.label}`}
+        aria-label={t('addChat.title', { agent: agent.label })}
         data-testid="add-chat-dialog"
         className="max-h-full w-full max-w-xl overflow-auto rounded-xl border border-pm-border bg-pm-panel p-5 text-pm-text"
       >
-        <h3 className="text-sm font-semibold">Add chat for {agent.label}</h3>
+        <h3 className="text-sm font-semibold">{t('addChat.title', { agent: agent.label })}</h3>
         {error && (
           <p role="alert" data-testid="add-chat-error" className="mt-3 text-sm text-pm-text">
             {error}

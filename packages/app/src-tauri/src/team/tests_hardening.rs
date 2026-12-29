@@ -392,7 +392,7 @@ fn a_queued_merge_never_starts_an_agent_that_runs_commands_without_asking() {
     assert!(!may_start_unattended("codex"));
     assert!(may_start_unattended("claude"));
     assert!(may_start_unattended("cursor_agent"), "Cursor runs commands only with --force (allow_shell)");
-    assert!(!may_start_unattended("opencode_native"), "its shell is on by default");
+    assert!(!may_start_unattended("opencode"), "its shell is on by default");
     assert!(!may_start_unattended("not-a-registered-agent"), "unknown agents are assumed to run commands");
     assert!(crate::tui::profile_for("codex").headless_runs_commands_unattended());
     assert!(!crate::tui::profile_for("claude").headless_runs_commands_unattended());

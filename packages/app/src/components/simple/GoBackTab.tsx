@@ -11,8 +11,12 @@ import { agoText, clockText, versionsFrom, type Version } from './go-back-model'
 
 const WORDS: RestoreWords = {
   restored: (target) => F.wentBackTo(target.label),
-  undo: T.goBackUndo,
-  undone: T.goBackUndone,
+  get undo() {
+    return T.goBackUndo;
+  },
+  get undone() {
+    return T.goBackUndone;
+  },
 };
 
 export function GoBackTab({
@@ -64,7 +68,7 @@ export function GoBackTab({
   if (listing.state === 'off') return <p className="sx-quiet sx-pad">{T.goBackOff}</p>;
   if (listing.state === 'no_git') return <p className="sx-quiet sx-pad">{T.goBackNeedsHelper}</p>;
   const versions = versionsFrom(listing.items, summaries, agent, working);
-  if (versions.length === 0) return <p className="sx-quiet sx-pad">{T.goBackEmpty}</p>;
+  if (versions.length === 0) return <p className="sx-quiet sx-pad">{F.goBackEmpty(agent)}</p>;
 
   const confirm = async () => {
     if (!pending) return;
@@ -89,7 +93,7 @@ export function GoBackTab({
     <>
       <div className="sx-scroll">
         <p className="sx-lead">{T.goBackIntro}</p>
-        {working && <p className="sx-quiet">{T.goBackWorking}</p>}
+        {working && <p className="sx-quiet">{F.goBackWorking(agent)}</p>}
         <ol className="sx-list sx-versions" aria-label={T.tabGoBack}>
           {versions.map((v) => (
             <li key={v.id} className="sx-row sx-row--version">

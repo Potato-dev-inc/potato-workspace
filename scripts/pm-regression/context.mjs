@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 export const PONG = 'Reply with only the word PONG. Use no tools.';
 
 // Which CLI proves a backend is installed; used only to choose the default backend list in bench mode.
-export const BACKEND_BINARIES = { opencode_native: ['opencode'], cursor_agent: ['cursor-agent', 'agent'], codex: ['codex'], claude: ['claude'] };
+export const BACKEND_BINARIES = { opencode: ['opencode'], cursor_agent: ['cursor-agent', 'agent'], codex: ['codex'], claude: ['claude'] };
 
 export function onPath(names) {
   const exts = process.platform === 'win32' ? (process.env.PATHEXT ?? '.EXE;.CMD;.BAT').split(';').concat('') : [''];
@@ -35,7 +35,7 @@ export function createContext(argv = process.argv.slice(2)) {
   const args = parseArgs(argv);
   const bench = Boolean(args.bench || args['dry-run']); // --dry-run implies the bench plan
   const dryRun = Boolean(args['dry-run']);
-  const defaultBackends = bench ? Object.keys(BACKEND_BINARIES).filter((name) => onPath(BACKEND_BINARIES[name])) : ['opencode_native', 'cursor_agent'];
+  const defaultBackends = bench ? Object.keys(BACKEND_BINARIES).filter((name) => onPath(BACKEND_BINARIES[name])) : ['opencode', 'cursor_agent'];
   const backends = (args.backends ? String(args.backends).split(',') : defaultBackends).filter(Boolean);
   const binary = String(args.binary ?? join(root, 'packages', 'mcp-server', 'dist', process.platform === 'win32' ? 'potato-workspace-mcp.exe' : 'potato-workspace-mcp'));
   if (!dryRun && !existsSync(binary)) {

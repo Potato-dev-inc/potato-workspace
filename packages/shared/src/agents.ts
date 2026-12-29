@@ -6,7 +6,6 @@ export const BUILTIN_AGENT_TYPES = [
   'claude',
   'codex',
   'opencode',
-  'opencode_native',
   'cmd',
   'powershell',
   'bash',
@@ -21,7 +20,9 @@ export const AGENT_ID_PATTERN = /^[a-z][a-z0-9_]{1,31}$/;
 /** Any pattern-valid agent id; whether it is registered is the backend's call. */
 export const AgentTypeSchema = z
   .string()
-  .regex(AGENT_ID_PATTERN, 'agent_type must match ^[a-z][a-z0-9_]{1,31}$');
+  .regex(AGENT_ID_PATTERN, 'agent_type must match ^[a-z][a-z0-9_]{1,31}$')
+  // The retired OpenCode 1.x API agent: old callers and saved panes mean `opencode`.
+  .transform((id) => (id === 'opencode_native' ? 'opencode' : id));
 export type AgentType = string;
 
 export function isBuiltinAgentType(id: string): id is BuiltinAgentType {
@@ -66,12 +67,6 @@ const AGENT_META: Record<
     isTui: true,
     icon: 'OC',
   },
-  opencode_native: {
-    type: 'opencode_native',
-    label: 'OpenCode (API)',
-    isTui: true,
-    icon: 'OC+',
-  },
   cmd: {
     type: 'cmd',
     label: 'Command Prompt',
@@ -105,8 +100,8 @@ const AGENT_META: Record<
 };
 
 const CODEX_ARGS = ['--sandbox', 'workspace-write', '--ask-for-approval', 'never'];
-/** Spawn UI: OpenCode API workers plus PowerShell (multiple panes of either type). */
-const AGENT_LAUNCH_TYPES: BuiltinAgentType[] = ['opencode_native', 'powershell'];
+/** Spawn UI: OpenCode workers plus PowerShell (multiple panes of either type). */
+const AGENT_LAUNCH_TYPES: BuiltinAgentType[] = ['opencode', 'powershell'];
 
 const PLATFORM_COMMANDS: Record<PuppetPlatform, Record<BuiltinAgentType, AgentCommandSpec>> = {
   windows: {
@@ -124,11 +119,6 @@ const PLATFORM_COMMANDS: Record<PuppetPlatform, Record<BuiltinAgentType, AgentCo
       command: 'opencode',
       baseArgs: [],
       description: 'OpenCode CLI',
-    },
-    opencode_native: {
-      command: 'opencode',
-      baseArgs: [],
-      description: 'OpenCode API worker (serve + attach TUI)',
     },
     cmd: {
       command: 'cmd.exe',
@@ -168,11 +158,6 @@ const PLATFORM_COMMANDS: Record<PuppetPlatform, Record<BuiltinAgentType, AgentCo
       baseArgs: [],
       description: 'OpenCode CLI',
     },
-    opencode_native: {
-      command: 'opencode',
-      baseArgs: [],
-      description: 'OpenCode API worker (serve + attach TUI)',
-    },
     cmd: {
       command: 'zsh',
       baseArgs: ['-l'],
@@ -210,11 +195,6 @@ const PLATFORM_COMMANDS: Record<PuppetPlatform, Record<BuiltinAgentType, AgentCo
       command: 'opencode',
       baseArgs: [],
       description: 'OpenCode CLI',
-    },
-    opencode_native: {
-      command: 'opencode',
-      baseArgs: [],
-      description: 'OpenCode API worker (serve + attach TUI)',
     },
     cmd: {
       command: 'bash',
@@ -279,7 +259,7 @@ export function listPresets(platform?: PuppetPlatform): AgentPreset[] {
 }
 
 export function getDefaultTerminalAgentType(_platform?: PuppetPlatform): AgentType {
-  return 'opencode_native';
+  return 'opencode';
 }
 
 export function listLaunchPresets(platform?: PuppetPlatform): AgentPreset[] {

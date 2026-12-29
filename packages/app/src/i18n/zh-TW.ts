@@ -30,6 +30,8 @@ import { status } from './zh-TW/status';
 import { newAgent } from './zh-TW/newAgent';
 import { pane } from './zh-TW/pane';
 import { addAgent } from './zh-TW/addAgent';
+import { addProvider } from './zh-TW/addProvider';
+import { storeWords } from './zh-TW/storeWords';
 import { settings } from './zh-TW/settings';
 import { firstRun } from './zh-TW/firstRun';
 import { inboxCards } from './zh-TW/inboxCards';
@@ -98,6 +100,9 @@ import { r21fn } from './zh-TW/r21fn';
 import { r23ui } from './zh-TW/r23ui';
 import { r24words } from './zh-TW/r24words';
 import { r25words } from './zh-TW/r25words';
+import { riskWords } from './zh-TW/riskWords';
+import { wizard } from './zh-TW/wizard';
+import { wizardWords } from './zh-TW/wizardWords';
 import { r24pal } from './zh-TW/r24pal';
 import { pluralOne } from './zh-TW/pluralOne';
 import { r11ui } from './zh-TW/r11ui';
@@ -128,6 +133,8 @@ export const zhTW: Partial<Record<EnglishKey, string>> = {
   ...newAgent,
   ...pane,
   ...addAgent,
+  ...addProvider,
+  ...storeWords,
   ...settings,
   ...firstRun,
   ...inboxCards,
@@ -196,6 +203,9 @@ export const zhTW: Partial<Record<EnglishKey, string>> = {
   ...r23ui,
   ...r24words,
   ...r25words,
+  ...riskWords,
+  ...wizard,
+  ...wizardWords,
   ...r24pal,
   ...pluralOne,
   ...r11ui,

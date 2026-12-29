@@ -13,7 +13,7 @@ import {
   type AcpValue,
 } from '../../../lib/agentWizardAcp';
 import { BTN, INPUT } from './AgentWizardCapture';
-import { t } from '../../../i18n';
+import { useT } from '../../../i18n';
 
 /** What the chat step keeps while the person goes back and forth. */
 export interface AcpDraft {
@@ -54,6 +54,7 @@ export function AcpStep({
   onNext: (value: AcpValue) => void;
   onCancel: () => void;
 }) {
+  const t = useT();
   const [tried, setTried] = useState(false);
   const draftRef = useRef(draft);
   draftRef.current = draft;
@@ -67,7 +68,7 @@ export function AcpStep({
       if (alive) onDraft({ ...draftRef.current, loaded: true, ...patch });
     };
     if (!detect) {
-      finish({ detectError: 'This wizard cannot look for the chat command.' });
+      finish({ detectError: t('acpForm.cannotLook') });
       return () => {
         alive = false;
       };
@@ -101,24 +102,23 @@ export function AcpStep({
     <div className="mt-4" data-testid="acp-step">
       <p className="text-sm font-semibold">{t('r21.sw.howDoesTheChat')}</p>
       <p className="mt-1 text-xs text-pm-muted">
-        {intro ??
-          'Chat agents talk to Potato Workspace through a small add-on program (the Agent Client Protocol). Pick what looks right, or type it yourself. Nothing is run to find this: the wizard only read the help text.'}
+        {intro ?? t('acpForm.intro')}
       </p>
       {!draft.loaded ? (
         <p role="status" className="mt-2 text-xs text-pm-muted">
-          Reading the help text...
+          {t('addChat.readingHelp')}
         </p>
       ) : (
         <fieldset className="mt-3">
           <legend className="text-xs font-medium">{t('r21.sw.whatTheWizardFound')}</legend>
           {!hideNotes && draft.detectError && (
             <p data-testid="acp-detect-error" className="mt-1 text-xs text-pm-muted">
-              Could not look for it: {draft.detectError} You can still enter it yourself.
+              {t('acpForm.lookFailed', { reason: draft.detectError })}
             </p>
           )}
           {!hideNotes && !draft.detectError && candidates.length === 0 && (
             <p data-testid="acp-no-candidates" className="mt-1 text-xs text-pm-muted">
-              Nothing in the help text looked like a chat command. Enter it yourself.
+              {t('acpForm.nothing')}
             </p>
           )}
           {!hideNotes && candidates.length > 0 && (
@@ -139,7 +139,7 @@ export function AcpStep({
                 />
                 <span className="min-w-0">
                   <span className="break-all font-mono font-medium">{candidateLine(c)}</span>
-                  <span className="block break-words text-pm-muted">From the help: {c.evidence}</span>
+                  <span className="block break-words text-pm-muted">{t('acpForm.fromHelp', { text: c.evidence })}</span>
                   <span className="block text-pm-muted">{confidenceNote(c)}</span>
                 </span>
               </label>
@@ -154,7 +154,7 @@ export function AcpStep({
 
       <div className="mt-3 space-y-3">
         <label className="block text-xs font-medium" htmlFor="acp-command">
-          Command
+          {t('acpForm.command')}
           <input
             id="acp-command"
             type="text"
@@ -165,25 +165,23 @@ export function AcpStep({
           {err(errors.command)}
         </label>
         <label className="block text-xs font-medium" htmlFor="acp-args">
-          Arguments
-          <span className="block font-normal text-pm-muted">One per line. Type each one as it is, with no shell quotes.</span>
+          {t('acpForm.args')}
+          <span className="block font-normal text-pm-muted">{t('acpForm.argsHint')}</span>
           <textarea id="acp-args" rows={3} className={AREA} value={draft.fields.args} onChange={(e) => set({ args: e.target.value })} />
           {err(errors.args)}
         </label>
         <label className="block text-xs font-medium" htmlFor="acp-env">
-          Allowed environment names
+          {t('acpForm.env')}
           <span className="block font-normal text-pm-muted">
-            One per line, for example the name of a key the agent needs. Everything else from the app&apos;s environment is dropped
-            before the program starts.
+            {t('acpForm.envHint')}
           </span>
           <textarea id="acp-env" rows={3} className={AREA} value={draft.fields.envAllow} onChange={(e) => set({ envAllow: e.target.value })} />
           {err(errors.envAllow)}
         </label>
         <label className="block text-xs font-medium" htmlFor="acp-resume">
-          Resume command (optional)
+          {t('acpForm.resume')}
           <span className="block font-normal text-pm-muted">
-            One argument per line, and one of them must contain {'{session}'}. It is used only for &quot;Open in terminal&quot;, to
-            continue the chat in the agent&apos;s own terminal.
+            {t('acpForm.resumeHint', { session: '{session}' })}
           </span>
           <textarea id="acp-resume" rows={2} className={AREA} value={draft.fields.resume} onChange={(e) => set({ resume: e.target.value })} />
           {err(errors.resume)}
@@ -192,7 +190,7 @@ export function AcpStep({
 
       <div className="mt-4 flex justify-end gap-2">
         <button type="button" className={BTN} onClick={onCancel}>
-          Cancel
+          {t('addChat.cancel')}
         </button>
         <button
           type="button"

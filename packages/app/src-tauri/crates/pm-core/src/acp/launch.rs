@@ -51,6 +51,10 @@ pub trait HostEnv: Send + Sync {
     fn capture(&self, _program: &Path, _args: &[String], _cwd: &Path, _env: &[(OsString, OsString)]) -> Option<String> {
         None
     }
+    /// The app's environment and home, for the person's own way in (`AgentConfig::own_way`). Empty for a fake host.
+    fn shell(&self) -> crate::tui::own_way::Shell {
+        Default::default()
+    }
     /// Whether a tool-server listing (`list_cache_files`) may be remembered. Only the real machine says yes: a fake host
     /// answers from a table that a test changes, and its answers must never outlive it.
     fn cache_listings(&self) -> bool {
@@ -78,6 +82,9 @@ impl HostEnv for RealHost {
     }
     fn capture(&self, program: &Path, args: &[String], cwd: &Path, env: &[(OsString, OsString)]) -> Option<String> {
         capture_stdout(program, args, cwd, env, CAPTURE_LIMIT)
+    }
+    fn shell(&self) -> crate::tui::own_way::Shell {
+        crate::tui::own_way::Shell::real()
     }
     fn cache_listings(&self) -> bool {
         true
@@ -168,6 +175,11 @@ pub fn build_env(cfg: &AgentConfig, host: &dyn HostEnv, private_home: Option<&Pa
             put(&mut out, name, value);
         }
     }
+    // A proxy must not catch the calls to this PC itself (our own tool server, a borrowed sign-in's local address).
+    if out.iter().any(|(n, _)| n.to_string_lossy().to_ascii_uppercase().ends_with("_PROXY")) {
+        let skip = host.var("NO_PROXY").map(|v| v.to_string_lossy().into_owned()).filter(|v| !v.trim().is_empty());
+        put(&mut out, "NO_PROXY", OsString::from(skip.into_iter().chain(["127.0.0.1,localhost".to_string()]).collect::<Vec<_>>().join(",")));
+    }
     for (name, program) in &cfg.env_which {
         if let Some(path) = host.which(program) {
             put(&mut out, name, path.into_os_string());
@@ -189,8 +201,9 @@ pub fn build_env(cfg: &AgentConfig, host: &dyn HostEnv, private_home: Option<&Pa
 /// Points the adapter at an account's login: the account's variables replace what the app's own environment would
 /// pass on (`env_allow`), and a variable the account removes is not passed at all. Pure.
 pub fn with_account_env(cfg: &mut AgentConfig, launch: &crate::tui::LaunchEnv) {
-    // A chat on a chosen account uses that account's own login: the key saved for the main login never goes along.
+    // A chat on a chosen account uses that account's own login: the main login's key or own provider never goes along.
     cfg.optional_keys.clear();
+    cfg.own_way = false;
     let same = |a: &str, b: &str| if cfg!(windows) { a.eq_ignore_ascii_case(b) } else { a == b };
     for (name, value) in &launch.set {
         cfg.env_allow.retain(|n| !same(n, name));
@@ -270,6 +283,15 @@ pub fn resolve_spawn(cfg: &AgentConfig, host: &dyn HostEnv, cwd: &Path) -> Resul
             return Err(AcpError::Spawn(format!("{} is needed by this chat and is not saved: add the key for this adapter", key.env)));
         }
     }
+    // A key saved in this app is the person's choice for its chats: their shell's gateway or key does not mix with it.
+    if cfg.own_way && works_on(cfg, host) != Some(SAVED_KEY) {
+        let shell = host.shell();
+        for name in own_way(cfg, &shell).env {
+            let Some(value) = shell.get(&name) else { continue };
+            env.retain(|(n, _)| !n.to_string_lossy().eq_ignore_ascii_case(&name));
+            env.push((OsString::from(&name), OsString::from(value)));
+        }
+    }
     // A key the person saved in Settings > Keys for this agent's provider: passed when there, skipped when not.
     for key in &cfg.optional_keys {
         let Some(value) = host.secret_value(&key.slot).filter(|v| !v.trim().is_empty()) else { continue };
@@ -288,6 +310,39 @@ pub fn resolve_spawn(cfg: &AgentConfig, host: &dyn HostEnv, cwd: &Path) -> Resul
     })
 }
 
+fn own_way(cfg: &AgentConfig, shell: &crate::tui::own_way::Shell) -> crate::tui::own_way::OwnWay {
+    if cfg.own_way { crate::tui::profile_for(&cfg.id).own_way(shell) } else { Default::default() }
+}
+
+pub const SAVED_KEY: &str = "saved_key";
+
+/// What a chat with this config works on when it is not the agent's login: `saved_key` (Settings > Keys), `key` or
+/// `provider` (the person's own setup). `None`: the login.
+pub fn works_on(cfg: &AgentConfig, host: &dyn HostEnv) -> Option<&'static str> {
+    if cfg.optional_keys.iter().any(|k| host.secret_value(&k.slot).is_some_and(|v| !v.trim().is_empty())) {
+        return Some(SAVED_KEY);
+    }
+    own_way(cfg, &host.shell()).way.map(|w| w.id())
+}
+
+/// A mark of the key or provider values a start would pass, to notice that the person changed them while a chat is open.
+/// A hash for this process only; the values never leave it.
+pub fn way_mark(cfg: &AgentConfig, host: &dyn HostEnv) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    let saved: Vec<String> = cfg.optional_keys.iter().filter_map(|k| host.secret_value(&k.slot)).filter(|v| !v.trim().is_empty()).collect();
+    saved.hash(&mut h);
+    if saved.is_empty() && cfg.own_way {
+        let shell = host.shell();
+        let own = own_way(cfg, &shell);
+        own.way.map(|w| w.id()).hash(&mut h);
+        for name in &own.env {
+            (name, shell.get(name)).hash(&mut h);
+        }
+    }
+    h.finish()
+}
+
 /// The config of a chat that runs on another computer over SSH (`ssh::acp`). Nothing of this PC crosses over: no adapter
 /// key, no own tool server, no private home, no tool-server listing (that asks the LOCAL CLI), no environment. Fails
 /// plainly when the agent has no remote chat program.
@@ -302,6 +357,7 @@ pub fn for_remote(cfg: &AgentConfig) -> Result<AgentConfig, AcpError> {
     out.adapter_keys.clear();
     out.adapter_key_groups.clear();
     out.optional_keys.clear();
+    out.own_way = false;
     out.mcp_servers.clear();
     out.private_home = None;
     // "Open in terminal" would start THIS PC's program with the far machine's session id.
@@ -359,7 +415,8 @@ pub fn mcp_isolation(cfg: &AgentConfig, host: &dyn HostEnv, cwd: &Path, env: &[(
     };
     // The server this app passes itself is never switched off by name: the person may have a server of the same
     // name in their own setup (an older install wrote one), and the switch would take ours down with it.
-    let names: Vec<String> = names.into_iter().filter(|n| !is_own_server_name(n, cfg)).collect();
+    // "Tools for every agent" stay on: the person switched them on here, for chats too.
+    let names: Vec<String> = names.into_iter().filter(|n| !is_own_server_name(n, cfg) && !n.starts_with(crate::toolbelt::KEY_PREFIX)).collect();
     let own: Vec<Value> = handed_over_servers(cfg).iter().filter_map(|s| server_as_table(s)).collect();
     let json = isolation_json_with(m, &names, &own).map_err(|e| AcpError::Spawn(format!("tool-server setting for {:?}: {e}", cfg.id)))?;
     Ok(Some((OsString::from(&m.env), OsString::from(json))))
@@ -674,7 +731,7 @@ mod tests {
                 ]),
                 programs: BTreeMap::from([("codex".into(), PathBuf::from("C:\\tools\\codex.exe"))]),
                 root: std::env::temp_dir().join(format!("pm-acp-config-{}", uuid::Uuid::new_v4())),
-                listing: Some(r#"[{"name":"chrome-devtools","enabled":true},{"name":"potato-workspace","enabled":true}]"#.into()),
+                listing: Some(r#"[{"name":"chrome-devtools","enabled":true},{"name":"potato-workspace","enabled":true},{"name":"pm-toolbelt-search","enabled":true}]"#.into()),
                 asked: std::sync::Mutex::new(Vec::new()),
                 no_ssh: false,
             }
@@ -785,7 +842,7 @@ mod tests {
         assert_eq!(value["mcp_servers"]["chrome-devtools"]["enabled"], false);
         assert_eq!(value["mcp_servers"]["potato-workspace"]["enabled"], false);
         assert_eq!(value["features"]["plugins"], false);
-        assert_eq!(value["mcp_servers"].as_object().unwrap().len(), 2, "only the listed ones");
+        assert_eq!(value["mcp_servers"].as_object().unwrap().len(), 2, "only the listed ones, and never a tool the person shares with every agent");
         let asked = host.asked.lock().unwrap().clone();
         assert_eq!(asked, vec![vec!["mcp", "list", "--json", "--disable", "plugins"]]);
         let _ = std::fs::remove_dir_all(&host.root);
@@ -930,6 +987,41 @@ mod tests {
         let spawn = resolve_spawn(&on_account, &KeyHost(Some("sk-ant-test-fake-0000")), Path::new(".")).unwrap();
         assert!(lookup(&spawn.env, "ANTHROPIC_API_KEY").is_none(), "no key on a chat under an account");
         assert!(find_builtin("codex").unwrap().optional_keys.is_empty());
+    }
+
+    #[test]
+    fn a_chat_gets_the_persons_own_way_in_and_only_on_their_own_setup() {
+        struct Own(crate::tui::own_way::Shell, Option<&'static str>);
+        impl HostEnv for Own {
+            fn var(&self, name: &str) -> Option<OsString> { self.0.get(name).map(OsString::from) }
+            fn which(&self, _: &str) -> Option<PathBuf> { None }
+            fn adapters_dir(&self) -> PathBuf { "adapters".into() }
+            fn homes_dir(&self) -> PathBuf { "homes".into() }
+            fn secret_value(&self, _: &str) -> Option<String> { self.1.map(str::to_string) }
+            fn shell(&self) -> crate::tui::own_way::Shell { self.0.clone() }
+        }
+        let vars = [("ANTHROPIC_BASE_URL", "http://gate"), ("ANTHROPIC_AUTH_TOKEN", "fake"), ("GITHUB_TOKEN", "t"), ("HTTPS_PROXY", "http://p")];
+        let shell = crate::tui::own_way::Shell { vars: vars.map(|(a, b)| (a.to_string(), b.to_string())).to_vec(), home: Some(std::env::temp_dir().join("pm-no-such-home")) };
+        let cfg = find_builtin("claude").unwrap();
+        let host = Own(shell.clone(), None);
+        assert_eq!(works_on(&cfg, &host), Some("provider"));
+        let env = resolve_spawn(&cfg, &host, Path::new(".")).unwrap().env;
+        assert_eq!(lookup(&env, "ANTHROPIC_AUTH_TOKEN").as_deref(), Some("fake"));
+        assert!(lookup(&env, "GITHUB_TOKEN").is_none());
+        assert_eq!(lookup(&env, "NO_PROXY").as_deref(), Some("127.0.0.1,localhost"), "a proxy never catches calls to this PC");
+        // An extra account, a borrowed sign-in and another computer: nothing of it.
+        let mut account = cfg.clone();
+        with_account_env(&mut account, &crate::tui::LaunchEnv { set: vec![("CLAUDE_CONFIG_DIR".into(), "C:/acc".into())], remove: Vec::new() });
+        let mut borrowed = cfg.clone();
+        with_borrowed_chat(&mut borrowed, &crate::capacity_proxy::BorrowedChat::default());
+        for other in [account, borrowed, for_remote(&cfg).unwrap()] {
+            assert_eq!(works_on(&other, &host), None);
+            assert!(lookup(&resolve_spawn(&other, &host, Path::new(".")).unwrap().env, "ANTHROPIC_AUTH_TOKEN").is_none());
+        }
+        // A key saved in the app is used alone, never sent to the shell's gateway.
+        let env = resolve_spawn(&cfg, &Own(shell, Some("sk-ant-fake")), Path::new(".")).unwrap().env;
+        assert_eq!(lookup(&env, "ANTHROPIC_API_KEY").as_deref(), Some("sk-ant-fake"));
+        assert!(lookup(&env, "ANTHROPIC_BASE_URL").is_none());
     }
 
     #[test]

@@ -2,6 +2,7 @@
 // words, no raw ids. The risk words are the desktop card's (`LEVEL_WORD` in approval-risk.ts).
 // Every word is read when it is used (getters and functions), so a language switch shows at the next render.
 import { t } from '../i18n';
+import { riskText } from './riskWords';
 import type { AttentionItem } from './attention';
 
 /** "Claude", or "The agent" for an item with no pane. */
@@ -135,7 +136,7 @@ export function isRiskyAsk(item: Pick<AttentionItem, 'kind' | 'state' | 'risk' |
 /** The three plain rows of the full card. The exact command is never part of them. */
 export function askFacts(item: Pick<AttentionItem, 'pane' | 'risk' | 'title'>): { what: string; where: string; undo: string } {
   const level = item.risk?.level;
-  const what = item.risk?.reasons?.[0]?.trim() || item.risk?.headline?.trim() || item.title;
+  const what = riskText(item.risk?.reasons?.[0]?.trim() || item.risk?.headline?.trim() || item.title);
   const project = item.pane?.project?.trim();
   return {
     what,

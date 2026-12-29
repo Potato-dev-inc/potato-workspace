@@ -101,26 +101,6 @@ export interface CoordinationStorageInfo {
   exists: boolean;
 }
 
-export interface OpenCodeKeyProfileInfo {
-  id: string;
-  label: string;
-  configured: boolean;
-}
-
-export interface OpenCodeKeyStatus {
-  active_profile: string;
-  profiles: OpenCodeKeyProfileInfo[];
-  key_automation_mode: string;
-  restart_pane_on_rotate: boolean;
-}
-
-export interface RotateOpenCodeKeyResult {
-  ok: boolean;
-  active_profile: string;
-  profiles: OpenCodeKeyProfileInfo[];
-  restarted_panes: string[];
-}
-
 export interface AppInstallInfo {
   version: string;
   isPackaged: boolean;

@@ -260,6 +260,7 @@ fn a_conversation_whose_agent_is_gone_is_closed_with_a_notice() {
     let record = app.record(&id).unwrap();
     assert_eq!(record.last_known_state, LastState::Closed);
     assert!(record.notices.iter().any(|n| n.kind == NoticeKind::RestoreFailed));
+    assert!(app.closed_list().iter().any(|c| c.not_restored), "the closed list can say why it is there");
 }
 
 #[test]
@@ -300,6 +301,7 @@ fn open_in_terminal_stops_the_adapter_and_starts_the_resume_command_for_the_same
     let session_id = rig.conversations.record(&id).unwrap().session_id.unwrap();
     let session = rig.conversations.session(&id).unwrap();
     let pid = session.connection().unwrap().pid();
+    rig.conversations.update(&id, |r| r.account = Some("acc_work".into()));
 
     let handed = rig.conversations.open_in_terminal(&id, false, &rig.panes).unwrap();
     assert_eq!(handed.session_id, session_id);
@@ -309,6 +311,7 @@ fn open_in_terminal_stops_the_adapter_and_starts_the_resume_command_for_the_same
     let started = rig.panes.started.lock().clone();
     assert_eq!(started.len(), 1);
     assert_eq!(started[0].agent_type, "fake");
+    assert_eq!(started[0].account.as_deref(), Some("acc_work"), "the terminal runs under the chat's own sign-in");
     assert_eq!(started[0].extra_args, vec!["resume".to_string(), session_id.clone()]);
     assert_eq!(started[0].cwd, rig.dir.to_string_lossy());
 

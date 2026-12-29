@@ -115,6 +115,38 @@ pub fn limit_card(
     }
 }
 
+/// The card for a chat that stopped at its limit. `words` is how the chat says it ("Codex hit its usage limit. It said: ...").
+/// Going on with another agent is the chat's own button, so the card only says where it is.
+pub fn chat_limit_card(words: &str, agent_label: &str, pane_id: &str, limits: Option<&pm_core::handoff::limits::CompiledLimits>, clock: &dyn Clock) -> NewQuestion {
+    let said = words.split_once("It said: ").map(|(_, said)| said.trim()).filter(|s| !s.is_empty());
+    let at = said.and_then(|said| {
+        let rest = &said[said.to_ascii_lowercase().rfind("reset")? + "reset".len()..];
+        let rest = rest.trim_start_matches(['s', ' ', ':']);
+        let rest = rest.strip_prefix("at ").unwrap_or(rest).trim_end_matches('.');
+        super::reset::parse_reset(rest, &limits?.reset_formats, clock).and_then(|ms| u64::try_from(ms).ok())
+    });
+    let hit = LimitHit {
+        kind: super::detect::LimitKind::Usage,
+        rule_id: "chat".into(),
+        window: None,
+        reset_text: None,
+        reset_at_ms: at,
+        self_resume_armed: false,
+        menu_open: false,
+        evidence: super::detect::LimitEvidence::Seen,
+        stable_ms: 0,
+        screen_sha: String::new(),
+    };
+    let mut card = limit_card(&hit, agent_label, pane_id, false, clock, &KeepGoingOffer::NotHere);
+    let mut context = "Open the chat to go on with another agent.".to_string();
+    if let (None, Some(said)) = (at, said) {
+        card.question = format!("{agent_label} ran out of usage.");
+        context = format!("It said: {}. {context}", said.trim_end_matches('.'));
+    }
+    card.context = Some(context);
+    card
+}
+
 /// The card a reminder raises once the reset time has come.
 pub fn reminder_card(agent_label: &str, pane_id: &str, window: Option<String>) -> NewQuestion {
     NewQuestion {
@@ -124,7 +156,7 @@ pub fn reminder_card(agent_label: &str, pane_id: &str, window: Option<String>) -
         question: format!("{agent_label}'s usage limit should have reset by now."),
         choices: vec![choice(CHOICE_OK, "Got it")],
         allow_free_text: Some(false),
-        context: Some("You asked to be reminded. Open its terminal to carry on.".into()),
+        context: Some("You asked to be reminded. Open it to carry on.".into()),
         timeout_s: Some(CARD_TIMEOUT_S),
         urgency: Some("normal".into()),
         kind: None,

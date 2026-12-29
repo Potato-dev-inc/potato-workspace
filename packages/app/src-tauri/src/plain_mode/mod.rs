@@ -31,6 +31,7 @@ pub struct StartInput {
     pub name: String,
     /// The prompt she saw before pressing Start.
     pub prompt: String,
+    #[serde(deserialize_with = "crate::tui::de_agent_id")]
     pub agent: String,
     /// A folder she already has. `None`: make a new folder.
     #[serde(default)]

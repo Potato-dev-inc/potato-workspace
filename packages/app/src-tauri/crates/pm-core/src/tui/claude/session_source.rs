@@ -485,7 +485,7 @@ mod tests {
         let panes = Two(HashMap::from([("a", pane(ago(60), Some(ID_A))), ("b", pane(ago(30), Some(ID_B)))]));
         let source: &'static InConfig = Box::leak(Box::new(InConfig(vec![config.0.clone()])));
         let fast = Duration::from_millis(10);
-        let tuning = crate::session_chat::watch::Tuning { poll: fast, screen_poll: fast, api_poll: fast, relocate: fast, ..Default::default() };
+        let tuning = crate::session_chat::watch::Tuning { poll: fast, screen_poll: fast, relocate: fast, ..Default::default() };
         let watchers = Watchers::with_tuning(Arc::new(Quiet), Arc::new(panes), tuning);
         let a_items = watchers.open("a", "w", source);
         assert!(a_items.iter().any(|item| matches!(item, ChatItem::User { text, .. } if text == "list the files")), "A shows its own conversation");

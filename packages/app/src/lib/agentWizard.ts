@@ -4,6 +4,7 @@
 // verify, feed the checker's text back verbatim, then (once the person agrees) the live test, at most
 // five rounds in all.
 import { invoke } from '@tauri-apps/api/core';
+import { t } from '../i18n';
 import {
   buildPrompt,
   LOCAL_PROMPT_BUDGET,
@@ -862,7 +863,7 @@ export async function runDraftLoop(opts: LoopOptions): Promise<LoopResult> {
     if (opts.autonomous && !verify.ok) {
       // Only a draft the checker passed with no problem at all is finished without a person: the tests passed, but the
       // checker's notes still go back to the writer.
-      emit({ step: 'check', status: 'failed', round, detail: `${plural(verify.errors.length, 'problem')} left after the tests` });
+      emit({ step: 'check', status: 'failed', round, detail: t('wiz.problemsLeft', { count: verify.errors.length }) });
       lastText = verify.text;
       feedback = { previousToml: extracted.toml, previousExpects: extracted.expects, text: verify.text };
       continue;
@@ -881,8 +882,8 @@ function verifyVisiblePlan(verify: VerifyResult, visibleMode: boolean): PlannedV
 export function agentErrorMessage(agent: string, message: string): { title: string; text: string } {
   const first = maskEmails(message.trim().split('\n')[0].replace(/[.\s]+$/, ''));
   return {
-    title: `${agent} itself returned an error: ${first}.`,
-    text: `This is a problem with ${agent}'s own setup (sign-in, model or provider), not with the profile. Fix it in ${agent}, then press Retry.`,
+    title: t('wiz.agentError.title', { agent, error: first }),
+    text: t('wiz.agentError.text', { agent }),
   };
 }
 

@@ -67,7 +67,7 @@ afterEach(async () => {
 async function mount(props: Partial<NewAgentPageProps> = {}) {
   const onStart = vi.fn(async (_request: StartRequest): Promise<unknown> => undefined);
   await act(async () => {
-    root.render(<NewAgentPage agents={agents} panes={[]} needs={[]} api={pageApi()} addonApi={addonApi} onStart={onStart} onSignIn={vi.fn()} onOpenPane={vi.fn()} {...props} />);
+    root.render(<NewAgentPage agents={agents} panes={[]} needs={[]} api={pageApi()} addonApi={addonApi} onStart={onStart} onOpenPane={vi.fn()} {...props} />);
   });
   await act(async () => {});
   return { onStart };

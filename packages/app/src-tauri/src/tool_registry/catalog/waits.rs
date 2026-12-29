@@ -8,7 +8,7 @@ pub(super) fn tools() -> Vec<ToolDefinition> {
     vec![
         ToolDefinition {
             name: "wait_for_panes",
-            description: "Long-poll until any worker pane reaches a target state. Prefer this over polling list_panes or read_terminal_buffer. Use until=[\"settled\"] after write_terminal_input (idle, permission, TUI yes/no). Returns agent_hint with next action.",
+            description: "Long-poll until any worker pane reaches a target state. Prefer this over polling list_panes or read_terminal_buffer. Use until=[\"settled\"] after write_terminal_input (idle, waiting for input, TUI yes/no). Returns agent_hint with next action.",
             input_schema: object_schema(
                 json!({
                     "pane_ids": {
@@ -25,14 +25,6 @@ pub(super) fn tools() -> Vec<ToolDefinition> {
                                 "waiting_input",
                                 "error",
                                 "gone",
-                                "permission",
-                                "unhealthy",
-                                "key_swap_required",
-                                "key_swap",
-                                "key_rotated",
-                                "rate_limited",
-                                "model_ready",
-                                "tui_ready",
                                 "task_completed",
                                 "task_blocked",
                                 "output_match",
@@ -41,14 +33,6 @@ pub(super) fn tools() -> Vec<ToolDefinition> {
                             ]
                         },
                         "description": "Wake triggers. Defaults to standard worker set."
-                    },
-                    "match": {
-                        "type": "object",
-                        "properties": {
-                            "provider_id": { "type": "string" },
-                            "model_id": { "type": "string" }
-                        },
-                        "description": "Required for model_ready when checking a specific model"
                     },
                     "task_id": {
                         "type": "string",
@@ -70,24 +54,6 @@ pub(super) fn tools() -> Vec<ToolDefinition> {
             visibility: visible_everywhere(),
             method: "POST",
             path: "/panes/wait",
-        },
-        ToolDefinition {
-            name: "wait_for_model",
-            description: "Long-poll until an opencode_native pane's footer model matches (alias of wait_for_panes with model_ready + tui_ready; unlisted by default, prefer wait_for_panes).",
-            input_schema: object_schema(
-                json!({
-                    "pane_id": { "type": "string" },
-                    "provider_id": { "type": "string" },
-                    "model_id": { "type": "string" },
-                    "timeout_ms": { "type": "number", "description": "Max wait ms (default 120000)" }
-                }),
-                vec!["pane_id"],
-            ),
-            output_schema: None,
-            safety: ToolSafety::ReadOnly,
-            visibility: visible_everywhere(),
-            method: "POST",
-            path: "/panes/wait/model",
         },
         ToolDefinition {
             name: "wait_for_task",
@@ -112,7 +78,7 @@ pub(super) fn tools() -> Vec<ToolDefinition> {
         },
         ToolDefinition {
             name: "wait_for_worker",
-            description: "Long-poll until a worker pane settles (idle, waiting_input, permission, OpenCode TUI yes/no, or error). Alias of wait_for_panes with until=[\"settled\",\"error\"]; unlisted by default, prefer wait_for_panes. Returns agent_hint for the next step.",
+            description: "Long-poll until a worker pane settles (idle, waiting_input, TUI yes/no, or error). Alias of wait_for_panes with until=[\"settled\",\"error\"]; unlisted by default, prefer wait_for_panes. Returns agent_hint for the next step.",
             input_schema: object_schema(
                 json!({
                     "pane_id": { "type": "string" },

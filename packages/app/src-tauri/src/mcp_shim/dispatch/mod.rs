@@ -6,11 +6,11 @@ mod companion;
 mod coordination;
 mod config;
 mod guide;
-mod opencode;
 mod operations;
 mod panes;
 mod team;
 mod terminals;
+mod waits;
 
 #[cfg(test)]
 pub(crate) use team::team_wait_timeout_ms;
@@ -28,7 +28,7 @@ pub(super) fn dispatch(
         .or_else(|| panes::dispatch(name, args, cancel_rx))
         .or_else(|| coordination::dispatch(name, args, cancel_rx))
         .or_else(|| operations::dispatch(name, args, cancel_rx))
-        .or_else(|| opencode::dispatch(name, args, cancel_rx))
+        .or_else(|| waits::dispatch(name, args, cancel_rx))
         .or_else(|| team::dispatch(name, args, cancel_rx))
         .or_else(|| companion::dispatch(name, args, cancel_rx))
         .or_else(|| browser::dispatch(name, args, cancel_rx))

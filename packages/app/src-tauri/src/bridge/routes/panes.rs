@@ -1,11 +1,10 @@
 //! `/panes` routes: list, spawn, kill, read buffers, write input, press keys, detach, resize,
-//! model switching and agent context. Role, digest and OpenCode sub-routes delegate to their
-//! own groups.
+//! the model shown and agent context. Role and digest sub-routes delegate to their own groups.
 
 use serde::Deserialize;
 use serde_json::json;
 
-use super::{opencode, session, Ctx, RouteResult};
+use super::{session, Ctx, RouteResult};
 use crate::bridge::errors::operation_http_error;
 use crate::bridge::http::{parse_json, query_param};
 use crate::bridge::pane_util::{
@@ -15,26 +14,12 @@ use crate::pty::{
     registry_kill_pane_and_helpers, registry_read_buffer, registry_read_raw_buffer, registry_read_screen_replay_at, registry_read_snapshot,
     registry_spawn_pane, registry_write_input, SpawnPaneArgs,
 };
-use crate::settings_store;
 
 #[derive(Debug, Deserialize)]
 struct WriteInputBody {
     text: String,
     #[serde(default = "default_true")]
     append_newline: bool,
-    #[serde(default)]
-    via_opencode_api: bool,
-    #[serde(default)]
-    model_provider: Option<String>,
-    #[serde(default)]
-    model_id: Option<String>,
-}
-
-#[derive(Debug, Deserialize)]
-struct SwitchModelBody {
-    #[serde(default)]
-    model_provider: Option<String>,
-    model_id: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -90,9 +75,6 @@ pub(super) fn handle(cx: &Ctx) -> Option<RouteResult> {
     if let Some(response) = registry_route(cx.method, cx.segments, cx.registry) {
         return Some(response);
     }
-    if let Some(response) = opencode::handle_pane(cx, pane_id) {
-        return Some(response);
-    }
     Some(match (cx.method, rest) {
         ("DELETE", []) => kill(cx, pane_id),
         ("GET", ["buffer", ..]) => buffer(cx, pane_id),
@@ -111,7 +93,6 @@ pub(super) fn handle(cx: &Ctx) -> Option<RouteResult> {
         ("POST", ["digest", ..]) => session::pane_digest_set(cx, pane_id),
         ("POST", ["resize", ..]) => resize(cx),
         ("POST", ["viewport"]) => viewport(cx, pane_id),
-        ("POST", ["model", ..]) => switch_model(cx, pane_id),
         ("GET", ["model", ..]) => inspect_model(cx, pane_id),
         ("GET", ["agent-context", ..]) => agent_context(cx, pane_id),
         ("GET", ["chat"]) => super::chat::get(cx, pane_id),
@@ -335,17 +316,8 @@ fn snapshot(cx: &Ctx, pane_id: &str) -> RouteResult {
 fn input(cx: &Ctx, pane_id: &str) -> RouteResult {
     let body = cx.body;
     let registry = cx.registry;
-    let app = cx.app;
     let req: WriteInputBody = parse_json(body)?;
-    let settings = settings_store::read_public_settings(app);
-    let model = crate::opencode::resolve_model(
-        req.model_provider.as_deref(),
-        req.model_id.as_deref(),
-        &settings,
-    );
-    if !req.via_opencode_api {
-        raw_keys_gate(cx, pane_id, &typed_text_keys(&req.text, req.append_newline))?;
-    }
+    raw_keys_gate(cx, pane_id, &typed_text_keys(&req.text, req.append_newline))?;
     // The origin says "an API caller"; the flight recorder also wants which one (agent, phone, app).
     crate::flight::with_tag(bridge_tag(cx), || {
         registry_write_input(
@@ -353,8 +325,6 @@ fn input(cx: &Ctx, pane_id: &str) -> RouteResult {
             pane_id,
             &req.text,
             req.append_newline,
-            req.via_opencode_api,
-            model,
             crate::pty::WriteOrigin::Api,
         )
     })
@@ -480,7 +450,7 @@ fn key(cx: &Ctx, pane_id: &str) -> RouteResult {
     let seq = crate::pty::keys::sequence(&req.key).map_err(|err| (400, json!({ "error": err })))?;
     let bytes = seq.len();
     raw_keys_gate(cx, pane_id, &format!("the {} key", req.key))?;
-    crate::flight::with_tag(bridge_tag(cx), || registry_write_input(registry, pane_id, &seq, false, false, None, crate::pty::WriteOrigin::Api))
+    crate::flight::with_tag(bridge_tag(cx), || registry_write_input(registry, pane_id, &seq, false, crate::pty::WriteOrigin::Api))
         .map_err(|err| (404, json!({ "error": err })))?;
     Ok((200, json!({ "ok": true, "key": req.key, "bytes": bytes })))
 }
@@ -531,44 +501,6 @@ fn viewport(cx: &Ctx, pane_id: &str) -> RouteResult {
     Ok((200, json!({ "ok": true, "leased": true, "held": true, "cols": cols, "rows": rows })))
 }
 
-fn switch_model(cx: &Ctx, pane_id: &str) -> RouteResult {
-    let body = cx.body;
-    let registry = cx.registry;
-    let app = cx.app;
-    let session = cx.session;
-    let req: SwitchModelBody = parse_json(body)?;
-    if let Some(error) = crate::agent_runs::pane_close::closed_after_run_error(
-        &crate::pty::registry::get_project_path(registry),
-        registry,
-        pane_id,
-    ) {
-        return Err(operation_http_error(error));
-    }
-    if let Some(session) = session {
-        if !crate::mcp_sessions::session_controls_pane(session, pane_id) {
-            let project = crate::pty::registry::get_project_path(registry);
-            if let Ok(handle) = crate::agent_runs::latest_handle_for_pane(&project, pane_id) {
-                if crate::mcp_sessions::check_run_access(session, &handle).is_ok() {
-                    let _ = crate::mcp_sessions::take_over_pane(session, pane_id, true);
-                }
-            }
-        }
-    }
-    let settings = settings_store::read_public_settings(app);
-    let model = crate::opencode::resolve_model(
-        req.model_provider.as_deref(),
-        Some(req.model_id.as_str()),
-        &settings,
-    )
-    .ok_or_else(|| (400, json!({ "error": "model_id required" })))?;
-    crate::opencode::switch_native_model(registry, app, pane_id, &model)
-        .map_err(|err| (404, json!({ "error": err })))?;
-    Ok((
-        200,
-        crate::opencode::switch_model_response(registry, pane_id, &model),
-    ))
-}
-
 fn inspect_model(cx: &Ctx, pane_id: &str) -> RouteResult {
     let query = cx.query;
     let registry = cx.registry;
@@ -611,8 +543,7 @@ fn inspect_model(cx: &Ctx, pane_id: &str) -> RouteResult {
         .map_err(|err| (404, json!({ "error": err })))?;
     Ok((
         200,
-        serde_json::to_value(crate::agent_contexts::inspect_agent_model_with_registry(
-            Some(registry),
+        serde_json::to_value(crate::agent_contexts::inspect_agent_model(
             pane_id,
             agent_type,
             &buffer,
@@ -629,7 +560,7 @@ fn agent_context(cx: &Ctx, pane_id: &str) -> RouteResult {
         let buffer = registry_read_buffer(registry, pane_id, 200)
             .map_err(|err| (404, json!({ "error": err })))?;
         let context =
-            crate::agent_contexts::build_pane_agent_context(Some(registry), pane.clone(), &buffer)
+            crate::agent_contexts::build_pane_agent_context(pane.clone(), &buffer)
                 .ok_or_else(|| (400, json!({ "error": "unknown pane agent_type" })))?;
         return Ok((200, serde_json::to_value(context).unwrap()));
     }

@@ -4,6 +4,7 @@
 // asks the person to press Install again, so they see the script and confirm it on the sheet.
 import { errorSentence } from '../../lib/sayError';
 import { useEffect, useReducer, useRef } from 'react';
+import { t } from '../../i18n';
 import {
   agentInstallApi,
   type AgentInstallApi,
@@ -24,17 +25,17 @@ export interface ChainOutcome {
 
 export type ChainState =
   | { phase: 'idle' }
-  | { phase: 'running'; verb: 'Installing' | 'Uninstalling'; step: number; of: number; label: string }
+  | { phase: 'running'; verb: 'Installing' | 'Uninstalling'; step: number; of: number; label: string; paneId?: string }
   | { phase: 'stopped'; outcome: ChainOutcome };
 
 export type ChainEvent =
-  | { type: 'progress'; verb: 'Installing' | 'Uninstalling'; step: number; of: number; label: string }
+  | { type: 'progress'; verb: 'Installing' | 'Uninstalling'; step: number; of: number; label: string; paneId?: string }
   | { type: 'stop'; outcome: ChainOutcome };
 
 export function chainReducer(_state: ChainState, event: ChainEvent): ChainState {
   switch (event.type) {
     case 'progress':
-      return { phase: 'running', verb: event.verb, step: event.step, of: event.of, label: event.label };
+      return { phase: 'running', verb: event.verb, step: event.step, of: event.of, label: event.label, ...(event.paneId ? { paneId: event.paneId } : {}) };
     case 'stop':
       return { phase: 'stopped', outcome: event.outcome };
   }
@@ -72,13 +73,12 @@ export interface UninstallRun {
   step: InstallStep;
 }
 
-const CANCELLED: ChainOutcome = { tone: 'problem', text: 'Stopped.' };
-
 const fail = (text: string): ChainOutcome => ({ tone: 'problem', text });
+const stopped = () => fail(t('installChain.stopped'));
 
 function failedText(status: InstallStatus): string {
-  if (status.closed && !status.done) return 'The install window closed before it finished. You can try again.';
-  return `${status.message ?? 'The install did not finish.'} Your PC is fine. You can try again.`;
+  if (status.closed && !status.done) return t('installChain.closed');
+  return t('installChain.pcFine', { why: status.message ?? t('installChain.unfinished') });
 }
 
 /** Asks every POLL_MS until the window's command has ended. Null when the sheet went away first. */
@@ -97,33 +97,32 @@ export async function runInstallChain(run: InstallRun, deps: ChainDeps): Promise
     let finish: InstallFinish | null = null;
     for (let i = 0; i < run.steps.length; i++) {
       const step = run.steps[i];
-      if (deps.cancelled()) return CANCELLED;
+      if (deps.cancelled()) return stopped();
       if (step.high_risk && (i > 0 || !run.acknowledgedRisk)) {
-        return fail(
-          `The next step downloads a script from ${step.source_host}. Press Install again to see it and confirm.`,
-        );
+        return fail(t('installChain.script', { host: step.source_host }));
       }
       deps.report({ type: 'progress', verb: 'Installing', step: i + 1, of: run.steps.length, label: step.label });
       const started = await deps.install.run(run.id, step.index, step.command, step.high_risk);
+      deps.report({ type: 'progress', verb: 'Installing', step: i + 1, of: run.steps.length, label: step.label, paneId: started.pane_id });
       const status = await waitForEnd(deps, started.pane_id);
-      if (!status) return CANCELLED;
+      if (!status) return stopped();
       if (!status.done || status.exit_code !== 0) return fail(failedText(status));
       finish = await deps.install.finish(run.id);
     }
-    if (!finish) return fail('There is nothing to install.');
+    if (!finish) return fail(t('installChain.nothing'));
     if (!finish.health.installed) {
       return finish.needs_restart
-        ? fail('Installed, but Potato Workspace cannot find it yet. Close Potato Workspace and open it again.')
-        : fail(`The install finished, but Potato Workspace cannot find ${run.label} yet. You can try again.`);
+        ? fail(t('installChain.restart'))
+        : fail(t('installChain.notFound', { name: run.label }));
     }
     const agent = run.steps.find((s) => s.tool === null) ?? run.steps[run.steps.length - 1];
     await deps.store.recordInstall(run.id, agent.index);
-    if (run.alreadyAdded) return { tone: 'ok', text: `Installed. ${run.label} is ready. Open it to sign in.` };
+    if (run.alreadyAdded) return { tone: 'ok', text: t('installChain.ready', { name: run.label }) };
     if (run.ambiguous) {
-      return { tone: 'ok', text: `Installed. Press Add to confirm the program Potato Workspace found for ${run.label}.` };
+      return { tone: 'ok', text: t('installChain.confirm', { name: run.label }) };
     }
     await deps.store.add(run.id, true);
-    return { tone: 'ok', text: `Installed and added. Open ${run.label} to sign in.` };
+    return { tone: 'ok', text: t('installChain.added', { name: run.label }) };
   } catch (e) {
     return fail(errText(e));
   }
@@ -132,14 +131,15 @@ export async function runInstallChain(run: InstallRun, deps: ChainDeps): Promise
 /** Run the one uninstall step. The program goes; Potato Workspace's file for the agent stays. */
 export async function runUninstallChain(run: UninstallRun, deps: ChainDeps): Promise<ChainOutcome> {
   try {
-    if (deps.cancelled()) return CANCELLED;
+    if (deps.cancelled()) return stopped();
     deps.report({ type: 'progress', verb: 'Uninstalling', step: 1, of: 1, label: run.step.label });
     const started = await deps.store.uninstallRun(run.id, run.step.index, run.step.command);
+    deps.report({ type: 'progress', verb: 'Uninstalling', step: 1, of: 1, label: run.step.label, paneId: started.pane_id });
     const status = await waitForEnd(deps, started.pane_id);
-    if (!status) return CANCELLED;
+    if (!status) return stopped();
     if (!status.done || status.exit_code !== 0) return fail(failedText(status));
     await deps.install.finish(run.id);
-    return { tone: 'ok', text: `Uninstalled ${run.label}. Sign-in data and sessions it kept are not removed.` };
+    return { tone: 'ok', text: t('installChain.uninstalled', { name: run.label }) };
   } catch (e) {
     return fail(errText(e));
   }
@@ -170,8 +170,11 @@ export function useInstallChain(options: InstallChainOptions = {}) {
     store: optionsRef.current.store ?? agentStoreApi,
     install: optionsRef.current.install ?? agentInstallApi,
     sleep: optionsRef.current.sleep ?? wait,
-    cancelled: () => !aliveRef.current,
-    report: dispatch,
+    // Looking at the install window leaves this page. The person confirmed every step, so the rest still runs.
+    cancelled: () => false,
+    report: (event) => {
+      if (aliveRef.current) dispatch(event);
+    },
   });
 
   return {

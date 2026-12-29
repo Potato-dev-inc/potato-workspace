@@ -12,7 +12,7 @@ export const setupStep: Partial<Record<EnglishKey, string>> = {
   'setupStep.tried': '試了 {n} 次。沒有留下做到一半的東西。',
   'setupStep.fix': '讓 Claude 幫我修好',
   'setupStep.fixAgent': '讓 {agent} 幫我修好',
-  'setupStep.fixing': '正在開啟聊天…',
+  'setupStep.fixing': '正在開啟對話…',
   'setupStep.retry': '再試一次',
   'setupStep.details': '詳細資料',
 };

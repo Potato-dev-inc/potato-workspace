@@ -9,6 +9,7 @@
 
 mod headless;
 mod history;
+mod own_way;
 mod launch_session;
 mod prompt;
 mod screen;
@@ -79,6 +80,10 @@ impl TuiProfile for Claude {
         crate::tui::pane_mcp::parse_pane_mcp_toml(include_str!("pane_mcp.toml"))
     }
 
+    fn own_way(&self, shell: &crate::tui::own_way::Shell) -> crate::tui::own_way::OwnWay {
+        own_way::own_way(shell)
+    }
+
     /// The chat lane (`acp.toml`, read by `crate::acp`).
     fn acp_table(&self) -> Option<crate::acp::config::AgentConfig> {
         static ACP: once_cell::sync::Lazy<Option<crate::acp::config::AgentConfig>> =
@@ -86,6 +91,7 @@ impl TuiProfile for Claude {
                 let mut cfg = crate::acp::config::from_toml_text("claude", "Claude", include_str!("acp.toml")).ok()?;
                 // An Anthropic API key saved in Settings > Keys goes to the main-login chat as ANTHROPIC_API_KEY (an API
                 // account instead of the subscription). Set here, in code: a definition file can never ask for a secret.
+                cfg.own_way = true;
                 cfg.optional_keys = vec![crate::acp::config::OptionalKey { env: "ANTHROPIC_API_KEY".into(), slot: "anthropic_api_key".into() }];
                 Some(cfg)
             });

@@ -174,6 +174,26 @@ fn an_npx_install_that_is_not_what_was_asked_for_is_refused() {
     assert!(store(&t).get_item("a").is_none(), "nothing was written");
 }
 
+#[test]
+fn a_failed_or_stopped_install_puts_the_working_one_back() {
+    let t = Tmp::new();
+    let (_, choice) = npx_agent();
+    let first = install(&choice, "fake-adapter", "1.2.3", &t.host(), &FakeNpm::good(), &FakeHttp::serving(Vec::new()), &mut |_| {}).unwrap();
+    struct Stopped;
+    impl Runner for Stopped {
+        fn find_npm(&self) -> Option<std::path::PathBuf> {
+            Some("npm".into())
+        }
+        fn run(&self, _: &Path, _: &[String], cwd: &Path, _: &mut dyn FnMut(&str)) -> Result<Option<i32>, String> {
+            assert!(!cwd.join("node_modules").exists(), "starts clean");
+            Err("stopped".into())
+        }
+    }
+    install(&choice, "fake-adapter", "1.2.3", &t.host(), &Stopped, &FakeHttp::serving(Vec::new()), &mut |_| {}).unwrap_err();
+    let entry = t.host().adapters_dir().join(&first.rel_entry);
+    assert_eq!(pin::sha256_hex(&entry).unwrap(), first.entry_sha256);
+}
+
 fn zip_with_tool() -> Vec<u8> {
     zip(&[ZipEntry { name: "bin/tool.exe", data: b"MZ program", mode: 0, deflate: true }, ZipEntry { name: "README.txt", data: b"hi", mode: 0, deflate: false }])
 }

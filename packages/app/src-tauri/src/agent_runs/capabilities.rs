@@ -6,15 +6,15 @@ use crate::tui::Kind;
 use serde::{Deserialize, Serialize};
 
 pub const NOTE_INTERRUPT_ACK: &str =
-    "interrupt acknowledgement is best-effort (native abort, TUI Ctrl+C, or no process); there is no provider-ack wait loop";
+    "interrupt acknowledgement is best-effort (TUI Ctrl+C, or no process); there is no provider-ack wait loop";
 pub const NOTE_SELECTED_HISTORY: &str =
     "selected_history is a stored policy, not provider API replay";
 pub const NOTE_ATTACH_TOKENS: &str =
     "attach tokens are in-memory only and do not survive process restart";
 pub const NOTE_HEADLESS_INTERRUPT: &str =
     "headless interrupt stops the child; a follow-up starts a new child; pane kill is close_agent only";
-pub const NOTE_LIVE_NATIVE_ONLY: &str =
-    "live_messages is opencode_native only; other backends queue or report unsupported and never inject text into a busy TUI";
+pub const NOTE_NO_LIVE_MESSAGES: &str =
+    "live_messages is false for every terminal and headless backend: they queue or report unsupported and never inject text into a busy TUI";
 pub const NOTE_STEER_VIA_RESTART: &str =
     "steer_via_restart: send_message on a busy headless run stops the child and starts a new turn with --resume (disposition accepted_via_restart) once the provider session id is known, which is after the run's first turn finishes; the stopped turn's unfinished work is lost, and before that the message is queued";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -100,7 +100,6 @@ pub fn for_backend(agent_type: &str, has_pane: bool) -> BackendCapabilities {
     let profile = crate::tui::profile_for(agent_type);
     let features = profile.features();
     let mut caps = match features.kind {
-        Kind::NativeProtocol => native_protocol(has_pane),
         Kind::Cli => {
             let mut caps = cli_contract(has_pane, features.resumable_headless && !has_pane);
             caps.model_selection = profile.accepts_headless_model() && !has_pane;
@@ -109,7 +108,7 @@ pub fn for_backend(agent_type: &str, has_pane: bool) -> BackendCapabilities {
             }
             caps
         }
-        Kind::Shell | Kind::Unknown => shell_contract(has_pane),
+        Kind::NativeProtocol | Kind::Shell | Kind::Unknown => shell_contract(has_pane),
     };
     caps.notes.extend(profile.capability_notes(has_pane));
     caps
@@ -120,25 +119,8 @@ fn shared_ceilings() -> Vec<String> {
         NOTE_INTERRUPT_ACK.into(),
         NOTE_SELECTED_HISTORY.into(),
         NOTE_ATTACH_TOKENS.into(),
-        NOTE_LIVE_NATIVE_ONLY.into(),
+        NOTE_NO_LIVE_MESSAGES.into(),
     ]
-}
-
-fn native_protocol(has_pane: bool) -> BackendCapabilities {
-    let mut notes = shared_ceilings();
-    notes.push(NOTE_HEADLESS_INTERRUPT.into());
-    BackendCapabilities {
-        session_resume: true,
-        live_messages: true,
-        queued_followups: true,
-        structured_results: true,
-        model_selection: true,
-        reasoning_selection: false,
-        graceful_interrupt: true,
-        visible_terminal: has_pane,
-        interface: BackendInterface::NativeProtocol,
-        notes,
-    }
 }
 
 fn cli_contract(has_pane: bool, session_resume: bool) -> BackendCapabilities {
@@ -184,20 +166,13 @@ mod read_only_tests {
     use super::*;
 
     #[test]
-    fn flag_matches_supported_backends_and_native_is_unsupported() {
+    fn flag_matches_supported_backends_and_opencode_is_unsupported() {
         for backend in crate::tui::read_only_backends() {
             assert!(read_only_supported(backend, false));
             assert!(!read_only_supported(backend, true));
         }
-        // Native: supported only for a pane the run spawns itself with read-only config.
-        assert!(read_only_supported("opencode_native", false));
-        assert!(!read_only_supported("opencode_native", true));
         assert!(!read_only_supported("opencode", false));
-        assert!(!read_only_supported_for("opencode_native", Some("adopted-pane")));
-        crate::tui::opencode::read_only::set_enforced("cap-test-pane", true);
-        assert!(read_only_supported_for("opencode_native", Some("cap-test-pane")));
-        assert!(!read_only_supported_for("codex", Some("cap-test-pane")));
-        crate::tui::opencode::read_only::set_enforced("cap-test-pane", false);
+        assert!(!read_only_supported_for("opencode", Some("any-pane")));
     }
 
     #[test]
@@ -209,10 +184,9 @@ mod read_only_tests {
 
     #[test]
     fn message_names_backend_and_supported_list() {
-        let msg = read_only_unsupported_message("opencode_native", true);
-        assert!(msg.contains("opencode_native"));
+        let msg = read_only_unsupported_message("opencode", true);
+        assert!(msg.contains("'opencode' in a shared terminal pane"));
         assert!(msg.contains("claude, codex, cursor_agent"));
-        assert!(msg.contains("opencode_native (run-spawned pane only)"));
     }
 }
 

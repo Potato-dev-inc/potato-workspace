@@ -3,7 +3,6 @@
 use super::access::{check_run_access, check_run_read_access, check_run_wait_access};
 use super::handles::denied;
 use super::identity::mode_for;
-use super::leases::session_controls_pane;
 use super::lineage::pane_started_by;
 use super::state::{lock_state, PaneKind};
 use crate::operations::OperationError;
@@ -254,16 +253,6 @@ pub fn authorize(
         && (pane_id.is_some() || clean_path.starts_with("/panes/"));
     if is_pane_mutation {
         if let Some(pane_id) = pane_id {
-            if tool.name == "switch_agent_model" {
-                if session_controls_pane(session_id, pane_id) {
-                    return Ok(());
-                }
-                if let Some(handle) = body.get("handle").and_then(Value::as_str) {
-                    if check_run_access(session_id, handle).is_ok() {
-                        return Ok(());
-                    }
-                }
-            }
             let (pane, started_here) = {
                 let state = lock_state();
                 let pane = state.panes.get(pane_id).cloned();

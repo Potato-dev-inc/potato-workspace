@@ -9,6 +9,7 @@
 
 mod headless;
 mod history;
+mod own_way;
 mod pane_mcp;
 mod prompt;
 pub mod session_file;
@@ -73,10 +74,14 @@ impl TuiProfile for Codex {
         pane_mcp::launch(request)
     }
 
+    fn own_way(&self, shell: &crate::tui::own_way::Shell) -> crate::tui::own_way::OwnWay {
+        own_way::own_way(shell)
+    }
+
     /// The chat lane (`acp.toml`, read by `crate::acp`).
     fn acp_table(&self) -> Option<crate::acp::config::AgentConfig> {
         static ACP: once_cell::sync::Lazy<Option<crate::acp::config::AgentConfig>> =
-            once_cell::sync::Lazy::new(|| crate::acp::config::from_toml_text("codex", "Codex", include_str!("acp.toml")).ok());
+            once_cell::sync::Lazy::new(|| crate::acp::config::from_toml_text("codex", "Codex", include_str!("acp.toml")).ok().map(|cfg| crate::acp::config::AgentConfig { own_way: true, ..cfg }));
         ACP.clone()
     }
 

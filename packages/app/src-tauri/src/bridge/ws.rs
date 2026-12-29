@@ -300,7 +300,7 @@ fn write_input(
     // The flight recorder also wants which caller (an agent's session, a phone, the local app).
     let tag = crate::flight::InputTag::for_bridge(ctx.session.is_some(), paired_phone_typing);
     crate::flight::with_tag(tag, || {
-        crate::pty::registry_write_input(ctx.registry, pane_id, text, append_newline, false, None, origin)
+        crate::pty::registry_write_input(ctx.registry, pane_id, text, append_newline, origin)
     })
     .map_err(|err| Value::String(err))
 }

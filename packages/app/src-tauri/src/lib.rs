@@ -65,7 +65,6 @@ mod config_plan;
 mod crews;
 mod discord_alerts;
 mod discord_bot;
-mod opencode;
 pub mod operations;
 pub use pm_core::wait_reasons;
 #[cfg(test)]
@@ -332,6 +331,9 @@ pub fn run() {
             commands::chat_signin_status,
             commands::chat_signin_stop,
             commands::agent_sign_out,
+            commands::opencode_provider_add,
+            commands::opencode_providers,
+            commands::opencode_provider_remove,
             commands::agent_signin_start,
             commands::agent_signin_status,
             commands::agent_login_states,
@@ -683,7 +685,6 @@ pub fn run() {
             commands::list_agent_contexts,
             commands::read_agent_context,
             commands::inspect_agent_model,
-            commands::switch_agent_model,
             commands::agent_model_options,
             commands::replay_pane_timeline,
             commands::get_workspace_state,
@@ -775,7 +776,6 @@ pub fn run() {
             commands::tools_repair,
             commands::get_worker_launch,
             commands::exit_app,
-            commands::get_opencode_key_status,
             commands::secret_storage_info,
             commands::secret_set,
             commands::secret_get_masked,
@@ -784,11 +784,6 @@ pub fn run() {
             commands::secret_use_found,
             commands::secret_get_custom_ai_key,
             commands::confirm_pane_window_close,
-            commands::set_opencode_automation_settings,
-            commands::set_opencode_key_settings,
-            commands::set_opencode_key_profile,
-            commands::capture_opencode_key_profile,
-            commands::rotate_opencode_key,
             commands::accounts_list,
             commands::accounts_add,
             commands::accounts_rename,
@@ -1059,6 +1054,7 @@ pub fn run() {
             commands::acp_overlay_detect,
             commands::acp_overlay_resolve,
             commands::acp_overlay_install,
+            commands::acp_overlay_cancel,
             commands::acp_overlay_set,
             commands::acp_overlay_remove,
             commands::acp_adapter_key_set,
@@ -1371,7 +1367,6 @@ pub fn run() {
             let registry_for_panes = app.state::<AppState>().registry.clone();
             pane_windows::init(app.handle(), registry_for_panes.clone());
             secrets::migrate_on_startup();
-            opencode::keys::migrate_profiles_to_secret_store();
             toolbelt::store::migrate_on_startup();
             startup_trace::mark("pane_windows_secrets");
             settings_store::load_saved_public_settings(app.handle());

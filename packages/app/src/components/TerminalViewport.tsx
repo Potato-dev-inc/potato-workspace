@@ -39,8 +39,6 @@ function paneTitle(agentType: string, registryLabel: (id: string) => string): st
       return 'Codex CLI';
     case 'opencode':
       return 'OpenCode';
-    case 'opencode_native':
-      return 'OpenCode (API)';
     default:
       return registryLabel(agentType);
   }
@@ -55,8 +53,6 @@ export function TerminalViewport({
   reflowKey,
   redrawKey,
   workerHost = false,
-  workerTrayOpen = false,
-  onToggleWorkerTray,
   getSelectionRef,
 }: {
   pane: PaneData;
@@ -69,8 +65,6 @@ export function TerminalViewport({
   /** Bump to also force an alternate-screen TUI to redraw (two PTY resizes): an explicit Reflow only. */
   redrawKey?: number | string;
   workerHost?: boolean;
-  workerTrayOpen?: boolean;
-  onToggleWorkerTray?: () => void;
   /** Optional: receives a function returning the terminal's current selection text. */
   getSelectionRef?: MutableRefObject<(() => string) | null>;
 }) {
@@ -194,7 +188,7 @@ export function TerminalViewport({
           <span>{t('r21.sw.clickHereOrSwitch')}</span>
         </div>
       )}
-      {!chrome && (onReattach || workerHost || onToggleWorkerTray) && (
+      {!chrome && (onReattach || workerHost) && (
         <div className="pm-terminal-floating-controls">
           {onReattach && (
             <button
@@ -205,18 +199,6 @@ export function TerminalViewport({
               onClick={onReattach}
             >
               ↙
-            </button>
-          )}
-          {workerHost && pane.info.agent_type === 'opencode_native' && onToggleWorkerTray && (
-            <button
-              type="button"
-              className={`pm-terminal-control-button pm-terminal-control-button--tray${workerTrayOpen ? ' is-open' : ''}`}
-              title={workerTrayOpen ? 'Hide API key setup' : 'Open API key setup'}
-              aria-label={workerTrayOpen ? 'Hide API key setup' : 'Open API key setup'}
-              aria-expanded={workerTrayOpen}
-              onClick={onToggleWorkerTray}
-            >
-              ˄
             </button>
           )}
           <button

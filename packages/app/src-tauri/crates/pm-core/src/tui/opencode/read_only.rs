@@ -1,4 +1,4 @@
-//! Read-only enforcement for panes this app spawns for `read_only` opencode_native runs.
+//! Read-only enforcement for OpenCode panes this app spawns.
 //!
 //! Verified against `opencode` 1.18.34: a server started with `OPENCODE_CONFIG_CONTENT` carrying a
 //! primary agent whose permission is `{"*":"deny", read/grep/glob/list/question/todowrite: allow}`
@@ -6,7 +6,7 @@
 //! tool to the model, even when the project's own `opencode.json` allows them. (A top-level
 //! `permission` block is not enough: a later project rule such as `pencil_*: allow` wins, so the
 //! agent-level ruleset is used.) Every prompt, including follow-ups and TUI input, runs as that
-//! default agent. See docs/orchestrator/opencode-native-worker.md.
+//! default agent.
 
 use parking_lot::Mutex;
 use serde_json::{json, Value};

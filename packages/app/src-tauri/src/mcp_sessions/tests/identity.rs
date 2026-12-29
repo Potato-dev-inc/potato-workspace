@@ -21,8 +21,8 @@ fn sessions_start_in_agent_mode_and_catalog_is_filtered() {
     ] {
         assert!(names.contains(name), "agent catalog missing {name}");
     }
-    // Aliases and OpenCode tools are callable in agent mode but no longer listed.
-    for hidden in ["send_agent", "cancel_agent", "list_workers", "reply_opencode_question"] {
+    // Aliases are callable in agent mode but no longer listed.
+    for hidden in ["send_agent", "cancel_agent", "list_workers"] {
         assert!(!names.contains(hidden), "{hidden} must be unlisted");
     }
     assert!(!names.contains("list_panes"), "callable but not in the default core");

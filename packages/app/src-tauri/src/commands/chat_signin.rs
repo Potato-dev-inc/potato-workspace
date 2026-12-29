@@ -96,6 +96,10 @@ pub(crate) fn start_for_agent(_app: AppHandle, registry: &Registry, agent_id: &s
     let key = standalone(agent_id, &account_id)?;
     let ports = Arc::new(AppPorts { registry: registry.clone() });
     let cwd = crate::app_paths::app_data_dir().join("lend").join("signin");
+    if account_id.as_deref().unwrap_or_default().is_empty() {
+        let agent = agent_id.to_string();
+        std::thread::spawn(move || crate::usage::sign_in_starts(&agent));
+    }
     let hidden = app_panes().start_for_agent_account(ports, &key, agent_id, account_id.filter(|a| !a.is_empty()), cwd)?;
     Ok(json!({ "pane_id": hidden }))
 }
@@ -111,6 +115,8 @@ pub async fn agent_signin_status(state: State<'_, AppState>, agent_id: String, a
 pub(crate) fn status_for_agent(registry: &Registry, agent_id: &str, account_id: &Option<String>) -> Result<Value, String> {
     let key = standalone(agent_id, account_id)?;
     let signed_in = crate::accounts::sign_in_proof(&crate::accounts::Store::default_location(), agent_id, account_id.as_deref(), app_panes().started_at(&key));
+    let own_login = account_id.as_deref().unwrap_or_default().is_empty();
+    let signed_in = if signed_in != Some(true) && own_login { crate::usage::signed_in_since_start(agent_id).or(signed_in) } else { signed_in };
     let Some(hidden) = app_panes().pane_alive(&key) else {
         return Ok(json!({ "alive": false, "asking": false, "pane_id": Value::Null, "signed_in": signed_in }));
     };

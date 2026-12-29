@@ -1,12 +1,10 @@
 //! A read-only chat view of a terminal pane, built from the session file the agent CLI writes, or, for an agent
 //! that writes none Potato Workspace can read, from the pane's own text (`screen`).
-//! Approvals are not in those files; they stay with the screen reader. An agent that serves its session over a
-//! local HTTP API is read from there (`api`), and from its screen while the API cannot be reached.
+//! Approvals are not in those files; they stay with the screen reader.
 //! A chat an agent pushes to us over a protocol (`pushed`, the ACP lane) has no file and no screen.
 //! `tail` follows the file as it grows, `items` turns its lines into `ChatItem`s, `source` finds a pane's
 //! file, `screen` reads the chat off the screen and `watch` keeps one reader per open pane and sends what it reads.
 
-pub mod api;
 mod claims;
 pub mod declared;
 pub mod detail;
@@ -33,7 +31,6 @@ pub mod tail;
 pub mod watch;
 pub mod watch_feed;
 
-pub use api::{ApiEndpoint, SessionApi};
 pub use declared::{cwd_placeholders, validate_session_chat, DeclaredSource, Names, SessionChatTable};
 pub use detail::{bound_input, cut_to, PlanItem, PlanStatus, ToolDetail};
 pub use history::{SessionHistory};

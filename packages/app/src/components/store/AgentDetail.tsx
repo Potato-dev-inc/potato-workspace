@@ -14,7 +14,6 @@ import { errText, useInstallChain, type ChainOutcome } from './useInstallChain';
 import { t } from '../../i18n';
 
 const TITLE_ID = 'ck-store-detail-t';
-const COPY_FAILED = 'Could not copy. Select the command and copy it by hand.';
 /** States where Potato Workspace's file for the agent is on the list. */
 const ON_LIST = ['ready', 'added_no_program', 'needs_review'];
 
@@ -33,6 +32,8 @@ export interface AgentDetailProps {
   onClose: () => void;
   /** Opens the Check sheet for a ready agent. Without it the "Check it works" button is not drawn. */
   onCheck?: (id: string) => void;
+  /** Shows the window an install runs in. */
+  onShowPane?: (paneId: string) => void;
   /** Opens a link in the person's browser. Defaults to the app's external-link helper. */
   openExternal?: (url: string) => Promise<void>;
 }
@@ -45,6 +46,7 @@ export function AgentDetail({
   onChanged,
   onClose,
   onCheck,
+  onShowPane,
   openExternal = openInBrowser,
 }: AgentDetailProps) {
   const readiness = useAgentReadiness();
@@ -87,8 +89,8 @@ export function AgentDetail({
   };
 
   const copy = (text: string) => {
-    if (!navigator.clipboard) return setError(COPY_FAILED);
-    navigator.clipboard.writeText(text).catch(() => setError(COPY_FAILED));
+    if (!navigator.clipboard) return setError(t('agentDetail.copyFailed'));
+    navigator.clipboard.writeText(text).catch(() => setError(t('agentDetail.copyFailed')));
   };
 
   const openLink = (url: string) => {
@@ -100,12 +102,18 @@ export function AgentDetail({
     return (
       <Sheet labelledBy={TITLE_ID}>
         <h2 className="ck-section" id={TITLE_ID}>
-          {run.verb} {detail?.label ?? id}
+          {t(run.verb === 'Installing' ? 'agentDetail.installingName' : 'agentDetail.uninstallingName', { name: detail?.label ?? id })}
         </h2>
         <p className="ck-sub">
-          Step {run.step} of {run.of}: {run.label}. A window opened. Wait until it finishes. Potato Workspace checks when
-          its command ends.
+          {t('agentDetail.step', { step: run.step, of: run.of, label: run.label })} {t('store.runsInSidebar')}
         </p>
+        {run.paneId && onShowPane && (
+          <div className="ck-sheet-actions">
+            <button type="button" className="ck-btn ck-btn--secondary" onClick={() => onShowPane(run.paneId!)}>
+              {t('r21.doc.showWindow')}
+            </button>
+          </div>
+        )}
       </Sheet>
     );
   }
@@ -114,12 +122,12 @@ export function AgentDetail({
     return (
       <Sheet labelledBy={TITLE_ID} onClose={onClose}>
         <h2 className="ck-section" id={TITLE_ID}>
-          {loadError ? 'Could not open this agent' : 'Loading'}
+          {t(loadError ? 'agentDetail.loadFailed' : 'agentDetail.loading')}
         </h2>
         {loadError && <p className="ck-sub ck-doctor-error">{loadError}</p>}
         <div className="ck-sheet-actions">
           <button type="button" className="ck-btn ck-btn--secondary" autoFocus onClick={onClose}>
-            Close
+            {t('agentDetail.close')}
           </button>
         </div>
       </Sheet>
@@ -168,7 +176,7 @@ export function AgentDetail({
       .add(id, true)
       .then(() => {
         setBusy(false);
-        changed({ tone: 'ok', text: `Added ${name}. Open it to sign in.` });
+        changed({ tone: 'ok', text: t('agentDetail.addedToast', { name }) });
       })
       .catch(fail);
   };
@@ -180,7 +188,7 @@ export function AgentDetail({
       .remove(id)
       .then(() => {
         setBusy(false);
-        changed({ tone: 'ok', text: `Removed ${name} from Potato Workspace. Settings > Agents can put it back for a while.` });
+        changed({ tone: 'ok', text: t('agentDetail.removedToast', { name }) });
       })
       .catch(fail);
   };
@@ -193,7 +201,7 @@ export function AgentDetail({
       .then((plan) => {
         setBusy(false);
         if (!plan.available || plan.steps.length !== 1) {
-          setError(plan.reason ?? 'This cannot be removed from here.');
+          setError(plan.reason ?? t('agentDetail.cannotRemove'));
           return;
         }
         setUninstallPlan(plan);
@@ -227,11 +235,11 @@ export function AgentDetail({
       {error && <p className="ck-sub ck-doctor-error">{error}</p>}
       {loadError && <p className="ck-sub ck-doctor-error">{loadError}</p>}
 
-      <Fact label="Vendor">{detail.vendor.name}</Fact>
-      <Fact label="Homepage">
+      <Fact label={t('agentDetail.vendor')}>{detail.vendor.name}</Fact>
+      <Fact label={t('agentDetail.homepage')}>
         <LinkButton url={detail.vendor.homepage} onOpen={openLink} />
       </Fact>
-      <Fact label="License">
+      <Fact label={t('agentDetail.license')}>
         {detail.vendor.license}
         {detail.vendor.license_url && (
           <>
@@ -241,29 +249,29 @@ export function AgentDetail({
         )}
       </Fact>
       {detail.vendor.terms_url && (
-        <Fact label="Terms">
+        <Fact label={t('agentDetail.terms')}>
           <LinkButton url={detail.vendor.terms_url} onOpen={openLink} />
         </Fact>
       )}
-      <Fact label="Sign in">
-        {detail.sign_in.summary} Sign-in happens in the agent's own pane. Potato Workspace never sees your password or key.
+      <Fact label={t('agentDetail.signIn')}>
+        {detail.sign_in.summary} {t('agentDetail.signInNote')}
       </Fact>
-      <Fact label="Chat">{chatWords(detail)}</Fact>
-      {detail.modes.length > 0 && <Fact label="Modes">{detail.modes.join(', ')}</Fact>}
-      <Fact label="Checked">
-        Last checked {detail.checked.date} on version {detail.checked.version}.
+      <Fact label={t('agentDetail.chat')}>{chatWords(detail)}</Fact>
+      {detail.modes.length > 0 && <Fact label={t('agentDetail.modes')}>{detail.modes.join(', ')}</Fact>}
+      <Fact label={t('agentDetail.checked')}>
+        {t('agentDetail.lastChecked', { date: detail.checked.date, version: detail.checked.version })}
         {detail.last_check &&
-          ` Our check: ${detail.last_check.passed} of ${detail.last_check.total} checks passed on version ${detail.last_check.version}.`}
+          ` ${t('agentDetail.ourCheck', { passed: detail.last_check.passed, total: detail.last_check.total, version: detail.last_check.version })}`}
       </Fact>
       {!detail.checked.windows_tested && <p className="ck-sub">{t('r21.sw.weHaveNotRun')}</p>}
       {detail.installed_version && <Fact label={t('r21.sw.installedVersion')}>{detail.installed_version}</Fact>}
       {detail.found_path_display && <Fact label={t('r21.sw.foundAt')}>{detail.found_path_display}</Fact>}
       {detail.status === 'deprecated' && (
-        <p className="ck-sub">This entry is no longer updated. Its replacement is {detail.replaced_by || 'not named yet'}.</p>
+        <p className="ck-sub">{t('agentDetail.deprecated', { name: detail.replaced_by || t('agentDetail.notNamed') })}</p>
       )}
       {detail.run_preview && (
         <>
-          <p className="ck-sub">When you open {name}, Potato Workspace starts it with this command:</p>
+          <p className="ck-sub">{t('agentDetail.runWith', { name })}</p>
           <code className="ck-doctor-cmd" data-testid="run-command">
             {detail.run_preview.join(' ')}
           </code>
@@ -273,15 +281,14 @@ export function AgentDetail({
       {view === 'remove' && (
         <>
           <p className="ck-sub">
-            Remove from Potato Workspace deletes Potato Workspace's file for {name} in your agents folder. The program stays on
-            this PC. You can put the file back from Settings &gt; Agents for a while.
+            {t('agentDetail.removeAsk', { name })}
           </p>
           <div className="ck-sheet-actions">
             <button type="button" className="ck-btn ck-btn--secondary" disabled={busy} onClick={() => setView('detail')}>
-              Cancel
+              {t('agentDetail.cancel')}
             </button>
             <button type="button" className="ck-btn ck-btn--primary" disabled={busy} onClick={removeFromList}>
-              Remove from Potato Workspace
+              {t('agentDetail.remove')}
             </button>
           </div>
         </>
@@ -294,8 +301,7 @@ export function AgentDetail({
             {uninstallPlan.steps[0]?.command}
           </code>
           <p className="ck-sub">
-            This removes the {name} program only. Sign-in data and sessions it kept are not removed. Potato Workspace's file
-            for {name} stays until you remove it.
+            {t('agentDetail.uninstallAsk', { name })}
           </p>
           <div className="ck-sheet-actions">
             <button
@@ -306,10 +312,10 @@ export function AgentDetail({
                 setView('detail');
               }}
             >
-              Cancel
+              {t('agentDetail.cancel')}
             </button>
             <button type="button" className="ck-btn ck-btn--primary" onClick={() => runUninstall(uninstallPlan)}>
-              Uninstall {name}
+              {t('agentDetail.uninstallName', { name })}
             </button>
           </div>
         </>
@@ -320,13 +326,11 @@ export function AgentDetail({
           {button.kind === 'install' && (
             <>
               <p className="ck-sub">
-                {detail.ambiguous_name
-                  ? 'Install runs the command in a window you can watch. Then you confirm the program it finds, and Potato Workspace adds it.'
-                  : `Install runs the command in a window you can watch. Then Potato Workspace adds ${name} to your list. This is a file in your agents folder.`}
+                {t(detail.ambiguous_name ? 'agentDetail.installAmbiguous' : 'agentDetail.installAbout', { name })}
               </p>
               <div className="ck-sheet-actions">
                 <button type="button" className="ck-btn ck-btn--primary" disabled={busy} onClick={() => setView('install')}>
-                  Install {name}
+                  {t('agentDetail.installName', { name })}
                 </button>
               </div>
             </>
@@ -335,12 +339,11 @@ export function AgentDetail({
           {button.kind === 'add' && detail.ambiguous_name && (
             <>
               <p className="ck-sub">
-                Potato Workspace found a program at {detail.found_path_display ?? 'this PC'}. Is it {name}? Press the button
-                only if it is.
+                {t('agentDetail.isIt', { path: detail.found_path_display ?? t('agentDetail.thisPc'), name })}
               </p>
               <div className="ck-sheet-actions">
                 <button type="button" className="ck-btn ck-btn--primary" disabled={busy} onClick={addToList}>
-                  Yes, add {name}
+                  {t('agentDetail.yesAdd', { name })}
                 </button>
               </div>
             </>
@@ -349,11 +352,11 @@ export function AgentDetail({
           {button.kind === 'add' && !detail.ambiguous_name && (
             <>
               <p className="ck-sub">
-                {name} is on this PC. Adding it makes a file in your agents folder. It does not change the program.
+                {t('agentDetail.onPc', { name })}
               </p>
               <div className="ck-sheet-actions">
                 <button type="button" className="ck-btn ck-btn--primary" disabled={busy} onClick={addToList}>
-                  Add to Potato Workspace
+                  {t('agentDetail.add')}
                 </button>
               </div>
             </>
@@ -361,10 +364,10 @@ export function AgentDetail({
 
           {button.kind === 'open' && (
             <>
-              <p className="ck-sub">Opens {name} in its own pane. Sign in there if it asks.</p>
+              <p className="ck-sub">{t('agentDetail.openAbout', { name })}</p>
               <div className="ck-sheet-actions">
                 <button type="button" className="ck-btn ck-btn--primary" onClick={() => onOpenAgent(id)}>
-                  Open {name}
+                  {t('agentDetail.openName', { name })}
                 </button>
               </div>
             </>
@@ -372,7 +375,7 @@ export function AgentDetail({
 
           {button.kind === 'howto' && (
             <p className="ck-sub">
-              Potato Workspace cannot install {name} from here. The vendor's page has the install steps:{' '}
+              {t('agentDetail.howto', { name })}{' '}
               <LinkButton url={detail.vendor.homepage} onOpen={openLink} />
             </p>
           )}
@@ -380,40 +383,40 @@ export function AgentDetail({
           {onCheck && detail.state === 'ready' && (
             <div className="ck-sheet-actions">
               <button type="button" className="ck-btn ck-btn--secondary" disabled={busy} onClick={() => onCheck(id)}>
-                Check it works
+                {t('agentDetail.check')}
               </button>
             </div>
           )}
 
           {onList && (
-            <p className="ck-sub">Remove from Potato Workspace deletes Potato Workspace's file for {name}. The program stays on this PC.</p>
+            <p className="ck-sub">{t('agentDetail.removeAbout', { name })}</p>
           )}
           {detail.uninstall.available && (
             <p className="ck-sub">
-              Uninstall the program removes {name} from this PC. Potato Workspace's file stays until you remove it.
+              {t('agentDetail.uninstallAbout', { name })}
             </p>
           )}
           {(onList || detail.uninstall.available) && (
             <div className="ck-sheet-actions">
               {onList && (
                 <button type="button" className="ck-btn ck-btn--secondary" disabled={busy} onClick={() => setView('remove')}>
-                  Remove from Potato Workspace
+                  {t('agentDetail.remove')}
                 </button>
               )}
               {detail.uninstall.available && (
                 <button type="button" className="ck-btn ck-btn--secondary" disabled={busy} onClick={askUninstall}>
-                  Uninstall the program
+                  {t('agentDetail.uninstall')}
                 </button>
               )}
             </div>
           )}
           {onList && !detail.uninstall.available && (
             <p className="ck-sub" data-testid="uninstall-unavailable">
-              {detail.uninstall.reason || 'Potato Workspace cannot remove this program from here.'}
+              {detail.uninstall.reason || t('agentDetail.cannotUninstall')}
             </p>
           )}
           {onList && !detail.uninstall.available && detail.uninstall.note && (
-            <p className="ck-sub">To remove the program: {detail.uninstall.note}</p>
+            <p className="ck-sub">{t('agentDetail.toRemove', { note: detail.uninstall.note })}</p>
           )}
         </>
       )}
@@ -421,7 +424,7 @@ export function AgentDetail({
       {view === 'detail' && (
         <div className="ck-sheet-actions">
           <button type="button" className="ck-btn ck-btn--secondary" disabled={busy} onClick={onClose}>
-            Close
+            {t('agentDetail.close')}
           </button>
         </div>
       )}

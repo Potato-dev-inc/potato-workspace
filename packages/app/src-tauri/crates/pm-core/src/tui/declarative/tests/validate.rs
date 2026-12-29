@@ -54,7 +54,7 @@ fn bad_id_pattern() {
 
 #[test]
 fn reserved_ids_and_code_profiles() {
-    for id in ["unknown", "all", "any", "auto", "default", "none", "shell", "claude", "cursor_agent"] {
+    for id in ["unknown", "all", "any", "auto", "default", "none", "shell", "opencode_native", "claude", "cursor_agent"] {
         let mut d = minimal();
         d.agent.id = id.into();
         has_at(&d, "AGENT_DEF_RESERVED_ID", "agent.id");

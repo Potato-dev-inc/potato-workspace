@@ -32,12 +32,11 @@ pub const ALIASES: &[(&str, &str)] = &[
     ("list_workers", "list_agents"),
     ("send_agent", "followup_task"),
     ("cancel_agent", "interrupt_agent"),
-    ("wait_for_model", "wait_for_panes"),
     ("wait_for_task", "wait_for_panes"),
     ("wait_for_worker", "wait_for_panes"),
 ];
 
-/// Callable but not listed by default: reconnect and ownership plumbing, OpenCode-specific tools,
+/// Callable but not listed by default: reconnect and ownership plumbing,
 /// the task board and locks, session-context and digest bookkeeping, and rarely used pane tools.
 const ADVANCED: &[&str] = &[
     // Reconnect / ownership handoff between coordinators.
@@ -45,14 +44,6 @@ const ADVANCED: &[&str] = &[
     "attach_agents",
     "release_lease",
     "transfer_agent",
-    // OpenCode-specific.
-    "reply_opencode_permission",
-    "reply_opencode_question",
-    "read_opencode_key_status",
-    "rotate_opencode_key",
-    "read_opencode_worker_status",
-    "read_opencode_messages",
-    "switch_agent_model",
     // Task board, locks, orchestrator and session bookkeeping.
     "create_task",
     "claim_task",

@@ -4,6 +4,7 @@ import type { StoreCard, StoreState } from '../../lib/agent-store';
 import type { AgentReadiness } from '../../lib/agentReadiness';
 import { licenseWords, primaryButton, tierWords } from '../../lib/agent-store-model';
 import { AgentLogo } from '../common/AgentLogo';
+import { t } from '../../i18n';
 import { DotSpinner, type DotSpinnerProps } from '../cockpit/DotSpinner';
 
 /** The glyph reuses the doctor's DotSpinner statics: check = ready, plus = needs you, cross = a problem. */
@@ -24,19 +25,19 @@ export function stateGlyph(state: StoreState): DotSpinnerProps['status'] {
 export function stateWords(state: StoreState): string {
   switch (state) {
     case 'ready':
-      return 'Ready';
+      return t('agentStore.state.ready');
     case 'found_on_pc':
-      return 'Found on this PC';
+      return t('agentStore.state.found');
     case 'added_no_program':
-      return 'Added, but the program is missing';
+      return t('agentStore.state.noProgram');
     case 'needs_review':
-      return 'Needs your review';
+      return t('agentStore.state.review');
     case 'own_version':
-      return 'You have your own version';
+      return t('agentStore.state.own');
     case 'unsupported':
-      return 'Not for this PC';
+      return t('agentStore.state.unsupported');
     default:
-      return 'Not installed';
+      return t('agentStore.state.none');
   }
 }
 

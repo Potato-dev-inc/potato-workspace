@@ -18016,16 +18016,16 @@ var StdioServerTransport = class {
   }
 };
 
-// ../integ2/packages/shared/dist/bridge-port.js
+// packages/shared/dist/bridge-port.js
 var import_promises = require("node:fs/promises");
 var import_node_os = require("node:os");
 var import_node_path = require("node:path");
 
-// ../integ2/packages/shared/dist/agents.js
+// packages/shared/dist/agents.js
 var AGENT_ID_PATTERN = /^[a-z][a-z0-9_]{1,31}$/;
-var AgentTypeSchema = external_exports.string().regex(AGENT_ID_PATTERN, "agent_type must match ^[a-z][a-z0-9_]{1,31}$");
+var AgentTypeSchema = external_exports.string().regex(AGENT_ID_PATTERN, "agent_type must match ^[a-z][a-z0-9_]{1,31}$").transform((id) => id === "opencode_native" ? "opencode" : id);
 
-// ../integ2/packages/shared/dist/protocol.js
+// packages/shared/dist/protocol.js
 var PaneStatusSchema = external_exports.enum(["running", "waiting_input", "error", "idle"]);
 var PanePlaceSchema = external_exports.object({
   kind: external_exports.string(),
@@ -18071,14 +18071,7 @@ var SpawnPaneRequestSchema = external_exports.object({
 });
 var WriteInputRequestSchema = external_exports.object({
   text: external_exports.string(),
-  append_newline: external_exports.boolean().default(true),
-  via_opencode_api: external_exports.boolean().optional(),
-  model_provider: external_exports.string().optional(),
-  model_id: external_exports.string().optional()
-});
-var SwitchModelRequestSchema = external_exports.object({
-  model_id: external_exports.string().min(1),
-  model_provider: external_exports.string().optional()
+  append_newline: external_exports.boolean().default(true)
 });
 var McpLogEntrySchema = external_exports.object({
   id: external_exports.string(),
@@ -18098,7 +18091,7 @@ var BRIDGE_PANE_HEADER = "X-Potato-Workspace-Pane";
 var BRIDGE_PANE_KEY_HEADER = "X-Potato-Workspace-Pane-Key";
 var BRIDGE_PANE_KEY_ENV = "POTATO_WORKSPACE_PANE_KEY";
 
-// ../integ2/packages/shared/dist/bridge-port.js
+// packages/shared/dist/bridge-port.js
 var APP_ID = "com.potatodev.workspace";
 function defaultAppDataBridgePortFile() {
   const home = (0, import_node_os.homedir)();
@@ -18315,7 +18308,7 @@ async function callWithTimeout(client, method, path, body, timeoutMs, externalSi
 var AGENT_TYPE_SCHEMA = {
   type: "string",
   pattern: "^[a-z][a-z0-9_]{1,31}$",
-  description: "Agent id, e.g. claude, codex, cursor_agent, opencode_native. The registered ids and what each supports are listed by GET /agents/types; an unregistered id fails with UNKNOWN_AGENT_TYPE (context.valid lists the accepted ids)."
+  description: "Agent id, e.g. claude, codex, cursor_agent, opencode. The registered ids and what each supports are listed by GET /agents/types; an unregistered id fails with UNKNOWN_AGENT_TYPE (context.valid lists the accepted ids)."
 };
 var FALLBACK_AGENT_TOOLS = [
   { name: "set_mode", description: "NOT a permission setting: only chooses which tools this connection lists (agent, shell, or both); it never changes what an agent may do. To change an agent's permission mode use followup_task permission_mode.", inputSchema: { type: "object", properties: { mode: { type: "string", enum: ["agent", "shell", "both"] } }, required: ["mode"] }, method: "POST", path: "/mcp/mode", visibility: { external_mcp: true } },
@@ -18381,7 +18374,7 @@ async function readRegistryTools(clientRef) {
   return tools;
 }
 
-// ../integ2/packages/shared/dist/schemas.js
+// packages/shared/dist/schemas.js
 var SettingsSchema = external_exports.object({
   anthropic_api_key: external_exports.string().optional(),
   openai_api_key: external_exports.string().optional(),
@@ -18533,9 +18526,9 @@ var SettingsSchema = external_exports.object({
   onboarding_agent: external_exports.string().optional(),
   /** Optional path to the librarian project indexer script (default scripts/project-indexer.py). */
   librarian_indexer_path: external_exports.string().optional(),
-  /** Default OpenCode provider for opencode_native API prompts (write_terminal_input). */
+  /** OpenCode model service used when a chat names no model. */
   opencode_model_provider: external_exports.string().optional(),
-  /** Default OpenCode model for opencode_native API prompts (write_terminal_input). */
+  /** OpenCode model used when a chat names no model. */
   opencode_model_id: external_exports.string().optional(),
   /** Settings > Agents > Helper agents: the model a helper runs on per agent id when the request names none. Absent: none. Rust reads it (agent_run_mode::helper_model). */
   helper_default_models: external_exports.record(external_exports.string().max(120)).optional(),
@@ -18543,7 +18536,7 @@ var SettingsSchema = external_exports.object({
   agent_default_models: external_exports.record(external_exports.string().max(120)).optional()
 });
 
-// ../integ2/packages/shared/dist/mobile-pairing.js
+// packages/shared/dist/mobile-pairing.js
 var PairingQrPayloadSchema = external_exports.object({
   v: external_exports.literal(1),
   /** PWA origin or `/bridge` base URL the phone should use. */
@@ -18597,7 +18590,7 @@ var PairingSessionInfoSchema = external_exports.object({
   bridge_url: external_exports.string().url()
 });
 
-// ../integ2/packages/shared/dist/orchestrator-panes.js
+// packages/shared/dist/orchestrator-panes.js
 var ORCHESTRATOR_PANE_PREFIX = "potato-workspace-orchestrator-";
 function isOrchestratorPaneId(paneId) {
   return paneId.startsWith(ORCHESTRATOR_PANE_PREFIX);
@@ -18769,14 +18762,10 @@ async function invokeRegistryTool(clientRef, name, args) {
       path = appendQuery(path, args, ["limit", "pane_id", "since_id", "types"]);
     } else if (name === "inspect_agent_model") {
       path = appendQuery(resolveRegistryPath(path, args), args, ["lines"]);
-    } else if (name === "read_opencode_messages") {
-      path = appendQuery(resolveRegistryPath(path, args), args, ["limit", "role"]);
     } else if (name === "agent_transcript") {
       path = appendQuery(resolveRegistryPath(path, args), args, ["project_path", "operation_id", "after"]);
     } else if (name === "list_agents" || name === "list_workers") {
       path = appendQuery(path, args, ["project_path", "mine_only", "active_only", "ended_within_ms", "detail"]);
-    } else if (name === "read_opencode_worker_status") {
-      path = appendQuery(path, args, ["pane_id", "worker_id"]);
     } else if (path.includes("{")) {
       path = resolveRegistryPath(path, args);
       path = appendQuery(path, args, ["lines"]);
@@ -18839,22 +18828,6 @@ async function routeToolCall(clientRef, name, args, extra) {
       text = JSON.stringify(model, null, 2);
       break;
     }
-    case "switch_agent_model": {
-      const a = args;
-      assertWorkerPaneTarget(a.pane_id);
-      const parsed = SwitchModelRequestSchema.parse({
-        model_id: a.model_id,
-        model_provider: a.model_provider
-      });
-      const result = await callWithRefresh(
-        clientRef,
-        "POST",
-        `/panes/${encodeURIComponent(a.pane_id)}/model`,
-        parsed
-      );
-      text = JSON.stringify(result, null, 2);
-      break;
-    }
     case "spawn_agent": {
       const parsed = SpawnPaneRequestSchema.parse(args);
       const forceNew = args?.force_new === true;
@@ -18892,10 +18865,7 @@ async function routeToolCall(clientRef, name, args, extra) {
       assertWorkerPaneTarget(a.pane_id);
       const result = await callWithRefresh(clientRef, "POST", `/panes/${encodeURIComponent(a.pane_id)}/input`, {
         text: a.text,
-        append_newline: parsed.append_newline,
-        via_opencode_api: parsed.via_opencode_api ?? true,
-        ...parsed.model_provider ? { model_provider: parsed.model_provider } : {},
-        ...parsed.model_id ? { model_id: parsed.model_id } : {}
+        append_newline: parsed.append_newline
       });
       text = JSON.stringify(result, null, 2);
       break;

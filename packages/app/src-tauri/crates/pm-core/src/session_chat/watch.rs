@@ -12,7 +12,6 @@ use std::time::{Duration, Instant};
 use chrono::{DateTime, Local};
 use parking_lot::Mutex;
 
-use super::api::{ApiEndpoint, ApiFollower, ChatFrom, SessionApi};
 use super::claims::Claims;
 use super::items::read_lines;
 use super::model::ChatItem;
@@ -33,7 +32,7 @@ pub trait Sink: Send + Sync {
     fn send(&self, pane_id: &str, items: Vec<ChatItem>, reset: bool);
     /// What a pane with nothing to show is waiting for changed (`None`: it is not waiting any more).
     fn waiting(&self, _pane_id: &str, _waiting_for: Option<&str>) {}
-    /// Where a pane's chat is read from changed (`ChatFrom::name`): the API stopped answering, or answers again.
+    /// Where a pane's chat is read from changed (`Reader::source`).
     fn source(&self, _pane_id: &str, _source: &str) {}
 }
 
@@ -52,10 +51,6 @@ pub trait PaneLookup: Send + Sync {
     fn screen(&self, _pane_id: &str, _known: Option<u64>) -> Option<ScreenRead> {
         None
     }
-    /// Where the pane's agent serves its session API (`None`: it does not, or not yet).
-    fn api(&self, _pane_id: &str) -> Option<ApiEndpoint> {
-        None
-    }
     /// The agent session ids every other pane is pinned to (from their hooks): a file named after one of them is
     /// that pane's conversation, never this pane's.
     fn other_sessions(&self, _pane_id: &str) -> Vec<String> {
@@ -69,8 +64,6 @@ pub struct Tuning {
     pub poll: Duration,
     /// How often a pane's screen is looked at (the chat read from the screen).
     pub screen_poll: Duration,
-    /// How often the agent's session API is asked (the whole conversation, so not as often as a file).
-    pub api_poll: Duration,
     /// How often a pushed chat (`pushed`) is asked what is new. Short: streamed text should not stutter.
     pub pushed_poll: Duration,
     /// How often the pane's file is looked for again (to find it, and to follow a switch).
@@ -80,7 +73,7 @@ pub struct Tuning {
 
 impl Default for Tuning {
     fn default() -> Self {
-        Tuning { poll: Duration::from_millis(400), screen_poll: Duration::from_millis(700), api_poll: Duration::from_secs(1), pushed_poll: Duration::from_millis(120), relocate: Duration::from_secs(1), max_items: MAX_ITEMS }
+        Tuning { poll: Duration::from_millis(400), screen_poll: Duration::from_millis(700), pushed_poll: Duration::from_millis(120), relocate: Duration::from_secs(1), max_items: MAX_ITEMS }
     }
 }
 
@@ -277,12 +270,10 @@ impl PushedFollower {
     }
 }
 
-/// What a pane's chat is read from: its session file, its screen, or the agent's session API (the screen while the
-/// API does not answer), or a protocol that pushes it.
+/// What a pane's chat is read from: its session file, its screen, or a protocol that pushes it.
 enum Reader {
     File(Follower),
     Screen(ScreenFollower),
-    Api(ApiFollower),
     /// The screen until the session file has something to show, then the file.
     ScreenFirst(ScreenFirstFollower),
     /// The agent pushes the conversation (the ACP lane).
@@ -299,7 +290,6 @@ impl Reader {
                 Some(follower.step(&facts, now, relocate))
             }
             Reader::Screen(follower) => follower.step(panes, pane_id),
-            Reader::Api(follower) => follower.step(panes, pane_id),
             Reader::ScreenFirst(follower) => follower.step(panes, pane_id, now, relocate),
             Reader::Pushed(follower) => follower.step(),
         }
@@ -310,18 +300,17 @@ impl Reader {
         match self {
             Reader::File(follower) => follower.file().map(PathBuf::from),
             Reader::ScreenFirst(follower) => follower.file_now().map(PathBuf::from),
-            Reader::Screen(_) | Reader::Api(_) | Reader::Pushed(_) => None,
+            Reader::Screen(_) | Reader::Pushed(_) => None,
         }
     }
 
-    /// Where the items come from now: `"file"`, `"screen"`, `"api"` or `"acp"`.
+    /// Where the items come from now: `"file"`, `"screen"` or `"acp"`.
     fn source(&self) -> &'static str {
         match self {
             Reader::File(_) => "file",
-            Reader::Screen(_) => ChatFrom::Screen.name(),
-            Reader::Api(follower) => follower.from().name(),
+            Reader::Screen(_) => "screen",
             Reader::ScreenFirst(follower) if follower.on_file() => "file",
-            Reader::ScreenFirst(_) => ChatFrom::Screen.name(),
+            Reader::ScreenFirst(_) => "screen",
             Reader::Pushed(_) => "acp",
         }
     }
@@ -330,7 +319,6 @@ impl Reader {
         match self {
             Reader::File(follower) => Some(follower.waiting(&panes.facts(pane_id)?)),
             Reader::Screen(follower) => Some(follower.waiting()),
-            Reader::Api(follower) => Some(follower.waiting()),
             Reader::ScreenFirst(follower) => follower.waiting(panes, pane_id),
             Reader::Pushed(follower) => Some(follower.source.waiting()),
         }
@@ -340,10 +328,6 @@ impl Reader {
         match self {
             Reader::File(_) => tuning.poll,
             Reader::Screen(_) => tuning.screen_poll,
-            Reader::Api(follower) => match follower.from() {
-                ChatFrom::Api => tuning.api_poll,
-                ChatFrom::Screen => tuning.screen_poll,
-            },
             Reader::ScreenFirst(follower) if follower.on_file() => tuning.poll,
             Reader::ScreenFirst(_) => tuning.screen_poll,
             Reader::Pushed(_) => tuning.pushed_poll,
@@ -450,12 +434,6 @@ impl Watchers {
         self.open_reader(pane_id, hold.into(), Reader::File(Follower::claiming(source, pane_id, self.claims.clone())))
     }
 
-    /// As `open`, for an agent that serves its session over an API: the chat is read from there, and from the
-    /// pane's screen while the API does not answer.
-    pub fn open_api<'a>(&self, pane_id: &str, hold: impl Into<Hold<'a>>, api: &'static dyn SessionApi, agent_type: &str) -> Vec<ChatItem> {
-        self.open_reader(pane_id, hold.into(), Reader::Api(ApiFollower::new(api, agent_type)))
-    }
-
     /// As `open`, for an agent whose file may never be found: the chat is read from the pane's screen until the file
     /// has something to show, and from the file after that.
     pub fn open_screen_first<'a>(&self, pane_id: &str, hold: impl Into<Hold<'a>>, source: &'static dyn SessionSource, agent_type: &str) -> Vec<ChatItem> {
@@ -515,7 +493,7 @@ impl Watchers {
         snapshot
     }
 
-    /// Where the open pane's items come from now (`"file"`, `"screen"` or `"api"`); `None` when it is not open.
+    /// Where the open pane's items come from now (`"file"` or `"screen"`); `None` when it is not open.
     pub fn source_of(&self, pane_id: &str) -> Option<&'static str> {
         self.open.lock().get(pane_id).map(|watch| *watch.source.lock())
     }

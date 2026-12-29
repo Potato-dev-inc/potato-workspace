@@ -3,7 +3,7 @@
 // `reply`: give the chat a message box (the Cockpit's Chat tab does); `blockedReason` switches the box off.
 import { ChatPaneContext } from './ChatPane';
 import { ChatAnswerContext } from './chatAnswer';
-import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { leavePane, setActivePane } from '../../lib/ipc-guard';
 import { keepGoingContinue, keepGoingTargetKey, keepGoingTargets } from '../../lib/keep-going';
 import { openSettingsAt, SETUP_CHECK_ROW_ID } from '../../lib/openSettingsAt';
@@ -16,7 +16,12 @@ import { pickFiles } from '../../lib/attachFiles';
 import { usePendingBubbles } from '../../hooks/usePendingBubbles';
 import { useSessionChat } from '../../hooks/useSessionChat';
 import { useSlashCommands } from '../../lib/slashCommands';
+import { openAddProvider, opensAddProvider } from '../../lib/addProvider';
 import { desktopDraft } from '../../lib/chatMore';
+import { openSignInAgain } from '../../lib/agentSignIn';
+import { openApiKey, takesApiKey } from '../../lib/apiKeyWay';
+import { chatCommand, onThisPc } from '../../lib/chatCommands';
+import { openAgentPage } from '../settings/agents/agentTarget';
 import { lastRequestText } from '../../lib/acpChat';
 import { BranchSheet } from '../cockpit/BranchSheet';
 import { BranchBanner } from './BranchBanner';
@@ -69,7 +74,9 @@ export interface ChatReply {
  * Only asked while the newest turn ended that way. Null while unknown, when none is set up, or when the pane cannot
  * hand over (the command rejects).
  */
-function useKeepGoingOffer(paneId: string, wanted: boolean): EndingActions['keepGoing'] {
+function useKeepGoingOffer(paneId: string, wanted: boolean, onSwitchAgent?: (agentId: string) => void): EndingActions['keepGoing'] {
+  const switchRef = useRef(onSwitchAgent);
+  switchRef.current = onSwitchAgent;
   const [offer, setOffer] = useState<EndingActions['keepGoing']>(null);
   useEffect(() => {
     if (!wanted) {
@@ -86,6 +93,7 @@ function useKeepGoingOffer(paneId: string, wanted: boolean): EndingActions['keep
             ? {
                 label: ready.label,
                 run: () =>
+                  switchRef.current ? Promise.resolve(switchRef.current(ready.target.agent_id)).then(() => null) :
                   keepGoingContinue(paneId, keepGoingTargetKey(ready.target), false).then(
                     () => null,
                     (err: unknown) => plainKeepGoingError(err, 'Could not move the task. Try again.'),
@@ -149,7 +157,7 @@ export interface ScreenAsk {
   answerable?: string | null;
 }
 
-export function SessionChatPanel({ paneId, dock, reply, emptyNote, onOpenPane, screenAsk, helpers, crew, slashCommands, slashAgent, slashWaiting = false, sessionReady = false, taskNotSent = false, onWarm, composerTop, headerSlot, move, chatTitle, onUseLend }: { /** A far chat on a sign-in that ended while this PC lends that PC the agent: start it again on the lend (the last message waits in the new box). */ onUseLend?: (kept: string) => Promise<string | null>; /** The chat's own name, which heads a saved page. */ chatTitle?: string; /** "Move to…": the menu entry, the note under the banners and the sheet (the pane view owns them). */ move?: ChatMove; paneId: string; /** A place in the pane's header for the view switch and the chat buttons (the chat then draws no header row). */ headerSlot?: { el: HTMLElement; compact: boolean }; dock?: ReactNode; reply?: ChatReply; emptyNote?: ReactNode; onOpenPane?: (paneId: string) => void; screenAsk?: ScreenAsk; /** The helpers this pane started through Potato Workspace (rows in the turn they began in). */ helpers?: readonly ChatHelper[]; /** The crew chip, pinned at the top of the chat (agents this chat started). */ crew?: ReactNode; /** A chat session over ACP: the agent's slash commands for the message box (typing "/" opens a menu). */ slashCommands?: readonly AcpCommand[]; /** A chat session over ACP: its agent's id. With it the "/" menu keeps the agent's last list per adapter version and always offers the app's own commands. */ slashAgent?: string; /** The agent's session is still starting (the menu says "Loading commands" until its list comes). */ slashWaiting?: boolean; /** A chat session over ACP whose agent is up and waiting (nothing was said yet): the empty view says it is ready. */ sessionReady?: boolean; /** The chat's first task was held for a yes and never sent: the empty view says so. */ taskNotSent?: boolean; /** The message box got the focus. */ onWarm?: () => void; /** Drawn right above the message box (a chat session's settings chips). */ composerTop?: ReactNode }) {
+export function SessionChatPanel({ paneId, dock, reply, emptyNote, onOpenPane, screenAsk, helpers, crew, slashCommands, slashAgent, slashWaiting = false, sessionReady = false, taskNotSent = false, onWarm, composerTop, headerSlot, move, chatTitle, onUseLend, slashAgentName, onNewChat, onSwitchAgent }: { /** The agent's name ("Claude"), for sentences. */ slashAgentName?: string; /** "/clear" and "/new": a new chat of this agent in the same folder. */ onNewChat?: () => Promise<unknown>; /** "Keep going with X" from a chat: a linked chat of that agent takes over with the notes. Absent: the terminal hand-over. */ onSwitchAgent?: (agentId: string) => void; /** A far chat on a sign-in that ended while this PC lends that PC the agent: start it again on the lend (the last message waits in the new box). */ onUseLend?: (kept: string) => Promise<string | null>; /** The chat's own name, which heads a saved page. */ chatTitle?: string; /** "Move to…": the menu entry, the note under the banners and the sheet (the pane view owns them). */ move?: ChatMove; paneId: string; /** A place in the pane's header for the view switch and the chat buttons (the chat then draws no header row). */ headerSlot?: { el: HTMLElement; compact: boolean }; dock?: ReactNode; reply?: ChatReply; emptyNote?: ReactNode; onOpenPane?: (paneId: string) => void; screenAsk?: ScreenAsk; /** The helpers this pane started through Potato Workspace (rows in the turn they began in). */ helpers?: readonly ChatHelper[]; /** The crew chip, pinned at the top of the chat (agents this chat started). */ crew?: ReactNode; /** A chat session over ACP: the agent's slash commands for the message box (typing "/" opens a menu). */ slashCommands?: readonly AcpCommand[]; /** A chat session over ACP: its agent's id. With it the "/" menu keeps the agent's last list per adapter version and always offers the app's own commands. */ slashAgent?: string; /** The agent's session is still starting (the menu says "Loading commands" until its list comes). */ slashWaiting?: boolean; /** A chat session over ACP whose agent is up and waiting (nothing was said yet): the empty view says it is ready. */ sessionReady?: boolean; /** The chat's first task was held for a yes and never sent: the empty view says so. */ taskNotSent?: boolean; /** The message box got the focus. */ onWarm?: () => void; /** Drawn right above the message box (a chat session's settings chips). */ composerTop?: ReactNode }) {
   // The chat on screen: reads queued for the one just left are dropped before they reach the desktop (lib/ipc-guard.ts).
   useLayoutEffect(() => {
     setActivePane(paneId);
@@ -165,6 +173,30 @@ export function SessionChatPanel({ paneId, dock, reply, emptyNote, onOpenPane, s
   const host = useHost();
   const transport = useMemo(() => paneOutboxTransport(host), [host]);
   const outbox = usePaneOutbox(transport, paneId, !!reply);
+  // OpenCode's "connect a provider" is a screen of its terminal: here it opens the app's own form (this PC's OpenCode only).
+  const send: typeof outbox.send = (text, ...rest) => (slashAgent && opensAddProvider(slashAgent, host, text) ? (openAddProvider(), Promise.resolve(null)) : (command(text) ?? outbox.send(text, ...rest)));
+  // A command of the agent's terminal (lib/chatCommands.ts). The app's own doings are for a chat that runs on this PC.
+  const agentName = slashAgentName ?? slashAgent ?? '';
+  const command = (text: string): Promise<string | null> | null => {
+    if (!slashAgent || !onThisPc(host)) return null;
+    switch (chatCommand(text, slashCommands ?? [])) {
+      case 'signIn':
+        if (slashAgent === 'opencode') return null;
+        openSignInAgain({ agentId: slashAgent, label: agentName });
+        return Promise.resolve(null);
+      case 'signOut':
+        openAgentPage(slashAgent);
+        return Promise.resolve(null);
+      case 'newChat':
+        return onNewChat ? onNewChat().then(() => null) : null;
+      case 'pickers':
+        return Promise.resolve(t('chat.cmd.pickers'));
+      case 'terminalOnly':
+        return Promise.resolve(t('chat.cmd.terminalOnly', { command: text.trim(), agent: agentName }));
+      default:
+        return null;
+    }
+  };
   const userTexts = useMemo(() => chat.turns.flatMap((turn) => (turn.user ? [turn.user.text] : [])), [chat.turns]);
   const { bubbles, hide } = usePendingBubbles(outbox.messages, userTexts);
   const side = useSideQuestion(paneId, chat.turns);
@@ -192,7 +224,7 @@ export function SessionChatPanel({ paneId, dock, reply, emptyNote, onOpenPane, s
   const draft = restored && restored.paneId === paneId ? restored : pointDraft;
   // The buttons on the newest turn's ending line.
   const newest = chat.turns[chat.turns.length - 1];
-  const keepGoing = useKeepGoingOffer(paneId, hasChat && !!reply && newest?.ending?.reason === 'usage_limit');
+  const keepGoing = useKeepGoingOffer(paneId, hasChat && !!reply && newest?.ending?.reason === 'usage_limit', onSwitchAgent);
   // Changes when a turn starts, ends or a line is added to the newest one: the cue to ask again about the project's day.
   const budgetFree = useBudgetFree(paneId, bubbles.some(isBudgetHeld));
   const turnSignal = `${chat.turns.length}:${newest?.steps.length ?? 0}:${newest?.end?.id ?? ''}`;
@@ -210,6 +242,7 @@ export function SessionChatPanel({ paneId, dock, reply, emptyNote, onOpenPane, s
         // The last thing the person said, not the newest turn's: a far chat can end with a line (a late tool, a note) that has no message of its own.
         onRetry: reply && lastSent.trim() ? () => outbox.send(lastSent) : undefined,
         onSignIn: lent ? (lent.mine ? () => openConnect('lending') : undefined) : () => openSettingsAt('agents', SETUP_CHECK_ROW_ID),
+        onFixKey: slashAgent && onThisPc(host) ? () => (takesApiKey(slashAgent) ? openApiKey(slashAgent) : openAgentPage(slashAgent)) : undefined,
         onUseLend: onUseLend && !lent ? () => onUseLend(lastSent) : undefined,
         keepGoing,
       }
@@ -272,7 +305,7 @@ export function SessionChatPanel({ paneId, dock, reply, emptyNote, onOpenPane, s
         }
         pending={reply ? <><PendingMessages messages={bubbles} onCancel={outbox.cancel} onHold={outbox.hold} onEdit={outbox.edit} onHide={hide} onSendNow={reply.onInterrupt} onRetry={outbox.send} onStartFresh={reply.onInterrupt} budgetFree={budgetFree} />{reply.running && reply.status && <LiveStatusLine status={reply.status} />}</> : undefined}
         composer={reply ? (
-          <ChatComposer onSend={outbox.send} blockedReason={takeover.helper ? t('standby.locked') : reply.blockedReason} draftKey={paneId} remoteDraft={remoteDraft} draft={draft} slashCommands={menu} slashLoading={!!slashAgent && slash.loading} onWarm={slashAgent ? onWarm : undefined} toolbar={composerTop} running={reply.running} onStop={reply.onStop} status={reply.status} attachFiles={pickFiles} contextUsage={contextReading} history={userTexts} footnote={branch ? <>{t('r9.lands')}<span className="ck-chat-where-branch">{branch}</span></> : undefined} />
+          <ChatComposer onSend={send} blockedReason={takeover.helper ? t('standby.locked') : reply.blockedReason} draftKey={paneId} remoteDraft={remoteDraft} draft={draft} slashCommands={menu} slashLoading={!!slashAgent && slash.loading} onWarm={slashAgent ? onWarm : undefined} toolbar={composerTop} running={reply.running} onStop={reply.onStop} status={reply.status} attachFiles={pickFiles} contextUsage={contextReading} history={userTexts} footnote={branch ? <>{t('r9.lands')}<span className="ck-chat-where-branch">{branch}</span></> : undefined} />
         ) : undefined}
       />
       {move?.sheet}

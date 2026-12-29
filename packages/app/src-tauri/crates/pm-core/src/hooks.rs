@@ -15,9 +15,8 @@ use crate::acp::conversations::Conversations;
 use crate::acp::journal::Page;
 use crate::acp::record::CopyLink;
 use crate::agent_run_mode::started_as::StartedAgentTypes;
-use crate::opencode::OpenCodeModelRef;
 use crate::capacity_proxy::BorrowedChat;
-use crate::pty::registry::{PaneRegistry, SpawnPaneArgs};
+use crate::pty::registry::PaneRegistry;
 use crate::questions::Question;
 use crate::standby::config::StandbyConfig;
 use crate::ssh::model::SshHost;
@@ -110,13 +109,6 @@ pub trait EngineHooks: Send + Sync {
     fn prompt_watch(&self, _pane_id: &str, _agent_type: &str, _registry: &Arc<Mutex<PaneRegistry>>) -> Option<Box<dyn PromptWatch>> {
         None
     }
-    /// OpenCode's own screen (serve + attach): start it / type into it. Not on a machine without the app.
-    fn opencode_spawn_native(&self, _registry: &Arc<Mutex<PaneRegistry>>, _args: SpawnPaneArgs) -> Result<String, String> {
-        Err("OpenCode's own screen is not available on this computer yet.".to_string())
-    }
-    fn opencode_write_native_input(&self, _registry: &Arc<Mutex<PaneRegistry>>, _pane_id: &str, _text: &str, _model: Option<&OpenCodeModelRef>) -> Result<(), String> {
-        Err("OpenCode's own screen is not available on this computer yet.".to_string())
-    }
     /// Settings > Agents: one helper type or two; whether helpers close with their agent.
     fn started_agent_types(&self) -> StartedAgentTypes {
         StartedAgentTypes::One
@@ -190,6 +182,11 @@ pub trait EngineHooks: Send + Sync {
     fn mcp_chat_default_servers(&self) -> Vec<serde_json::Value> {
         Vec::new()
     }
+    /// The person's "Tools for every agent" for a chat in `cwd` on this PC, in the session-call shape. They hold real keys: for the
+    /// session call only, never for a config, a log or the UI.
+    fn chat_shared_tools(&self, _cwd: &std::path::Path) -> Vec<serde_json::Value> {
+        Vec::new()
+    }
     /// A chat's history will be sent again from the replay (the chat starts its record over).
     fn chat_history_will_be_replayed(&self, _conversation: &str) {}
     /// The one plain sentence for a chat that did not start.
@@ -245,6 +242,9 @@ pub trait EngineHooks: Send + Sync {
     /// A task handed over to another agent: a turn of its chat ended / the chat is gone.
     fn handover_turn_ended_soon(&self, _pane_id: &str) {}
     fn handover_forget(&self, _pane_id: &str) {}
+    /// A chat the person started stopped at its agent's usage limit (`words`: how the chat says it), and the chat went on or closed.
+    fn chat_at_usage_limit(&self, _pane_id: &str, _words: &str) {}
+    fn chat_past_usage_limit(&self, _pane_id: &str) {}
     /// "Work on a copy" of a project (worktree or trial copy): make it, release one nobody changed, sweep the ones of closed chats.
     fn chat_copy_make(&self, _project: &std::path::Path, _store: &std::path::Path) -> Result<ChatCopy, StartError> {
         Err(StartError { code: "ACP_COPY_FAILED", message: "Working on a copy is not available on this computer yet.".to_string(), fallback: false })

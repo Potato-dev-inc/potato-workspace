@@ -42,7 +42,7 @@ const AGENTS = [
   { id: 'claude', label: 'Claude', state: 'unchecked', installed: true, version: '2.1.4 (Claude Code)', reason: 'Installed.', install_hint: null, login_hint: null, can_test: true },
   { id: 'codex', label: 'Codex', state: 'unchecked', installed: true, version: 'codex-cli 0.162.1', reason: 'Installed.', install_hint: null, login_hint: null, can_test: true },
   { id: 'cursor_agent', label: 'Cursor', state: 'not_installed', installed: false, version: null, reason: 'Not installed on this computer.', install_hint: 'winget install Cursor.Agent', login_hint: null, can_test: false },
-  { id: 'opencode', label: 'OpenCode', state: 'not_installed', installed: false, version: null, reason: 'Not installed on this computer.', install_hint: 'winget install SST.opencode', login_hint: null, can_test: false },
+  { id: 'opencode', label: 'OpenCode', state: 'not_installed', installed: false, version: null, reason: 'Not installed on this computer.', install_hint: 'winget install Anomaly.OpenCode', login_hint: null, can_test: false },
 ];
 
 /** The plan of the agent pack for Claude Code and Codex, with the connection added or not. */

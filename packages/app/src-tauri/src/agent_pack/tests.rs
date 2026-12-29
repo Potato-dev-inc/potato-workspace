@@ -108,7 +108,7 @@ fn seed(home: &Path, rel: &str, text: &str) {
 fn builtin_agents_declare_where_skills_and_mcp_live() {
     let _serial = crate::tui::registry::test_serial();
     let home = temp("decl");
-    for id in ["claude", "codex", "cursor_agent", "opencode", "opencode_native"] {
+    for id in ["claude", "codex", "cursor_agent", "opencode"] {
         let s = spec(id, true);
         let dir = s.skills.as_ref().unwrap_or_else(|| panic!("{id} declares a skills folder")).dir.clone();
         assert!(crate::mcp_install::declarative::resolve_config_path(&dir, &home, None).is_ok(), "{id}: {dir}");
@@ -164,7 +164,7 @@ fn undo_restores_the_originals_byte_for_byte() {
     }
     // A skill of the user's own at one of our paths: replaced on apply, restored on undo.
     seed(&home, ".claude/skills/potato-workspace/SKILL.md", "---\nname: potato-workspace\ndescription: mine\n---\nMy own notes.\n");
-    let agents: Vec<AgentSpec> = ["claude", "codex", "cursor_agent", "opencode", "opencode_native"].iter().map(|id| spec(id, true)).collect();
+    let agents: Vec<AgentSpec> = ["claude", "codex", "cursor_agent", "opencode"].iter().map(|id| spec(id, true)).collect();
     let e = env(agents, &home);
     let original = tree(&home);
 
@@ -235,18 +235,17 @@ fn undo_says_so_when_the_user_broke_the_config_since_and_keeps_the_record() {
 fn agents_that_read_one_folder_share_one_write() {
     let _serial = crate::tui::registry::test_serial();
     let home = temp("shared");
-    let agents = vec![spec("codex", true), spec("opencode", true), spec("opencode_native", true)];
+    let agents = vec![spec("codex", true), spec("opencode", true)];
     let e = env(agents, &home);
     let v = service::call(&e, "apply").unwrap();
     let rows = v["agents"].as_array().unwrap();
-    assert_eq!(rows.len(), 3);
+    assert_eq!(rows.len(), 2);
     for r in rows {
         assert_eq!(r["skills"]["path"], rows[0]["skills"]["path"], "one skills folder");
         assert!(!r["skills"]["shared_with"].as_array().unwrap().is_empty());
     }
-    // 4 skill files + the MCP entry of codex + the MCP entry of the OpenCode file (shared by two agents).
+    // 4 skill files + the MCP entry of codex + the MCP entry of OpenCode.
     assert_eq!(v["recorded"], 6);
-    assert_eq!(rows[1]["mcp"]["path"], rows[2]["mcp"]["path"], "the two OpenCode profiles share a config file");
 }
 
 #[test]
@@ -342,7 +341,7 @@ const TAUGHT: &[(&str, &[&str])] = &[
 ];
 
 /// Tools another lead is hiding from the list: the pack must not teach them.
-const ALIASES: &[&str] = &["list_workers", "send_agent", "wait_for_model", "wait_for_task", "wait_for_worker", "cancel_agent"];
+const ALIASES: &[&str] = &["list_workers", "send_agent", "wait_for_task", "wait_for_worker", "cancel_agent"];
 
 
 fn pack_texts() -> Vec<(String, String)> {

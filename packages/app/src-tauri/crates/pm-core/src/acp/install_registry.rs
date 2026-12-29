@@ -99,8 +99,19 @@ pub fn install(choice: &Choice, registry_id: &str, version: &str, host: &dyn Hos
 fn install_npx(adapters: &Path, folder: &str, registry_id: &str, package: &str, version: &str, host: &dyn HostEnv, runner: &dyn Runner, on_line: &mut dyn FnMut(&str)) -> Result<Installed, InstallError> {
     let npm = runner.find_npm().ok_or(InstallError::NodeMissing)?;
     let dir = adapters.join(folder);
-    move_dir_away(&dir, host)?;
-    std::fs::create_dir_all(&dir).map_err(|e| InstallError::Io(format!("{}: {e}", dir.display())))?;
+    let old = move_dir_away(&dir, host)?;
+    let done = install_npx_in(&dir, adapters, registry_id, package, version, &npm, runner, on_line);
+    // A download that failed or was stopped leaves the chat that worked before as it was.
+    if let (Err(_), Some(old)) = (&done, old) {
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::rename(old, &dir);
+    }
+    done
+}
+
+#[allow(clippy::too_many_arguments)]
+fn install_npx_in(dir: &Path, adapters: &Path, registry_id: &str, package: &str, version: &str, npm: &Path, runner: &dyn Runner, on_line: &mut dyn FnMut(&str)) -> Result<Installed, InstallError> {
+    std::fs::create_dir_all(dir).map_err(|e| InstallError::Io(format!("{}: {e}", dir.display())))?;
     let manifest = dir.join("package.json");
     crate::write_atomic::write_atomic(&manifest, package_json(&marker_name(registry_id), "0.0.0", Some((package, version))).as_bytes()).map_err(|e| InstallError::Io(format!("{}: {e}", manifest.display())))?;
     on_line(&format!("Downloading {package} {version}..."));
@@ -117,7 +128,7 @@ fn install_npx(adapters: &Path, folder: &str, registry_id: &str, package: &str, 
         }
         on_line(&line);
     };
-    let outcome = runner.run(&npm, &args, &dir, &mut seen);
+    let outcome = runner.run(npm, &args, dir, &mut seen);
     let tail_text = tail.iter().rev().take(3).rev().cloned().collect::<Vec<_>>().join(" | ");
     match outcome {
         Err(why) => return Err(InstallError::Npm { code: None, tail: why }),

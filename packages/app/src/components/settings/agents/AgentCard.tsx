@@ -6,6 +6,7 @@ import { useT } from '../../../i18n';
 import { accountsFor, tauriAccountsApi, type Account, type AccountsApi } from '../../../lib/accounts';
 import { terminalOnly } from '../../../lib/agentCaps';
 import { desktopAgentSignIn, signInFor, signedInNow } from '../../../lib/agentSignIn';
+import { openApiKey, takesApiKey } from '../../../lib/apiKeyWay';
 import type { Host } from '../../../lib/host/host';
 import type { ChatSignIn } from '../../../lib/chatMore';
 import { errorSentence } from '../../../lib/sayError';
@@ -13,7 +14,7 @@ import { loadSettings } from '../../../lib/settings';
 import { headline, windowName, requestUsageRefresh, loginReadsOn, usageApi, type UsageApi, type UsageRow } from '../../../lib/usage';
 import { AgentLogo } from '../../common/AgentLogo';
 import { Btn, Note } from '../settings-ui';
-import { openAddAgentWith } from './agentTarget';
+import { openInstall } from './agentTarget';
 import { CapChips } from './CapChips';
 import { CardSignIn } from './CardSignIn';
 import { forgetTest } from '../../../lib/setup-checks/test-memory';
@@ -206,6 +207,11 @@ export function AgentCard({
 
   // One sign button: Sign out only when signed in (the extra account's state when there is one, else the agent's own login).
   const signedIn = account ? accountState === 'signed_in' : own === 'in';
+  /** Its main login is not used: there is nothing to sign out of here. */
+  const onWay = !account && !!standing.way;
+  const canKey = apis.logins === defaultCardApis.logins && takesApiKey(row.id);
+  // Beside "Signed in" (the agent's own), a bare "Sign in" would not say which one it means.
+  const signInWord = account ? t('agentCard.signInAs', { account: account.label }) : t('agentList.step.signin');
   const signOutOff = busy || (!account && !ownOut);
   const stateWords = accountState === 'signed_in' ? ` · ${t('accounts.stateIn')}` : accountState === 'signed_out' ? ` · ${t('accounts.stateOut')}` : '';
   return (
@@ -230,13 +236,13 @@ export function AgentCard({
           <div>
             <dt>{t('agentCard.signIn')}</dt>
             <dd data-testid={`card-state-${row.id}`} data-state={own}>
-              {t(own === 'in' ? 'agentCard.signedIn' : own === 'out' ? 'agentCard.signedOut' : 'agentCard.cantTell')}
+              {standing.way ? standing.label : t(own === 'in' ? 'agentCard.signedIn' : own === 'out' ? 'agentCard.signedOut' : standing.optional ? 'agentCard.notNeeded' : 'agentCard.cantTell')}
               {standing.detail ? <small className="ag-card-state-why">{standing.detail}</small> : null}
             </dd>
           </div>
           <div>
             <dt>{t('agentCard.account')}</dt>
-            <dd data-testid={`card-account-${row.id}`}>{account ? `${account.label}${stateWords}` : t('agentCard.ownSignIn')}</dd>
+            <dd data-testid={`card-account-${row.id}`}>{standing.way && !account ? standing.label : account ? `${account.label}${stateWords}` : t('agentCard.ownSignIn')}</dd>
           </div>
           {window0 && (
             <div>
@@ -253,7 +259,7 @@ export function AgentCard({
       )}
       <div className="ag-card-actions">
         {standing.state === 'not_installed' ? (
-          <Btn small className="ag-step" aria-label={t('agentList.stepAria', { step: t('agentList.step.install'), label: row.label })} onClick={() => openAddAgentWith(row.label)}>
+          <Btn small className="ag-step" aria-label={t('agentList.stepAria', { step: t('agentList.step.install'), label: row.label })} onClick={() => openInstall(row.id, row.label)}>
             {t('agentList.step.install')}
           </Btn>
         ) : (
@@ -265,10 +271,10 @@ export function AgentCard({
                 disabled={session !== null}
                 className="ag-step"
                 data-testid={`card-signin-${row.id}`}
-                aria-label={t('agentList.stepAria', { step: t('agentList.step.signin'), label: row.label })}
+                aria-label={t('agentList.stepAria', { step: signInWord, label: row.label })}
                 onClick={() => void startSignIn()}
               >
-                {t('agentList.step.signin')}
+                {signInWord}
               </Btn>
             )}
             {signedIn && !markedNow && asking && (
@@ -282,7 +288,17 @@ export function AgentCard({
                 </Btn>
               </span>
             )}
-            {signedIn && !markedNow && !asking && (
+            {own === 'out' && !account && canKey && (
+              <Btn small data-testid={`card-key-${row.id}`} onClick={() => openApiKey(row.id)}>
+                {t('flow.signin.useKey')}
+              </Btn>
+            )}
+            {standing.way === 'saved_key' && !account && canKey && (
+              <Btn small onClick={() => openApiKey(row.id)}>
+                {t('flow.signin.changeKey')}
+              </Btn>
+            )}
+            {signedIn && !onWay && !markedNow && !asking && (
               <Btn
                 small
                 disabled={signOutOff}
@@ -311,7 +327,7 @@ export function AgentCard({
           <Switch checked={marked} label={t('inst.markAria', { label: row.label })} onChange={(on) => (on ? setMark(row.id) : clearMark(row.id))} />
         </div>
       )}
-      {standing.state !== 'not_installed' && signedIn && !markedNow && !account && !ownOut && (
+      {standing.state !== 'not_installed' && signedIn && !onWay && !markedNow && !account && !ownOut && (
         <p className="ag-card-why" data-testid={`card-why-${row.id}`}>
           {t('agentCard.signOutOwn')}
         </p>

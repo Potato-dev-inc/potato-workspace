@@ -13,6 +13,7 @@ import { rememberTest } from '../../lib/setup-checks/test-memory';
 import { useTestMemory } from '../../lib/useAgentReadiness';
 import { useOwnLogins } from '../settings/agents/ownSignIn';
 import { agentInstallApi, type AgentInstallApi, type InstallPlan } from '../../lib/agent-install';
+import { takeInstallRequest } from '../../lib/agentInstallRequest';
 import { CodeText } from '../common/CodeText';
 import { DotSpinner, type DotSpinnerProps } from './DotSpinner';
 import { InstallSheet } from './InstallSheet';
@@ -104,6 +105,8 @@ export interface AgentDoctorProps {
   onClose?: () => void;
   api?: AgentHealthApi;
   installApi?: AgentInstallApi;
+  /** Open this agent's install sheet right away; a new object asks again. */
+  installNow?: { id: string } | null;
   /** Brings the install window (a visible pane) to the front. */
   onShowPane?: (paneId: string) => void;
   /** Inside another screen (the first-run welcome): no page title or Close, only "Check again". */
@@ -139,6 +142,7 @@ export function AgentDoctor({
   embedded = false,
   onRows,
   onOpenStore,
+  installNow = null,
 }: AgentDoctorProps) {
   useT();
   const host = useHost();
@@ -220,6 +224,13 @@ export function AgentDoctor({
       })
       .catch((e) => setInstall(id, { phase: 'result', tone: 'problem', text: errText(e) }));
   };
+
+  // "Install" pressed on another screen, or on the Welcome row above: this agent's sheet opens by itself.
+  useEffect(() => {
+    const id = installNow?.id ?? takeInstallRequest();
+    if (id) openInstall(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [installNow]);
 
   /** Run: the confirmed step goes to a visible window. */
   const runInstall = (acknowledgedRisk: boolean) => {

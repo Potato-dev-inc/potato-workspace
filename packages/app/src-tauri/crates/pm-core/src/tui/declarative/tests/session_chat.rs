@@ -53,7 +53,6 @@ fn the_acme_example_validates_and_declares_a_chat_source() {
     assert!(problems(ACME).is_empty(), "{:?}", problems(ACME));
     let profile = acme_profile();
     assert!(profile.session_chat().is_some());
-    assert!(profile.session_api().is_none());
     // A wrong folder in a definition must not leave the Chat tab empty: the screen is read until the file has items.
     assert!(profile.session_chat().unwrap().screen_until_found());
     // A definition without the table keeps reading the screen.
@@ -258,7 +257,6 @@ fn a_declarative_agent_gets_the_rich_chat_from_its_own_transcript() {
     let tuning = crate::session_chat::watch::Tuning {
         poll: Duration::from_millis(10),
         screen_poll: Duration::from_millis(10),
-        api_poll: Duration::from_millis(10),
         pushed_poll: Duration::from_millis(10),
         relocate: Duration::from_millis(10),
         max_items: 3000,

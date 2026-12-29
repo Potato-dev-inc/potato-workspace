@@ -407,6 +407,17 @@ fn handle_request(shared: &Arc<Shared>, method: &str, id: &Value, params: Value)
             } else if shared.opts.number("modes") == 2 {
                 result["modes"] = json!({"currentModeId": *shared.mode.lock(), "availableModes": [{"id": "default", "name": "Default"}, {"id": "plan", "name": "Plan"}]});
             }
+            // `late_models=<ms>`: `provider/model` names, and one provider that is only known a moment later.
+            let late = shared.opts.number("late_models");
+            if late > 0 {
+                result["configOptions"][0]["options"] = json!([{"value": "free/a", "name": "A"}]);
+                let (shared, session_id, mut options) = (shared.clone(), session_id.clone(), result["configOptions"].clone());
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(late));
+                    options[0]["options"] = json!([{"value": "free/a", "name": "A"}, {"value": "mine/late", "name": "Late"}]);
+                    shared.update(&session_id, json!({"sessionUpdate": "config_option_update", "configOptions": options}));
+                });
+            }
             shared.reply(id, result);
             shared.update(
                 &session_id,

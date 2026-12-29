@@ -48,7 +48,7 @@ const props = {
   readsChat: true,
   helperOf: null,
   helpers: [
-    { id: 'h1', title: 'Sleeper', agent: 'OpenCode', agentType: 'opencode_native', status: 'running' },
+    { id: 'h1', title: 'Sleeper', agent: 'OpenCode', agentType: 'opencode', status: 'running' },
     { id: 'h2', title: 'Writer', agent: 'Codex', agentType: 'codex', status: 'running' },
   ],
   onOpenPane: () => {},

@@ -1,45 +1,17 @@
-// Settings > Keys: provider API keys, OpenCode A/B key profiles, rate-limit key automation, and removing keys.
-// Secrets save on blur / Enter (never per keystroke, never on a Save button). OpenCode keys and the
-// automation settings save through their own Tauri commands and tick the row when they succeed.
+// Settings > Keys: provider API keys, and removing keys.
+// Secrets save on blur / Enter (never per keystroke, never on a Save button).
 import { errorSentence } from '../../../lib/sayError';
-import { t, useT } from '../../../i18n';
-import { useCallback, useEffect, useState } from 'react';
+import { useT } from '../../../i18n';
+import { useState } from 'react';
 import type { SettingsPatch } from '../../../lib/settings';
 import { secretsApi, type ProviderSecretName } from '../../../lib/secrets';
-import { tauri, type OpenCodeKeyStatus } from '../../../lib/tauri';
 import { ApiKeyField } from '../ApiKeyField';
-import { SecretControl } from '../controls';
 import type { RowDef, SettingsEnv } from '../model';
-import { Btn, FieldLabel, Note, SettingBlock, SettingRow, SettingToggle } from '../settings-ui';
+import { Btn, SettingBlock, SettingRow } from '../settings-ui';
 
-type AutomationMode = 'auto_if_backup' | 'notify_only';
+const KEYWORDS = 'api key anthropic openai openrouter keychain credential';
 
-const KEYWORDS = 'api key anthropic openai openrouter opencode rotate rate limit keychain credential';
-
-const OPENCODE_HINT = 'For OpenCode only. Never sent to the phone.';
-/** The opt-in's name (founder decision 2026-10-15). Off by default; a person's earlier explicit choice is kept by the backend. */
-const AUTOMATION_LABEL = 'Switch OpenCode keys at the limit';
-const AUTOMATION_HINT = "Uses your other key when one is limited. Check your provider's terms.";
-const REMOVE_ALL_HINT = 'Deletes Anthropic, OpenAI and OpenRouter keys here. Agents lose access. OpenCode stays.';
-
-// ---------- OpenCode key status (each row keeps its own copy) ----------
-
-function useOpenCodeKeyStatus() {
-  const [status, setStatus] = useState<OpenCodeKeyStatus | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const refresh = useCallback(async () => {
-    try {
-      setError(null);
-      setStatus(await tauri.getOpenCodeKeyStatus());
-    } catch (e) {
-      setError(errorSentence(e));
-    }
-  }, []);
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
-  return { status, setStatus, error, refresh };
-}
+const REMOVE_ALL_HINT = 'Deletes Anthropic, OpenAI and OpenRouter keys here. Agents lose access.';
 
 // ---------- provider keys ----------
 
@@ -64,14 +36,14 @@ const PROVIDER_KEYS: ProviderKeyDef[] = [
     label: 'OpenAI API key',
     name: 'openai_api_key',
     placeholder: 'Paste your key',
-    hint: 'Used by agents on OpenAI models.',
+    hint: 'Only for chat add-ons that ask for it, like Aider. Codex and OpenCode use their own.',
   },
   {
     id: 'key-openrouter',
     label: 'OpenRouter API key',
     name: 'openrouter_api_key',
     placeholder: 'Paste your key',
-    hint: 'Used by agents that route through OpenRouter.',
+    hint: 'Only for chat add-ons that ask for it, like Aider. OpenCode uses its own.',
   },
 ];
 
@@ -100,90 +72,6 @@ function ProviderKey({ env, def }: { env: SettingsEnv; def: ProviderKeyDef }) {
         }
       />
     </SettingBlock>
-  );
-}
-
-// ---------- OpenCode A / B keys ----------
-
-function OpenCodeKeys({ env }: { env: SettingsEnv }) {
-  const t = useT();
-  const { status, error, refresh } = useOpenCodeKeyStatus();
-
-  const profileLine = (id: 'a' | 'b') => {
-    if (!status) return t('agentPage.checking');
-    const profile = status.profiles.find((entry) => entry.id === id);
-    if (!profile) return t('keys.unknown');
-    if (!profile.configured) return t('keys.notSet');
-    return status.active_profile === id ? t('keys.savedInUse') : t('keys.saved');
-  };
-
-  const mainSet = Boolean(status?.profiles.find((entry) => entry.id === 'a')?.configured);
-
-  const save = async (id: 'a' | 'b', secret: string) => {
-    env.setError(null);
-    try {
-      await tauri.setOpenCodeKeyProfile(id, secret, id === 'a' ? 'Primary' : 'Secondary');
-      await refresh();
-      env.markSaved();
-    } catch (e) {
-      env.setError(t('settings.notSaved', { reason: errorSentence(e) }));
-    }
-  };
-
-  return (
-    <SettingBlock label={t('settings.row.opencode-keys.label')} description={t('settings.row.opencode-keys.hint')}>
-      <div className="space-y-3">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1">
-            <FieldLabel>{t('keys.mainKey', { state: profileLine('a') })}</FieldLabel>
-            <SecretControl aria-label={t('keys.ocA')} placeholder={t('keys.paste')} onCommit={(secret) => save('a', secret)} />
-          </div>
-          {mainSet ? (
-            <div className="space-y-1">
-              <FieldLabel>{t('keys.spareKey', { state: profileLine('b') })}</FieldLabel>
-              <SecretControl aria-label={t('keys.ocB')} placeholder={t('keys.paste')} onCommit={(secret) => save('b', secret)} />
-            </div>
-          ) : (
-            <Note>{t('keys.spareAfterMain')}</Note>
-          )}
-        </div>
-        {error && <Note role="alert">{t('keys.readFailedOc', { error })}</Note>}
-      </div>
-    </SettingBlock>
-  );
-}
-
-// ---------- key automation ----------
-
-function AutomationMode({ env }: { env: SettingsEnv }) {
-  const t = useT();
-  const { status, setStatus, error } = useOpenCodeKeyStatus();
-  const [busy, setBusy] = useState(false);
-
-  const change = async (on: boolean) => {
-    setBusy(true);
-    env.setError(null);
-    try {
-      setStatus(await tauri.setOpenCodeAutomationSettings(on ? 'auto_if_backup' : 'notify_only', true));
-      env.markSaved();
-    } catch (e) {
-      env.setError(`Not saved: ${errorSentence(e)}`);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <>
-      <SettingToggle
-        label={t('settings.row.opencode-automation.label')}
-        description={t('settings.row.opencode-automation.hint')}
-        checked={status?.key_automation_mode === 'auto_if_backup'}
-        disabled={!status || busy}
-        onChange={(value) => void change(value)}
-      />
-      {error && <Note role="alert">{t('keys.readFailed', { error })}</Note>}
-    </>
   );
 }
 
@@ -237,23 +125,6 @@ export const keysRows: RowDef[] = [
       render: (env) => <ProviderKey env={env} def={def} />,
     }),
   ),
-  {
-    id: 'opencode-keys',
-    label: 'OpenCode keys (main and spare)',
-    hint: OPENCODE_HINT,
-    keywords: `${KEYWORDS} OpenCode key A OpenCode key B main spare refresh status check keys`,
-    group: 'OpenCode keys',
-    render: (env) => <OpenCodeKeys env={env} />,
-  },
-  {
-    id: 'opencode-automation',
-    labs: { name: 'Key switching', about: 'Move to your spare OpenCode key when one hits its rate limit.' },
-    label: AUTOMATION_LABEL,
-    hint: AUTOMATION_HINT,
-    keywords: `${KEYWORDS} automation key automation mode switch backup second key terms`,
-    group: 'OpenCode keys',
-    render: (env) => <AutomationMode env={env} />,
-  },
   {
     id: 'remove-all-keys',
     label: 'Remove all keys',

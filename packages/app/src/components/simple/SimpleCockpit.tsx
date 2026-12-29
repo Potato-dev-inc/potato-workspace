@@ -21,6 +21,7 @@ import { HelpersScreen } from './HelpersScreen';
 import { PaneView } from '../cockpit/PaneView';
 import { patchSettings } from '../../lib/settings';
 import { useThemeAttrs } from '../../lib/theme-tone';
+import { useT } from '../../i18n';
 import { T } from './copy';
 
 type Screen = 'home' | 'make' | 'helpers';
@@ -51,6 +52,8 @@ export function SimpleCockpit({
   needsYou: NeedsYouItem[];
   lastTurn: ReadonlyMap<string, TurnSummary>;
 }) {
+  // The words of every screen below are read at render: a language switch draws them again.
+  useT();
   const themeProps = useThemeAttrs(c.theme);
   const [screen, setScreen] = useState<Screen>('home');
   // A project that was just started opens as soon as its pane is listed. The start answer may come

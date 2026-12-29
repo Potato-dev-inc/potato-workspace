@@ -161,14 +161,9 @@ pub(super) fn visible_run_args(
 pub(super) fn pane_ready_for_dispatch(
     pane: &crate::pty::PaneInfo,
     agent_type: &str,
-    registry: &Arc<Mutex<PaneRegistry>>,
 ) -> bool {
     if pane.agent_type != agent_type || pane.status == "error" {
         return false;
-    }
-    if agent_type == "opencode_native" {
-        return crate::opencode::status::pane_native_accepts_prompt(registry, &pane.id)
-            .unwrap_or(pane.status == "idle");
     }
     pane.status == "idle"
 }
@@ -199,22 +194,6 @@ pub(super) fn present_spawned_pane(
         crate::cockpit::present_pane(app, &pane.id, &pane.agent_type, pane.cols, pane.rows, crate::cockpit::Origin::Agent);
     }
     emit_panes_changed(registry, app);
-}
-
-pub(super) fn resolve_default_opencode_pane_id(
-    registry: &Arc<Mutex<PaneRegistry>>,
-) -> Option<String> {
-    let panes: Vec<_> = registry
-        .lock()
-        .list()
-        .into_iter()
-        .filter(|pane| pane.agent_type == "opencode_native" && pane.status != "error")
-        .collect();
-    if panes.len() == 1 {
-        Some(panes[0].id.clone())
-    } else {
-        None
-    }
 }
 
 pub(super) fn pane_buffer_view(

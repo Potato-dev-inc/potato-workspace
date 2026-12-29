@@ -48,51 +48,18 @@ pub(super) fn observe_operation_pane_status(pane_id: &str, status: &str) {
         }
         return;
     }
-    let native_status = (pane.agent_type == "opencode_native")
-        .then(|| crate::opencode::status::worker_status(registry, pane_id).ok())
-        .flatten();
-    if native_status
-        .as_ref()
-        .is_some_and(|state| !state.serve_healthy)
-    {
-        let error = crate::operations::OperationError::new(
-            "WORKER_UNHEALTHY",
-            "native worker service is unhealthy",
-            true,
-        );
-        if let Ok(snapshot) = crate::operations::mark_operation_state(
-            &project_text,
-            &operation.operation_id,
-            crate::operations::OperationStatus::Failed,
-            crate::operations::StateSource::Native,
-            Some("worker_unhealthy".into()),
-            None,
-            Some(error),
-        ) {
-            let _ = release_operation_locks(&snapshot);
-            push_operation_sse(&snapshot);
-        }
-        return;
-    }
-    let native_action = native_status.as_ref().filter(|state| !state.pending_permission_ids.is_empty()).map(|state| json!({
-        "kind":"permission_required", "pane_id":pane_id, "permission_ids":state.pending_permission_ids
-    }));
     // A dialog the TUI profile recognises is blocking whatever the status heuristic says (status
     // trails the screen, and a run parked on it at startup must not be un-parked by a stale
     // "running"). It is recorded with its id and command straight away; the id-less manual
     // fallback is only for blocked panes whose prompt is not recognised.
-    let screen_action = if pane.agent_type == "opencode_native" {
-        None
-    } else {
-        crate::pane_prompt::required_action(registry, pane_id)
-            // A run parked at a usage limit stays parked while the limit is on screen.
-            .or_else(|| crate::handoff::active_limit_action(pane_id))
-    };
+    let screen_action = crate::pane_prompt::required_action(registry, pane_id)
+        // A run parked at a usage limit stays parked while the limit is on screen.
+        .or_else(|| crate::handoff::active_limit_action(pane_id));
     // The status can turn `waiting_input` a moment before the dialog is fully drawn (the question line is there, its
     // options are still arriving): nothing is recognised yet. Recording the id-less manual fallback right then showed a
     // run that `needs_input` with no prompt id, and it stayed that way (no later status event re-reads the screen). So
     // a waiting pane with nothing recognised is given a moment to finish drawing before the fallback is recorded.
-    if native_action.is_none() && screen_action.is_none() && status == "waiting_input" && pane.agent_type != "opencode_native" {
+    if screen_action.is_none() && status == "waiting_input" {
         let (registry, pane_id, project_text, operation_id) =
             (registry.clone(), pane_id.to_string(), project_text.to_string(), operation.operation_id.clone());
         std::thread::spawn(move || {
@@ -118,22 +85,18 @@ pub(super) fn observe_operation_pane_status(pane_id: &str, status: &str) {
         });
         return;
     }
-    let observed_state = if native_action.is_some() || screen_action.is_some() {
+    let observed_state = if screen_action.is_some() {
         "waiting_input"
     } else {
         status
     };
-    let action = native_action.or(screen_action).or_else(|| (status == "waiting_input").then(|| manual_action(pane_id)));
+    let action = screen_action.or_else(|| (status == "waiting_input").then(|| manual_action(pane_id)));
     record_with(
         &project_text,
         &operation.operation_id,
         observed_state,
         action,
-        if native_status.is_some() {
-            crate::operations::StateSource::Native
-        } else {
-            crate::operations::StateSource::Inferred
-        },
+        crate::operations::StateSource::Inferred,
     );
 }
 

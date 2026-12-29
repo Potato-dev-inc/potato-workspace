@@ -17,7 +17,7 @@ fn percent_decode_handles_project_paths_and_plus() {
 fn pane_worker_entry_exposes_adoption_fields() {
     let pane = crate::pty::PaneInfo {
         id: "30313db4-8896-46ee-8bd6-556b9cb0a014".into(),
-        agent_type: "opencode_native".into(),
+        agent_type: "opencode".into(),
         pid: 1,
         status: "running".into(),
         created_at: 0,
@@ -39,7 +39,7 @@ origin: None,
     };
     let entry = pane_worker_entry(&pane, Some("mcp-session"));
     assert_eq!(entry["worker_id"], pane.id);
-    assert_eq!(entry["backend"], "opencode_native");
+    assert_eq!(entry["backend"], "opencode");
     assert_eq!(entry["workspace"], pane.cwd);
     assert_eq!(entry["grant_required"], true);
     assert_eq!(entry["read_only_supported"], false);
@@ -62,7 +62,7 @@ fn pane_bound_run(with_run: bool) -> (String, Arc<Mutex<crate::pty::PaneRegistry
         let req = crate::operations::DelegateWorkRequest {
             project_path: project.clone(),
             task: "t".into(),
-            agent_type: "opencode_native".into(),
+            agent_type: "opencode".into(),
             pane_id: Some(pane_id.clone()),
             idempotency_key: format!("k-{pane_id}"),
             acceptance_criteria: None,
@@ -130,7 +130,7 @@ fn named_run(project: &str, handle: &str, name: &str, turn: u32) {
     let req = crate::operations::DelegateWorkRequest {
         project_path: project.to_string(),
         task: "t".into(),
-        agent_type: "opencode_native".into(),
+        agent_type: "opencode".into(),
         pane_id: None,
         idempotency_key: format!("k-{handle}-{turn}"),
         acceptance_criteria: None,

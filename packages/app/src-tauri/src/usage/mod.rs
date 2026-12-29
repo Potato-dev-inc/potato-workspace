@@ -86,6 +86,8 @@ pub struct AgentUsage {
     pub label: String,
     pub source: UsageSource,
     pub scheme: Option<AccountScheme>,
+    /// What its main login's chats work on instead of the login: `saved_key`, `key` or `provider` (`acp::config::works_on`).
+    pub way: Option<&'static str>,
 }
 
 /// Runs a status command. The live one is hidden and time-limited; tests answer from text.
@@ -431,6 +433,25 @@ pub fn limited_by_log(entries: &[Entry], agent: &str, account: Option<&str>, now
 
 fn row_for(agent: &AgentUsage, login: &Login, inputs: &Inputs<'_>) -> Option<UsageRow> {
     let now_ms = ms(inputs.now);
+    // Its chats run on the person's own key or provider: a plan's percentage (or "expired") would be about something not in use.
+    if login.account.is_none() && agent.way.is_some() {
+        return Some(UsageRow {
+            agent_id: agent.id.clone(),
+            label: agent.label.clone(),
+            account_id: None,
+            account_label: None,
+            state: "unknown",
+            reason: Some("It runs on your own API key or provider, so there is no plan limit to show.".into()),
+            windows: Vec::new(),
+            totals: None,
+            plan: None,
+            observed_at_ms: None,
+            limited_until_ms: None,
+            page: None,
+            link: None,
+            same_as_main: false,
+        });
+    }
     let signed = sign_in(agent, login, inputs.probe);
     let (reading, note) = if signed == Signed::Out || signed == Signed::Expired {
         (None, LoginNote::None)
@@ -522,8 +543,44 @@ pub struct OwnSignIn {
     pub why: Option<String>,
     /// Whether the app can run this agent's own sign-out.
     pub can_sign_out: bool,
+    /// The agent works without a sign-in and none is saved: the card says so instead of asking for one.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub optional: bool,
+    /// It works on the person's own setup, not on its login: `saved_key` (Settings > Keys), `key` or `provider`. `state` is then `signed_in`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub way: Option<&'static str>,
     /// The login is there but no longer works: the same answer as an "expired" row of the Usage bar.
     pub expired: bool,
+}
+
+/// Whether a sign-in list (`UsageSource::sign_in_list`) names a service with a connection. `None`: not such a list (an older version).
+fn lists_a_sign_in(text: &str) -> Option<bool> {
+    let list: Vec<serde_json::Value> = serde_json::from_str(text.trim()).ok()?;
+    Some(list.iter().any(|service| service["connections"].as_array().is_some_and(|c| !c.is_empty())))
+}
+
+/// The list as text, at most `max_age` old. `None`: this agent has none, or it did not answer.
+fn sign_in_list(agent_id: &str, max_age: Duration) -> Option<String> {
+    let source = crate::tui::profile_for(agent_id).usage_source().filter(|s| s.sign_in_list)?;
+    let (program, args) = source.command?;
+    answer(&program, &args, &[], max_age)
+}
+
+static LISTED_BEFORE: Mutex<Option<std::collections::HashMap<String, String>>> = Mutex::new(None);
+
+/// A sign-in of `agent_id` starts: remembers its list as it is now, so a new sign-in can be told from an old one.
+pub fn sign_in_starts(agent_id: &str) {
+    if let Some(list) = sign_in_list(agent_id, Duration::ZERO) {
+        LISTED_BEFORE.lock().get_or_insert_with(Default::default).insert(agent_id.to_string(), list);
+    }
+}
+
+/// `Some(true)` when the list has changed since `sign_in_starts` and names a sign-in. `None`: this agent has no such list.
+pub fn signed_in_since_start(agent_id: &str) -> Option<bool> {
+    crate::tui::profile_for(agent_id).usage_source().filter(|s| s.sign_in_list)?;
+    let before = LISTED_BEFORE.lock().as_ref().and_then(|m| m.get(agent_id).cloned());
+    let now = sign_in_list(agent_id, Duration::from_secs(5));
+    Some(matches!((before, now), (Some(before), Some(now)) if before != now && lists_a_sign_in(&now) == Some(true)))
 }
 
 fn lacks_login_file(agent: &AgentUsage, login: &Login) -> bool {
@@ -536,7 +593,16 @@ pub fn own_sign_ins(agents: &[AgentUsage], env: &dyn Fn(&str) -> Option<String>,
         .iter()
         .map(|agent| {
             let login = main_login(agent, env, home);
-            let signed = sign_in(agent, &login, probe);
+            let listed = agent.source.command.as_ref().filter(|_| agent.source.sign_in_list).map(|(program, args)| probe.run(program, args, &login.env));
+            let signed = match &listed {
+                Some(Some(text)) if lists_a_sign_in(text) == Some(true) => Signed::In,
+                _ => match sign_in(agent, &login, probe) {
+                    // Works without one, so "signed out" is never said of it.
+                    Signed::Out if agent.source.sign_in_list => Signed::Unknown,
+                    signed => signed,
+                },
+            };
+            let optional = signed == Signed::Unknown && matches!(listed, Some(Some(_)));
             let refused = match (&agent.source.reader, &login.home) {
                 (Reader::OauthUsage { credentials_file, .. }, Some(home)) => reads
                     .get(home.to_string_lossy().as_ref())
@@ -545,7 +611,7 @@ pub fn own_sign_ins(agents: &[AgentUsage], env: &dyn Fn(&str) -> Option<String>,
             };
             let (state, why) = match signed {
                 // Other files in the folder but no login file: off macOS (which keeps it in the keychain) that is signed out, not "can't tell".
-                Signed::Unknown if lacks_login_file(agent, &login) => ("signed_out", None),
+                Signed::Unknown if !agent.source.sign_in_list && lacks_login_file(agent, &login) => ("signed_out", None),
                 Signed::In => ("signed_in", None),
                 Signed::Out => ("signed_out", None),
                 // An expired status answer still means a login exists; `expired` says it ran out.
@@ -553,6 +619,7 @@ pub fn own_sign_ins(agents: &[AgentUsage], env: &dyn Fn(&str) -> Option<String>,
                 Signed::Unknown => (
                     "unknown",
                     Some(match &agent.source.reader {
+                        _ if agent.source.sign_in_list => format!("{} did not answer when asked.", agent.label),
                         Reader::StatusJson { .. } => format!("{} did not answer when asked.", agent.label),
                         // Its folder is there but holds no login file: it may keep the login somewhere else (a keychain).
                         _ if agent.scheme.as_ref().is_some_and(|sc| !sc.credential_files.is_empty()) => {
@@ -563,8 +630,11 @@ pub fn own_sign_ins(agents: &[AgentUsage], env: &dyn Fn(&str) -> Option<String>,
                 ),
             };
             let can_sign_out = crate::tui::profile_for(&agent.id).sign_out_command().is_some();
+            if agent.way.is_some() {
+                return OwnSignIn { agent_id: agent.id.clone(), state: "signed_in", why: None, can_sign_out: false, optional: false, way: agent.way, expired: false };
+            }
             let expired = state == "signed_in" && (signed == Signed::Expired || refused);
-            OwnSignIn { agent_id: agent.id.clone(), state, why, can_sign_out, expired }
+            OwnSignIn { agent_id: agent.id.clone(), state, why: why.filter(|_| !optional), can_sign_out, optional, way: None, expired }
         })
         .collect()
 }
@@ -655,7 +725,7 @@ pub fn live_agents() -> Vec<AgentUsage> {
         .filter_map(|profile| {
             let source = profile.usage_source()?;
             let label = crate::tui::descriptor_for(profile.id()).map(|d| d.label).unwrap_or_else(|| profile.id().to_string());
-            Some(AgentUsage { id: profile.id().to_string(), label, source, scheme: profile.account_scheme() })
+            Some(AgentUsage { id: profile.id().to_string(), label, source, scheme: profile.account_scheme(), way: profile.acp_table().and_then(|cfg| crate::acp::config::works_on(&cfg, &crate::acp::config::RealHost)) })
         })
         .collect()
 }
@@ -667,24 +737,40 @@ pub struct HiddenProbe {
     pub reuse: bool,
 }
 
+/// Only what was answered before, at any age: starts no program.
+pub struct RememberedProbe;
+
+impl Probe for RememberedProbe {
+    fn run(&self, program: &str, args: &[String], env: &[(String, String)]) -> Option<String> {
+        PROBE_ANSWERS.lock().as_ref().and_then(|m| m.get(&probe_key(program, args, env))).map(|(_, text)| text.clone())
+    }
+}
+
+fn probe_key(program: &str, args: &[String], env: &[(String, String)]) -> String {
+    format!("{program}|{}|{env:?}", args.join("|"))
+}
+
 const PROBE_REUSE: Duration = Duration::from_secs(15 * 60);
 type Answers = std::collections::HashMap<String, (std::time::Instant, String)>;
 static PROBE_ANSWERS: Mutex<Option<Answers>> = Mutex::new(None);
 
 impl Probe for HiddenProbe {
     fn run(&self, program: &str, args: &[String], env: &[(String, String)]) -> Option<String> {
-        let key = format!("{program}|{}|{env:?}", args.join("|"));
-        if self.reuse {
-            if let Some((at, text)) = PROBE_ANSWERS.lock().as_ref().and_then(|m| m.get(&key)) {
-                if at.elapsed() < PROBE_REUSE {
-                    return Some(text.clone());
-                }
-            }
-        }
-        let text = run_hidden(program, args, env)?;
-        PROBE_ANSWERS.lock().get_or_insert_with(Default::default).insert(key, (std::time::Instant::now(), text.clone()));
-        Some(text)
+        answer(program, args, env, if self.reuse { PROBE_REUSE } else { Duration::ZERO })
     }
+}
+
+/// What the command prints, reusing an answer younger than `max_age`.
+fn answer(program: &str, args: &[String], env: &[(String, String)], max_age: Duration) -> Option<String> {
+    let key = probe_key(program, args, env);
+    if let Some((at, text)) = PROBE_ANSWERS.lock().as_ref().and_then(|m| m.get(&key)) {
+        if at.elapsed() < max_age {
+            return Some(text.clone());
+        }
+    }
+    let text = run_hidden(program, args, env)?;
+    PROBE_ANSWERS.lock().get_or_insert_with(Default::default).insert(key, (std::time::Instant::now(), text.clone()));
+    Some(text)
 }
 
 fn run_hidden(program: &str, args: &[String], env: &[(String, String)]) -> Option<String> {

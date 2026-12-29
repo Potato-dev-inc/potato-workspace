@@ -1,7 +1,5 @@
 //! Long-poll worker pane wait — avoids orchestrator MCP polling loops.
 
-use crate::opencode::quota::{self, KeySwapEvent, KEY_ROTATED, KEY_SWAP_REQUIRED};
-use crate::opencode::status;
 use crate::pane_wait_notify;
 use crate::pty::{registry_read_buffer, PaneRegistry};
 use parking_lot::Mutex;
@@ -12,11 +10,11 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 mod check;
-mod model_task;
+mod task;
 mod worker;
 
 use check::*;
-pub use model_task::*;
+pub use task::*;
 pub use worker::*;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,29 +23,30 @@ pub enum WaitUntil {
     WaitingInput,
     Error,
     Gone,
-    Permission,
-    Unhealthy,
-    KeySwapRequired,
-    KeyRotated,
-    ModelReady,
-    TuiReady,
     TaskCompleted,
     TaskBlocked,
     OutputMatch,
-    /// Worker stopped: idle, waiting_input, permission, tui menu, or error.
+    /// Worker stopped: idle, waiting_input, tui menu, or error.
     Settled,
-    /// OpenCode TUI yes/no or numbered menu visible in scrollback.
+    /// A TUI yes/no or numbered menu visible in scrollback.
     TuiPrompt,
     /// Pane is `running` and has produced output. Ink/Claude TUIs often never idle.
     Running,
 }
 
+/// Triggers only the OpenCode 1.x API worker could reach. An older caller may still name them: they are skipped, not refused.
+const RETIRED_UNTIL: &[&str] = &[
+    "permission", "permissions", "unhealthy", "health", "key_swap_required", "key_swap", "key_rotated", "rate_limited",
+    "model_ready", "model", "tui_ready", "tui_attached", "attached",
+];
+
 impl WaitUntil {
     pub fn parse_all(raw: &[String]) -> Result<Vec<Self>, String> {
+        let raw: Vec<_> = raw.iter().filter(|value| !RETIRED_UNTIL.contains(&value.trim().to_lowercase().as_str())).collect();
         if raw.is_empty() {
             return Ok(default_until());
         }
-        raw.iter().map(|value| Self::parse(value)).collect()
+        raw.into_iter().map(|value| Self::parse(value)).collect()
     }
 
     pub fn parse(raw: &str) -> Result<Self, String> {
@@ -56,12 +55,6 @@ impl WaitUntil {
             "waiting_input" | "waiting" | "input" => Ok(Self::WaitingInput),
             "error" | "errored" => Ok(Self::Error),
             "gone" | "exit" | "exited" => Ok(Self::Gone),
-            "permission" | "permissions" => Ok(Self::Permission),
-            "unhealthy" | "health" => Ok(Self::Unhealthy),
-            "key_swap_required" | "key_swap" => Ok(Self::KeySwapRequired),
-            "key_rotated" | "rate_limited" => Ok(Self::KeyRotated),
-            "model_ready" | "model" => Ok(Self::ModelReady),
-            "tui_ready" | "tui_attached" | "attached" => Ok(Self::TuiReady),
             "task_completed" | "task_done" => Ok(Self::TaskCompleted),
             "task_blocked" | "blocked" => Ok(Self::TaskBlocked),
             "output_match" | "buffer_match" => Ok(Self::OutputMatch),
@@ -79,19 +72,7 @@ fn default_until() -> Vec<WaitUntil> {
         WaitUntil::WaitingInput,
         WaitUntil::Error,
         WaitUntil::Gone,
-        WaitUntil::Permission,
-        WaitUntil::Unhealthy,
-        WaitUntil::KeySwapRequired,
-        WaitUntil::KeyRotated,
     ]
-}
-
-#[derive(Debug, Clone, Deserialize, Default)]
-pub struct WaitModelMatch {
-    #[serde(rename = "provider_id", alias = "providerID")]
-    pub provider_id: Option<String>,
-    #[serde(rename = "model_id", alias = "modelID", alias = "id")]
-    pub model_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -105,8 +86,6 @@ pub struct WaitForPanesRequest {
     pub task_id: Option<String>,
     #[serde(default)]
     pub output_regex: Option<String>,
-    #[serde(default, rename = "match")]
-    pub model_match: Option<WaitModelMatch>,
 }
 
 fn default_timeout_ms() -> u64 {
@@ -118,11 +97,6 @@ pub struct WaitForPanesResult {
     pub reason: String,
     pub pane_id: String,
     pub status: Option<String>,
-    pub opencode: Option<status::OpenCodeWaitSnapshot>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub from_profile: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub to_profile: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub task_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -153,7 +127,7 @@ pub fn wait_for_panes(
         // settle so the first wake carries the classified prompt (id, kind, command).
         let settleable = result.prompt.is_none()
             && result.status.as_deref() == Some("waiting_input")
-            && status::pane_info(registry, &result.pane_id).is_some_and(|info| {
+            && pane_info(registry, &result.pane_id).is_some_and(|info| {
                 matches!(
                     crate::tui::profile_for(&info.agent_type).features().kind,
                     crate::tui::Kind::Cli
@@ -170,7 +144,7 @@ pub fn wait_for_panes(
         }
     }
     if result.agent_hint.is_none() {
-        if let Some(info) = status::pane_info(registry, &result.pane_id) {
+        if let Some(info) = pane_info(registry, &result.pane_id) {
             result.agent_hint =
                 tui_hint_for(&info.agent_type, &result.reason, result.status.as_deref());
         }
@@ -196,8 +170,6 @@ fn wait_for_panes_inner(
         .map(Regex::new)
         .transpose()
         .map_err(|err| format!("invalid output_regex: {err}"))?;
-    let model_provider = req.model_match.as_ref().and_then(|m| m.provider_id.clone());
-    let model_id = req.model_match.as_ref().and_then(|m| m.model_id.clone());
     let mut wake_generation = 0_u64;
 
     loop {
@@ -206,8 +178,6 @@ fn wait_for_panes_inner(
                 registry,
                 pane_id,
                 &until,
-                model_provider.as_deref(),
-                model_id.as_deref(),
                 req.task_id.as_deref(),
                 output_regex.as_ref(),
             ) {
@@ -217,25 +187,26 @@ fn wait_for_panes_inner(
 
         if Instant::now() >= deadline {
             let pane_id = req.pane_ids[0].clone();
-            let status = status::pane_info(registry, &pane_id).map(|info| info.status);
-            let opencode = status::wait_snapshot(registry, &pane_id).ok().flatten();
+            let status = pane_info(registry, &pane_id).map(|info| info.status);
             let buffer_tail = registry_read_buffer(registry, &pane_id, 40).ok();
             return Ok(WaitForPanesResult {
                 reason: "timeout".into(),
                 pane_id,
                 status,
-                opencode: opencode.clone(),
-                from_profile: None,
-                to_profile: None,
                 task_id: req.task_id.clone(),
                 task_status: task_status(req.task_id.as_deref()),
-                agent_hint: agent_hint_for_reason("timeout", opencode.as_ref()),
+                agent_hint: None,
                 buffer_tail,
                 prompt: None,
             });
         }
         pane_wait_notify::wait_for_change(deadline, &mut wake_generation);
     }
+}
+
+/// The pane with its live status (`PaneState::info`), not the one it was spawned with.
+fn pane_info(registry: &Mutex<PaneRegistry>, pane_id: &str) -> Option<crate::pty::registry::PaneInfo> {
+    registry.lock().panes.get(pane_id).map(|pane| pane.info())
 }
 
 fn task_status(task_id: Option<&str>) -> Option<String> {
@@ -248,27 +219,10 @@ fn task_status(task_id: Option<&str>) -> Option<String> {
         .map(|task| task.status.clone())
 }
 
-pub(crate) fn match_key_event_to_reason(
-    event: &KeySwapEvent,
-    want_swap: bool,
-    want_rotated: bool,
-) -> Option<&'static str> {
-    match event.kind.as_str() {
-        KEY_ROTATED if want_rotated => Some("key_rotated"),
-        KEY_SWAP_REQUIRED if want_swap => Some("key_swap_required"),
-        KEY_ROTATED | KEY_SWAP_REQUIRED => None,
-        _ => None,
-    }
-}
-
-#[allow(clippy::too_many_arguments)] // mirrors the flat WaitForPanesResult fields
 fn wait_result(
     reason: &str,
     pane_id: &str,
     status: String,
-    opencode: Option<status::OpenCodeWaitSnapshot>,
-    from_profile: Option<String>,
-    to_profile: Option<String>,
     task_id: Option<String>,
     task_status: Option<String>,
     buffer_tail: Option<String>,
@@ -277,28 +231,12 @@ fn wait_result(
         reason: reason.to_string(),
         pane_id: pane_id.to_string(),
         status: Some(status),
-        agent_hint: agent_hint_for_reason(reason, opencode.as_ref()),
+        agent_hint: None,
         buffer_tail,
         prompt: None,
-        opencode,
-        from_profile,
-        to_profile,
         task_id,
         task_status,
     }
-}
-
-/// Native OpenCode prompts go through the HTTP API, so the attached TUI does not have
-/// to have painted (that takes seconds) before dispatch: serve healthy + attach live
-/// is enough.
-pub(crate) fn native_status_ready_for_dispatch(
-    status: &crate::opencode::status::OpenCodeWorkerStatus,
-) -> bool {
-    matches!(status.pane_status.as_str(), "running" | "idle")
-        && status.serve_healthy
-        && status.tui_attached
-        && !status.reattaching
-        && !status.key_swap_pending
 }
 
 #[cfg(test)]

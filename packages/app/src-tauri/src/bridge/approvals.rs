@@ -1,5 +1,4 @@
-//! Manual-approval detection for freshly started workers: which screens or native permission
-//! lists mean a human must act before a prompt may be typed, and the wait for that to clear.
+//! Manual-approval detection for freshly started workers: which screens mean a human must act before a prompt may be typed, and the wait for that to clear.
 
 use parking_lot::Mutex;
 use std::sync::Arc;
@@ -7,14 +6,7 @@ use std::time::{Duration, Instant};
 
 use crate::pty::{registry_read_snapshot, PaneRegistry};
 
-pub(super) fn explicit_manual_approval_required(
-    agent_type: &str,
-    transcript: &str,
-    pending_permission_ids: &[String],
-) -> bool {
-    if agent_type == "opencode_native" && !pending_permission_ids.is_empty() {
-        return true;
-    }
+pub(super) fn explicit_manual_approval_required(transcript: &str) -> bool {
     let lower = transcript.to_ascii_lowercase();
     [
         "approval required",
@@ -33,39 +25,21 @@ pub(super) fn startup_manual_approval_required(
     agent_type: &str,
     pane_status: Option<&str>,
     current_screen: &str,
-    pending_permission_ids: &[String],
 ) -> bool {
-    if agent_type == "opencode_native" && !pending_permission_ids.is_empty() {
-        return true;
-    }
     // A dialog the TUI profile recognises (Cursor's workspace trust, a command approval) blocks
     // typing whatever the pane status says: status trails the screen, and a prompt typed into the
     // dialog is read as hotkeys (`a` trusts, `q` quits).
-    if agent_type != "opencode_native"
-        && crate::pane_prompt::detect_in_screen(agent_type, current_screen, false).is_some()
-    {
+    if crate::pane_prompt::detect_in_screen(agent_type, current_screen, false).is_some() {
         return true;
     }
     // A startup gate (`TuiProfile::startup_gate`) still up. One that only the user may pass (trust,
     // sign-in) is already a prompt card caught above; what this adds is a dismissible notice that
     // ignored its keys. Either way the task must not be typed into it.
-    if agent_type != "opencode_native"
-        && crate::tui::profile_for(agent_type).startup_gate(current_screen).is_some()
-    {
+    if crate::tui::profile_for(agent_type).startup_gate(current_screen).is_some() {
         return true;
     }
     pane_status == Some("waiting_input")
-        && explicit_manual_approval_required(agent_type, current_screen, pending_permission_ids)
-}
-
-pub(super) fn native_status_unavailable(
-    error: impl std::fmt::Display,
-) -> crate::operations::OperationError {
-    crate::operations::OperationError::new(
-        "NATIVE_STATUS_UNAVAILABLE",
-        format!("could not verify native worker permissions: {error}"),
-        true,
-    )
+        && explicit_manual_approval_required(current_screen)
 }
 
 pub(super) fn wait_for_startup_permission_resolution(
@@ -130,34 +104,24 @@ pub(super) fn wait_for_startup_permission_resolution(
             ));
         }
         let screen = registry_read_snapshot(registry, pane_id).unwrap_or_default();
-        let permissions = if agent_type == "opencode_native" {
-            crate::opencode::status::worker_status(registry, pane_id)
-                .map_err(|error| {
-                    crate::operations::OperationError::new("NATIVE_STATUS_UNAVAILABLE", error, true)
-                })?
-                .pending_permission_ids
-        } else {
-            Vec::new()
-        };
         // The gate was on screen and the agent is gone: declining the folder-trust dialog exits the
         // agent, but the pane's host shell stays alive at its prompt (live: the task was typed into
         // PowerShell and the run "completed" with its error). A gate seen and then a bare host-shell
         // prompt where the agent was is a decline, whatever the pane status says and whether or not
         // the dialog's text is still on screen above the prompt.
         if gate.is_some()
-            && agent_type != "opencode_native"
             && crate::tui::agent_gone_to_host_shell(agent_type, &screen)
         {
             return Err(declined_error(pane_id, gate.as_ref()));
         }
         // Same test that parked the run: phrases a CLI prints, or a dialog its TUI profile
         // recognises (Cursor's trust dialog prints none of the phrases).
-        let still_blocked = startup_still_blocked(agent_type, &screen, &permissions);
+        let still_blocked = startup_still_blocked(agent_type, &screen);
         // A dialog is gone only when the screen shows something else and keeps not showing it:
         // one look at a blank or half-drawn redraw of the same dialog (a resize, a key the person
         // pressed inside it) used to release the run, which then found the dialog again and
         // failed PANE_BLOCKED_BY_PROMPT (live, plain mode, Claude's folder-trust question).
-        if still_blocked || (agent_type != "opencode_native" && screen.trim().is_empty()) {
+        if still_blocked || screen.trim().is_empty() {
             clear_since = None;
         } else {
             let since = *clear_since.get_or_insert_with(Instant::now);
@@ -184,12 +148,11 @@ pub(super) fn wait_for_startup_permission_resolution(
 /// How long a startup dialog must stay off a drawn screen before the run is released.
 pub(super) const RESOLVED_CONFIRM: Duration = Duration::from_millis(400);
 
-/// Whether a startup dialog (or a CLI's approval phrase, or a native permission) still blocks the pane.
-pub(super) fn startup_still_blocked(agent_type: &str, screen: &str, permissions: &[String]) -> bool {
-    explicit_manual_approval_required(agent_type, screen, permissions)
-        || (agent_type != "opencode_native"
-            && (crate::pane_prompt::detect_in_screen(agent_type, screen, false).is_some()
-                || crate::tui::profile_for(agent_type).startup_gate(screen).is_some()))
+/// Whether a startup dialog (or a CLI's approval phrase) still blocks the pane.
+pub(super) fn startup_still_blocked(agent_type: &str, screen: &str) -> bool {
+    explicit_manual_approval_required(screen)
+        || crate::pane_prompt::detect_in_screen(agent_type, screen, false).is_some()
+        || crate::tui::profile_for(agent_type).startup_gate(screen).is_some()
 }
 
 /// The run's error when the pane's agent exited while a startup gate was on screen: the user

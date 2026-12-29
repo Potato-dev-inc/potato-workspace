@@ -236,7 +236,7 @@ mod tests {
         let project = std::env::temp_dir().join(format!("pm-bind-{}", uuid::Uuid::new_v4()));
         let project_path = project.to_string_lossy().into_owned();
         let mut request = persist_req(&project_path, "luna", 0, "first");
-        request.agent_type = "opencode_native".into();
+        request.agent_type = "opencode".into();
         request.pane_id = Some("pane-native".into());
         request.idempotency_key = "turn-0".into();
         request.worker.provider_session_id = Some("ses-1".into());
@@ -251,7 +251,7 @@ mod tests {
         .unwrap();
         bind_existing_worker(&mut run, &registry, Some("fresh-session"), None).unwrap();
         assert_eq!(run.agent_run_id.as_deref(), Some("luna"));
-        assert_eq!(run.agent_type, "opencode_native");
+        assert_eq!(run.agent_type, "opencode");
         assert_eq!(run.pane_id.as_deref(), Some("pane-native"));
         assert!(!run.headless);
         let _ = std::fs::remove_dir_all(project);

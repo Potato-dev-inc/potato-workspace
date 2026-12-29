@@ -393,136 +393,86 @@ fn answer_prompt(
             false,
         )
     })?;
-    let kind = action
-        .get("kind")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
-    if snapshot.agent_type == "opencode_native" && kind == "permission_required" {
-        let choice = match request.choice.as_str() {
-            "allow_once" | "once" => "once",
-            "deny" | "reject" => "reject",
-            "allow_broad" | "always" if request.allow_broad => "always",
-            _ => return Err(OperationError::new("INVALID_PROMPT_CHOICE", "permission choice must be allow_once or deny; allow_broad requires allow_broad=true", false)),
-        };
-        if choice == "always" && !request.allow_broad {
-            return Err(OperationError::new(
-                "INVALID_PROMPT_CHOICE",
-                "broad permission requires allow_broad=true",
-                false,
-            ));
-        }
-        crate::opencode::reply_pane_permission(registry, pane_id, &request.prompt_id, choice)
-            .map_err(|error| OperationError::new("PROMPT_REPLY_FAILED", error, true))?;
-    } else if snapshot.agent_type == "opencode_native" && kind == "question_required" {
-        let question = crate::opencode::messages::pending_question_for_pane(registry, pane_id)
-            .ok_or_else(|| {
-                OperationError::new(
-                    "STALE_PROMPT",
-                    "native question is no longer pending",
-                    false,
-                )
-            })?;
-        let allowed = question
-            .options
-            .iter()
-            .map(|option| option.label.as_str())
-            .collect::<Vec<_>>();
-        if !allowed.is_empty() && !allowed.contains(&request.choice.as_str()) {
-            return Err(OperationError::new(
-                "INVALID_PROMPT_CHOICE",
-                "answer must match one of the current explicit options",
-                false,
-            ));
-        }
-        crate::opencode::reply_pane_question(
-            registry,
-            pane_id,
-            &request.choice,
-            Some(&request.prompt_id),
-        )
-        .map_err(|error| OperationError::new("PROMPT_REPLY_FAILED", error, true))?;
-    } else {
-        let screen = {
-            let locked = registry.lock();
-            let pane = locked.panes.get(pane_id).ok_or_else(|| {
-                OperationError::new("PANE_NOT_FOUND", "agent pane is no longer available", false)
-            })?;
-            let contents = pane.screen.lock().screen().contents();
-            contents
-        };
-        // The id handed to callers comes from `pane_prompt` (stable per command), so the live
-        // prompt must be re-identified the same way. Hashing the whole screen here made every
-        // answer to a command approval STALE_PROMPT.
-        let status = registry.lock().panes.get(pane_id).map(|pane| pane.status.lock().as_str());
-        let prompt = crate::pane_prompt::detect_in_screen_with_status(
-            &snapshot.agent_type,
-            &screen,
-            request.allow_broad,
-            status,
-        )
-        .ok_or_else(|| {
-            OperationError::new(
-                "STALE_PROMPT",
-                "current screen no longer contains a supported prompt",
-                false,
-            )
+    let screen = {
+        let locked = registry.lock();
+        let pane = locked.panes.get(pane_id).ok_or_else(|| {
+            OperationError::new("PANE_NOT_FOUND", "agent pane is no longer available", false)
         })?;
-        if prompt.get("prompt_id").and_then(Value::as_str) != Some(request.prompt_id.as_str()) {
-            let mut error = OperationError::new(
-                "STALE_PROMPT",
-                "the prompt on screen is a different one; review it and answer with its id",
-                false,
-            );
-            error.context = json!({
-                "current_prompt": {
-                    "prompt_id": prompt.get("prompt_id"),
-                    "kind": prompt.get("kind"),
-                    "command": prompt.get("command"),
-                    "cwd": prompt.get("cwd"),
-                }
-            });
-            return Err(error);
-        }
-        let unknown = prompt.get("kind").and_then(Value::as_str) == Some("unknown_question");
-        let choice = match request.choice.as_str() {
-            choice if unknown => choice,
-            "once" => "allow_once",
-            "reject" => "deny",
-            "always" | "allow_broad" if request.allow_broad => "allow_all",
-            choice => choice,
-        };
-        let reply = crate::pane_prompt::reply_for(&snapshot.agent_type, &prompt, choice, request.allow_broad)
-            .map_err(|error| OperationError::new("INVALID_PROMPT_CHOICE", error, false))?;
-        let text = reply.key.or(reply.text).ok_or_else(|| {
-            OperationError::new(
-                "INVALID_PROMPT_CHOICE",
-                "adapter did not produce a reply",
-                false,
-            )
-        })?;
-        // A phone's decided answer is typed under its permit (the screen it was decided on).
-        let origin = match decision.permit {
-            Some(permit) => crate::pty::WriteOrigin::Decided(permit),
-            None => crate::pty::WriteOrigin::Answer,
-        };
-        // One key per prompt occurrence, whichever path answers (this run, the bare pane path, a
-        // phone tap): the run ledger above only knows this run's own answers.
-        let slot = crate::pane_prompt::answers::answer_once(
-            pane_id,
-            &request.prompt_id,
-            &choice_key,
-            crate::pane_prompt::answers::now_ms(),
-            || {
-                crate::pty::registry::write_input(registry, pane_id, &text, true, false, None, origin)
-                    .map_err(|error| OperationError::new("PROMPT_REPLY_FAILED", error, true))
-            },
-        )?;
-        if let crate::pane_prompt::answers::Slot::Duplicate(first) = slot {
-            return Ok(crate::agent_runs::answer_guard::repeat_receipt(&snapshot, &request.prompt_id, &first.choice, first.at_ms));
-        }
-        // A "deny" on a startup gate (folder trust) is a final decline of the run waiting on it.
-        crate::pane_prompt::note_gate_answer(pane_id, &prompt, choice);
+        let contents = pane.screen.lock().screen().contents();
+        contents
+    };
+    // The id handed to callers comes from `pane_prompt` (stable per command), so the live
+    // prompt must be re-identified the same way. Hashing the whole screen here made every
+    // answer to a command approval STALE_PROMPT.
+    let status = registry.lock().panes.get(pane_id).map(|pane| pane.status.lock().as_str());
+    let prompt = crate::pane_prompt::detect_in_screen_with_status(
+        &snapshot.agent_type,
+        &screen,
+        request.allow_broad,
+        status,
+    )
+    .ok_or_else(|| {
+        OperationError::new(
+            "STALE_PROMPT",
+            "current screen no longer contains a supported prompt",
+            false,
+        )
+    })?;
+    if prompt.get("prompt_id").and_then(Value::as_str) != Some(request.prompt_id.as_str()) {
+        let mut error = OperationError::new(
+            "STALE_PROMPT",
+            "the prompt on screen is a different one; review it and answer with its id",
+            false,
+        );
+        error.context = json!({
+            "current_prompt": {
+                "prompt_id": prompt.get("prompt_id"),
+                "kind": prompt.get("kind"),
+                "command": prompt.get("command"),
+                "cwd": prompt.get("cwd"),
+            }
+        });
+        return Err(error);
     }
+    let unknown = prompt.get("kind").and_then(Value::as_str) == Some("unknown_question");
+    let choice = match request.choice.as_str() {
+        choice if unknown => choice,
+        "once" => "allow_once",
+        "reject" => "deny",
+        "always" | "allow_broad" if request.allow_broad => "allow_all",
+        choice => choice,
+    };
+    let reply = crate::pane_prompt::reply_for(&snapshot.agent_type, &prompt, choice, request.allow_broad)
+        .map_err(|error| OperationError::new("INVALID_PROMPT_CHOICE", error, false))?;
+    let text = reply.key.or(reply.text).ok_or_else(|| {
+        OperationError::new(
+            "INVALID_PROMPT_CHOICE",
+            "adapter did not produce a reply",
+            false,
+        )
+    })?;
+    // A phone's decided answer is typed under its permit (the screen it was decided on).
+    let origin = match decision.permit {
+        Some(permit) => crate::pty::WriteOrigin::Decided(permit),
+        None => crate::pty::WriteOrigin::Answer,
+    };
+    // One key per prompt occurrence, whichever path answers (this run, the bare pane path, a
+    // phone tap): the run ledger above only knows this run's own answers.
+    let slot = crate::pane_prompt::answers::answer_once(
+        pane_id,
+        &request.prompt_id,
+        &choice_key,
+        crate::pane_prompt::answers::now_ms(),
+        || {
+            crate::pty::registry::write_input(registry, pane_id, &text, true, origin)
+                .map_err(|error| OperationError::new("PROMPT_REPLY_FAILED", error, true))
+        },
+    )?;
+    if let crate::pane_prompt::answers::Slot::Duplicate(first) = slot {
+        return Ok(crate::agent_runs::answer_guard::repeat_receipt(&snapshot, &request.prompt_id, &first.choice, first.at_ms));
+    }
+    // A "deny" on a startup gate (folder trust) is a final decline of the run waiting on it.
+    crate::pane_prompt::note_gate_answer(pane_id, &prompt, choice);
     // The key is out. From here a failure is a warning on an applied receipt, not an error.
     Ok(crate::agent_runs::answer_guard::finish(
         &snapshot,

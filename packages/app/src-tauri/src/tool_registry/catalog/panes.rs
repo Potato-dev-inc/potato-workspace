@@ -54,7 +54,7 @@ pub(super) fn tools() -> Vec<ToolDefinition> {
         },
         ToolDefinition {
             name: "inspect_agent_model",
-            description: "Report the active model for a pane. For opencode_native, reads OpenCode session API (session_model + last_user_model); buffer text is fallback only. Do not poll in a loop — use wait_for_panes after mutations.",
+            description: "Report the active model for a pane, read from its screen. Do not poll in a loop — use wait_for_panes after mutations.",
             input_schema: object_schema(
                 json!({
                     "pane_id": { "type": "string" },
@@ -69,31 +69,8 @@ pub(super) fn tools() -> Vec<ToolDefinition> {
             path: "/panes/{pane_id}/model",
         },
         ToolDefinition {
-            name: "switch_agent_model",
-            description: "Switch an opencode_native pane's session model and sync the TUI footer (no scratch sessions). Prefer OpenCode Go: pass bare model_id like glm-5.2 / deepseek-v4-pro, or model_provider=opencode-go. Use write_terminal_input with model_id when also sending a prompt.",
-            input_schema: object_schema(
-                json!({
-                    "pane_id": { "type": "string" },
-                    "model_id": {
-                        "type": "string",
-                        "description": "Model id (bare id defaults to opencode-go), or provider/model like openrouter/xiaomi/mimo-v2.5"
-                    },
-                    "model_provider": {
-                        "type": "string",
-                        "description": "Optional provider (default opencode-go for bare model_id)"
-                    }
-                }),
-                vec!["pane_id", "model_id"],
-            ),
-            output_schema: None,
-            safety: ToolSafety::Mutating,
-            visibility: visible_everywhere(),
-            method: "POST",
-            path: "/panes/{pane_id}/model",
-        },
-        ToolDefinition {
             name: "spawn_agent",
-            description: "Advanced: only create an empty worker pane (OpenCode API or PowerShell) without running anything. To run a task, call run_agent directly: it creates its own pane in project_path and needs no spawn_agent. Pass cwd to pick the workspace (default: the app's selected project); run_agent against the pane must use the same workspace. Reuse an existing pane of the same agent_type when possible; pass force_new to create another. Never reuse orchestrator panes.",
+            description: "Advanced: only create an empty worker pane (an agent or PowerShell) without running anything. To run a task, call run_agent directly: it creates its own pane in project_path and needs no spawn_agent. Pass cwd to pick the workspace (default: the app's selected project); run_agent against the pane must use the same workspace. Reuse an existing pane of the same agent_type when possible; pass force_new to create another. Never reuse orchestrator panes.",
             input_schema: object_schema(
                 json!({
                     "agent_type": agent_type_schema(),
@@ -114,7 +91,7 @@ pub(super) fn tools() -> Vec<ToolDefinition> {
         },
         ToolDefinition {
             name: "read_terminal_buffer",
-            description: "Read recent pane scrollback for evidence/debugging. Do NOT poll this for status — use wait_for_panes or read_opencode_worker_status instead.",
+            description: "Read recent pane scrollback for evidence/debugging. Do NOT poll this for status — use wait_for_panes instead.",
             input_schema: object_schema(
                 json!({
                     "pane_id": { "type": "string" },
@@ -136,15 +113,7 @@ pub(super) fn tools() -> Vec<ToolDefinition> {
                 json!({
                     "pane_id": { "type": "string" },
                     "text": { "type": "string" },
-                    "append_newline": { "type": "boolean", "default": true },
-                    "model_provider": {
-                        "type": "string",
-                        "description": "OpenCode provider (optional; bare model_id defaults to opencode-go; else settings default)"
-                    },
-                    "model_id": {
-                        "type": "string",
-                        "description": "OpenCode model id or provider/model; prefer OpenCode Go bare ids like glm-5.2"
-                    }
+                    "append_newline": { "type": "boolean", "default": true }
                 }),
                 vec!["pane_id", "text"],
             ),

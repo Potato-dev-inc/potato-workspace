@@ -48,6 +48,17 @@ pub enum Ruled {
     Allow { ask_id: u64, option_id: String },
 }
 
+/// `/word` and then nothing or a space. A path (`/home/x is broken`) is a message.
+fn is_command(text: &str) -> bool {
+    text.strip_prefix('/').and_then(|rest| rest.split_whitespace().next().filter(|w| rest.starts_with(w))).is_some_and(|word| word.chars().all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | ':' | '.')))
+}
+
+#[test]
+fn only_a_command_goes_without_the_rules() {
+    assert!(is_command("/compact") && is_command("/plugin:add x/y"));
+    assert!(!is_command("/home/me/app is broken") && !is_command("/ hi") && !is_command("/") && !is_command("hello /compact"));
+}
+
 impl AcpChat {
     /// Whether Force yes is on for this chat (Yolo from the agent's switch counts: Yolo is Force yes and more).
     pub fn force_yes(&self) -> bool {
@@ -249,6 +260,10 @@ impl AcpChat {
         let text = text.as_str();
         let effective = agent_rules::store().effective(&self.agent_id, Some(&self.project()));
         let Some(preamble) = agent_rules::notes::preamble(&effective.fences, effective.notes.as_deref()) else { return text.to_string() };
+        // A command must stay first in the message to be one; the rules go with the next message.
+        if is_command(text) {
+            return text.to_string();
+        }
         if self.rules.told.swap(true, Ordering::SeqCst) {
             return text.to_string();
         }

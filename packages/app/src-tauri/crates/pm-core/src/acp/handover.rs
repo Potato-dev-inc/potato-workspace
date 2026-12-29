@@ -44,6 +44,8 @@ pub enum PaneActivity {
 /// What a terminal pane is started with.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct TerminalStart {
+    /// The extra sign-in the chat runs under, so the terminal finds the same conversation.
+    pub account: Option<String>,
     pub agent_type: String,
     pub cwd: String,
     /// The agent's resume command, filled in for this session.
@@ -158,7 +160,7 @@ impl Conversations {
         }
 
         // 4. The terminal starts on the same session.
-        let start = TerminalStart { agent_type: cfg.id.clone(), cwd: record.cwd.clone(), extra_args };
+        let start = TerminalStart { agent_type: cfg.id.clone(), cwd: record.cwd.clone(), extra_args, account: record.account.clone() };
         match panes.start(&start) {
             Ok(pane_id) => {
                 let _ = self.0.writers.swap(id, &starting, Writer::Terminal { pane_id: Some(pane_id.clone()) });

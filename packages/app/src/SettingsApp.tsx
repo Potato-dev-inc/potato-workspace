@@ -6,6 +6,7 @@ import { useSettingsEscape } from './lib/useSettingsEscape';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { SettingsPanel } from './components/SettingsPanel';
 import { SignInAgainHost } from './components/signin/SignInAgainHost';
+import { AddProviderHost } from './components/signin/AddProviderHost';
 import { BringChatsHost } from './components/history/ImportHost';
 import type { SettingsPageId } from './components/settings/model';
 import { useProjectPath } from './hooks/useProjectPath';
@@ -95,6 +96,7 @@ export default function SettingsApp() {
       <BringChatsHost standalone />
       {/* "Sign in again" in Settings > Accounts: a small sheet here, the sign-in runs in a hidden pane. */}
       <SignInAgainHost />
+      <AddProviderHost />
     </div>
   );
 }

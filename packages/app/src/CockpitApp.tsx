@@ -1,4 +1,5 @@
 // Cockpit window (`index.html?cockpit=1`): one window that orchestrates every agent pane.
+import { registerInstallOpener } from './lib/agentInstallRequest';
 import { useNudgeOnAction } from './lib/desktop-nudge';
 import { useFollowFocusedProject } from './hooks/useFollowFocusedProject';
 import { startDockBrowserBridge } from './lib/dock-browser';
@@ -84,7 +85,7 @@ import { projectOfCwd } from './lib/ship-model';
 import { useModeSwitch } from './lib/mode-switch/useModeSwitch';
 import { LoopGuardContext, tauriLoopApi, useLoopSignals, type StopReport } from './lib/loop-guard';
 import { homeView, isSplitShortcut, splitAfterSelect, splitFits, splitMoveKey, splitPartner, splitStillOn, SPLIT_DEFAULT_RATIO, viewAfterSelect, type MainView } from './components/cockpit/main-view';
-import { NO_BELOW, belowAfterSelect, canSplitDown, closeSlot, columnOf, downPartner, hasLayout, isDownSlot, moveSlot, sanitizeBelow, shownIds, slotIds, splitColumnDown, type SplitBelow, type SplitColumn, type SplitSlot } from './components/cockpit/split-grid';
+import { NO_BELOW, belowAfterSelect, canSplitDown, closeSlot, columnOf, downPartner, hasLayout, isDownSlot, moveSlot, replaceInSlot, sanitizeBelow, shownIds, slotIds, splitColumnDown, type SplitBelow, type SplitColumn, type SplitSlot } from './components/cockpit/split-grid';
 import { digitForAction, isMacPlatform, isShortcutRecording, matchesAction } from './lib/shortcuts';
 import { useT } from './i18n';
 import { setFocusMode, toggleFocusMode, useFocusMode } from './lib/focus-mode';
@@ -127,6 +128,7 @@ import { isTypingTarget } from './components/cockpit/rail/useRailLayout';
 import { agentLabel, useAgentRegistry } from './lib/agentRegistry';
 import { openSignInAgain } from './lib/agentSignIn';
 import { SignInAgainHost } from './components/signin/SignInAgainHost';
+import { AddProviderHost } from './components/signin/AddProviderHost';
 import { LiveBar } from './components/cockpit/live/LiveBar';
 import { GoLiveSheet } from './components/cockpit/live/GoLiveSheet';
 import { LiveStatusContext, useLiveRoom } from './components/cockpit/live/useLiveRoom';
@@ -322,6 +324,10 @@ export default function CockpitApp() {
   };
   // The Agent Store: opened from the "+" menu, the palette, Set up agents and Settings > Agents. Back returns to the resting view.
   const openStore = () => setView('store');
+  useEffect(() => {
+    registerInstallOpener(() => setView('doctor'));
+    return () => registerInstallOpener(null);
+  }, []);
   // Settings is a main view in Orchestration mode; in Individual mode `open` asks for the Settings window.
   const settings = useInlineSettings<MainView>({ mode: c.mode, view, setView, home: homeView(c.spawn !== null, c.selectedId), openWindow: c.openSettings });
   // Pane whose last turn the person is being asked to undo (opened from the palette).
@@ -886,18 +892,28 @@ export default function CockpitApp() {
   const liveSplit = useMemo<SplitMemory | null>(() => (split !== null && c.selectedId !== null ? (hasLayout(belowNow) ? { left: c.selectedId, right: split, ratio, below: belowNow } : { left: c.selectedId, right: split, ratio }) : null), [split, ratio, c.selectedId, belowNow]);
   useYesterdaySnapshot({ ready: c.registry.initialReady, panes: openPanes, split: liveSplit });
   // Chats reopened from that card: the split they had comes back once both of its panes are on the list.
-  const [pendingSplit, setPendingSplit] = useState<SplitMemory | null>(null);
+  const [pendingSplit, setPendingSplit] = useState<(SplitMemory & { side?: SplitSlot }) | null>(null);
   useEffect(() => {
     if (!pendingSplit) return;
     if (!c.registry.panes.has(pendingSplit.left) || !c.registry.panes.has(pendingSplit.right)) return;
+    // The new chat itself may be the lower one of a column.
+    const fresh = pendingSplit.side && slotIds(pendingSplit.left, pendingSplit.right, pendingSplit.below ?? NO_BELOW)[pendingSplit.side];
+    if (fresh && !c.registry.panes.has(fresh)) return;
     setPendingSplit(null);
     if (!splitFits(width)) return;
     nav.select(pendingSplit.left);
     setSplit(pendingSplit.right);
     setRatio(pendingSplit.ratio);
     setBelow(pendingSplit.below ?? NO_BELOW);
-    setSide('left');
+    setSide(pendingSplit.side ?? 'left');
   }, [pendingSplit, c.registry.panes]);
+  // "/clear" typed in one chat of a split: the new chat takes that chat's place, and the others stay where they are.
+  const newChatInSlot = async (slot: SplitSlot, agentId: string, accountId?: string, cwd?: string) => {
+    const [left, right, rows] = [c.selectedId, split, belowNow];
+    const id = await c.newAgent(agentId, accountId, false, cwd, undefined, 'chat');
+    if (id && left !== null && right !== null) setPendingSplit({ ratio, side: slot, ...replaceInSlot(slot, id, left, right, rows) });
+    return id;
+  };
   const onReopenedRun = (paneIds: string[], back: SplitMemory | null) => {
     if (back) setPendingSplit(back);
     else if (paneIds[0]) nav.select(paneIds[0]);
@@ -1113,7 +1129,7 @@ export default function CockpitApp() {
         <AddHelperPopover front={frontForHelper} homeLabel={(id) => {
           const p = c.registry.paneList.find((x) => x.info.id === id);
           return p ? paneHeading(p.info, nav.names.get(id) ?? p.info.agent_type).primary : id;
-        }} />
+        }} homeAgent={(id) => c.registry.paneList.find((x) => x.info.id === id)?.info.agent_type} notify={c.notify} />
         {view === 'pane' && focusedPane && c.mode !== 'individual' && <HelpersBar c={nav} focusedId={focusedPane} shown={shownNow} onOpen={openInFocused} onOpenBeside={openToSide} />}
         {c.mode === 'individual' ? (
           <div className="ck-spawn ck-spawn--plain">
@@ -1132,7 +1148,7 @@ export default function CockpitApp() {
             onOpenStore={openStore}
           />
         ) : view === 'store' ? (
-          <StoreHost onOpenAgent={(id) => void c.newAgent(id)} onBack={closeOverlay} runCheck={runStoreCheck} />
+          <StoreHost onOpenAgent={(id) => void c.newAgent(id)} onBack={closeOverlay} runCheck={runStoreCheck} onShowPane={(id) => nav.select(id)} />
         ) : view === 'memory' ? (
           <ProjectMemory
             // A pane in a separate copy belongs to the project the copy came from, not to the copy's folder.
@@ -1265,6 +1281,7 @@ export default function CockpitApp() {
             onRows={(col, rows) => setBelow((b) => (col === 'left' ? { ...b, leftRows: rows } : { ...b, rightRows: rows }))}
             onClose={toggleSplit}
             onCloseChat={closeChatSlot}
+            onNewChat={newChatInSlot}
             onSplitDown={splitDownFrom}
           />
         ) : view === 'pane' && c.selectedId ? (
@@ -1421,6 +1438,7 @@ export default function CockpitApp() {
       />
       {/* "Sign in again" (Usage card, Problems, startup check): a small sheet; the sign-in runs in a hidden pane. */}
       <SignInAgainHost />
+      <AddProviderHost />
       <ControlAskNotice names={c.names} />
       <FullAskNotice />
       <DeskAwayHost />
@@ -1453,11 +1471,11 @@ export default function CockpitApp() {
         trailing={
           <>
             {!welcome.open && welcome.pending && c.mode !== 'individual' && view !== 'settings' && <FinishSetupChip onOpen={welcome.reopen} />}
-            <DeskAwayChip />
+            {!welcome.open && <DeskAwayChip />}
             <ProblemsChip
               actions={{
                 openChat: (id) => nav.select(id),
-                signIn: (agentId) => openSignInAgain({ agentId, label: agentLabel(agentListing, agentId) }),
+                signIn: (agentId, accountId) => openSignInAgain({ agentId, label: agentLabel(agentListing, agentId), accountId }),
                 tryAgain: (agentId) => void nav.newAgent(agentId),
               }}
             />

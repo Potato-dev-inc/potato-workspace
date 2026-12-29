@@ -14,12 +14,9 @@ use crate::mcp_sessions::route_matches;
 use crate::operations::OperationError;
 
 /// `(method, route)` of every catalog route that answers a prompt, a permission or a question, or types
-/// into a pane (which could do the same). `answer_prompt`, `reply_opencode_permission`,
-/// `reply_opencode_question`, `write_terminal_input`, `press_key`.
+/// into a pane (which could do the same). `answer_prompt`, `write_terminal_input`, `press_key`.
 pub const ANSWERING_ROUTES: &[(&str, &str)] = &[
     ("POST", "/agents/answer"),
-    ("POST", "/panes/{pane_id}/opencode/permissions/{request_id}/reply"),
-    ("POST", "/panes/{pane_id}/opencode/question/reply"),
     ("POST", "/panes/{pane_id}/input"),
     ("POST", "/panes/{pane_id}/key"),
 ];
@@ -117,8 +114,6 @@ mod tests {
     fn a_companion_cannot_answer_a_helpers_card_by_any_route() {
         for (method, path) in [
             ("POST", "/agents/answer"),
-            ("POST", "/panes/abc123/opencode/permissions/req-1/reply"),
-            ("POST", "/panes/abc123/opencode/question/reply"),
             ("POST", "/panes/abc123/input"),
             ("POST", "/panes/abc123/key"),
         ] {
@@ -155,7 +150,7 @@ mod tests {
     /// A new MCP tool that answers a card or types into a pane must be added to `ANSWERING_ROUTES`, or this fails.
     #[test]
     fn every_tool_that_could_answer_a_card_is_guarded() {
-        let known = ["answer_prompt", "reply_opencode_permission", "reply_opencode_question", "write_terminal_input", "press_key"];
+        let known = ["answer_prompt", "write_terminal_input", "press_key"];
         for tool in tools() {
             let looks_like_answering = tool.path.contains("answer")
                 || tool.path.ends_with("/reply")

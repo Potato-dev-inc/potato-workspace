@@ -79,7 +79,7 @@ fn a_good_first_draft_goes_from_command_to_unapproved_definition() {
     assert_eq!(report.results.len(), 5);
     assert!(report.results.iter().all(|r| r.passed), "{:?}", report.results);
 
-    let ids = ["claude", "codex", "opencode", "opencode_native", "cursor", "cursor_agent", "cmd", "powershell", "bash"];
+    let ids = ["claude", "codex", "opencode", "cursor", "cursor_agent", "cmd", "powershell", "bash"];
     let inputs = LoadInputs { bundled: &[], user_dir: Some(&tree.agents), code_ids: &ids, projects: &[], extra: &[] };
     let built = build(&inputs, &Approvals::load(&tree.root.join("approvals.json")));
     assert_eq!(built.entries[0].state.as_str(), "needs_approval");

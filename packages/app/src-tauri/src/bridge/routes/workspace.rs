@@ -100,7 +100,7 @@ fn librarian_prompt(cx: &Ctx) -> RouteResult {
         200,
         json!({
             "prompt": prompt,
-            "delegate_to": "opencode_native",
+            "delegate_to": "opencode",
             "completion_marker": "LIBRARIAN_INDEX_COMPLETE",
         }),
     ))

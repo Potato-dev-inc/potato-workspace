@@ -78,12 +78,10 @@ describe('preload settings helpers', () => {
   it('flags an experimental warm mode, and says why a non-terminal agent cannot be kept warm', () => {
     const rows = preloadProviders([
       agent('myagent', true, true, { standby: { visible: true, headless: false, experimental: true } } as Partial<AgentDescriptor>),
-      agent('opencode_native', true, false, { kind: 'native_protocol' }),
       agent('cursor', true, false, { dispatchable: false }),
     ]);
     expect(rows.map((row) => [row.id, row.supported, row.experimental, row.unsupportedNote])).toEqual([
       ['myagent', true, true, null],
-      ['opencode_native', false, false, NOT_TERMINAL_NOTE],
       ['cursor', false, false, NOT_TERMINAL_NOTE],
     ]);
   });

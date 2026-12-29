@@ -49,7 +49,7 @@ pub enum Route {
 
 /// The decision plus what `run` needs to carry it out.
 pub struct Decided {
-    /// The agent after routing (the native OpenCode agent on 2.x becomes the chat agent).
+    /// The agent asked for, under the id it goes by now.
     pub agent: Option<String>,
     pub config: Option<AgentConfig>,
     pub labs_on: bool,
@@ -109,33 +109,10 @@ fn refused(error: OperationError, agent: Option<String>, config: Option<AgentCon
 
 fn decide_inner(value: &Value, ctx: &Ctx) -> Decided {
     let strict = flag(value, "strict");
-    let mut lane = text_of(value, "lane");
-    let mut agent = text_of(value, "agent_type");
+    let lane = text_of(value, "lane");
+    let agent = text_of(value, "agent_type").map(|id| crate::tui::current_agent_id(&id).to_string());
     let mut adjustments: Vec<Value> = Vec::new();
-    let mut routed: Option<String> = None;
     let labs_on = ctx.lookup.labs_on();
-    let bare_hint = CannotChatHint { agent: agent.clone(), ..Default::default() };
-    // An agent whose native terminal lane is gone (a version gate): its runs go to its chat lane, and say so.
-    if agent.as_deref() == Some("opencode_native") {
-        match crate::opencode::edition::route_native_run(lane.as_deref(), ctx.lookup.opencode_major()) {
-            Ok(Some(why)) => {
-                routed = Some(why);
-                agent = Some("opencode".to_string());
-                lane = Some("acp".to_string());
-            }
-            Ok(None) => {}
-            Err(why) if strict => {
-                return refused(OperationError::new("OPENCODE_NATIVE_UNAVAILABLE", why, false), Some("opencode".to_string()), None, labs_on, bare_hint);
-            }
-            Err(_) => {
-                let why = "OpenCode 2.x has no terminal attach, so this run went to the OpenCode chat (ACP) lane.";
-                adjustments.push(adjusted("lane", "terminal", "acp", why));
-                routed = Some(why.to_string());
-                agent = Some("opencode".to_string());
-                lane = Some("acp".to_string());
-            }
-        }
-    }
     let saved = agent.as_deref().and_then(|a| ctx.lookup.saved(a));
     let config = agent.as_deref().and_then(|a| ctx.lookup.config_for(a));
     let headless = flag(value, "headless");
@@ -160,8 +137,8 @@ fn decide_inner(value: &Value, ctx: &Ctx) -> Decided {
     // no terminal; an agent with no terminal mode, and an id that is no agent, go on to their own answers.)
     let opens_terminal = |id: &str| config.is_some() || (ctx.lookup.registered(id) && crate::tui::run_modes(id).visible);
     if let Some(id) = agent.clone().filter(|id| !terminals && !headless && opens_terminal(id)) {
-        // The switch is suggested only when a terminal would then really run this (never for a rerouted `opencode_native`).
-        let works = routed.is_none() && ctx.lookup.terminal_works(&id) && (!read_only || terminal_ro);
+        // The switch is suggested only when a terminal would then really run this.
+        let works = ctx.lookup.terminal_works(&id) && (!read_only || terminal_ro);
         let advice = |otherwise: &str| if works { crate::show_terminals::switch_advice() } else { otherwise.to_string() };
         let refuse = |why: String, otherwise: &str| crate::show_terminals::refusal_with(&why, &advice(otherwise));
         let error = if config.is_none() {
@@ -182,7 +159,7 @@ fn decide_inner(value: &Value, ctx: &Ctx) -> Decided {
         if lane.as_deref() == Some("terminal") {
             adjustments.push(adjusted("lane", "terminal", "acp", why));
         }
-        let route = Route::Chat { explicit: true, reason: routed.unwrap_or_else(|| why.to_string()), adjusted: adjustments };
+        let route = Route::Chat { explicit: true, reason: why.to_string(), adjusted: adjustments };
         return Decided { agent, config, labs_on, hint, route };
     }
     // The terminal can run it unless the request needs read-only and this agent cannot enforce it there.
@@ -205,7 +182,7 @@ fn decide_inner(value: &Value, ctx: &Ctx) -> Decided {
                 if headless {
                     adjustments.push(adjusted("headless", "true", "false", "A chat has no background mode."));
                 }
-                Route::Chat { explicit: true, reason: routed.clone().unwrap_or_else(|| format!("{why} ({reason})")), adjusted: adjustments }
+                Route::Chat { explicit: true, reason: format!("{why} ({reason})"), adjusted: adjustments }
             } else {
                 return refused(no_lane_fits(&hint, labs_on, config.is_some(), chat_ready, &terminal_only, read_only, terminal_ro), agent, config, labs_on, hint);
             }
@@ -236,14 +213,9 @@ fn decide_inner(value: &Value, ctx: &Ctx) -> Decided {
             if explicit && !labs_on {
                 return refused(lanes::acp_off(), agent, config, labs_on, hint);
             }
-            Route::Chat { explicit, reason: routed.clone().unwrap_or(reason), adjusted: adjustments }
+            Route::Chat { explicit, reason, adjusted: adjustments }
         }
     };
-    // `opencode_native` was sent to OpenCode's chat (2.x). A terminal would still start the native agent, which cannot.
-    if routed.is_some() && matches!(route, Route::Terminal { .. }) {
-        let why = format!("opencode_native has no terminal with OpenCode 2.x, and a chat cannot do {}. Nothing was started. Use agent_type \"opencode\".", plain_list(&terminal_only));
-        return refused(OperationError::new("NO_LANE_FITS", why, false), agent, config, labs_on, hint);
-    }
     Decided { agent, config, labs_on, hint, route }
 }
 

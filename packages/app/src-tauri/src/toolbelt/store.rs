@@ -100,6 +100,31 @@ pub fn redacted(server: &ToolServer) -> ToolServer {
     ToolServer { env: mask(&server.env), headers: mask(&server.headers), ..server.clone() }
 }
 
+/// The enabled tools for a chat in `cwd`, with their real values, as `session/new` wants them. A tool for one project counts
+/// where it was applied (its entry is in that folder's `.mcp.json`). An unreadable list gives no tools, never a failed chat.
+pub fn for_chat(path: &Path, cwd: &Path) -> Vec<serde_json::Value> {
+    let servers = load_servers(path).unwrap_or_else(|e| {
+        tracing::warn!("toolbelt: no shared tools for this chat: {e}");
+        Vec::new()
+    });
+    let here = fs::read_to_string(cwd.join(".mcp.json")).unwrap_or_default();
+    let pairs = |m: &BTreeMap<String, String>| m.iter().map(|(name, value)| serde_json::json!({ "name": name, "value": value })).collect::<Vec<_>>();
+    servers
+        .iter()
+        .filter(|s| s.enabled)
+        .filter_map(|s| {
+            let key = format!("{}{}", super::KEY_PREFIX, s.id);
+            if s.scope == Scope::Project && !here.contains(&format!("\"{key}\"")) {
+                return None;
+            }
+            Some(match s.transport {
+                Transport::Stdio => serde_json::json!({ "name": key, "command": s.command.as_deref()?, "args": s.args, "env": pairs(&s.env) }),
+                Transport::Http => serde_json::json!({ "type": "http", "name": key, "url": s.url.as_deref()?, "headers": pairs(&s.headers) }),
+            })
+        })
+        .collect()
+}
+
 pub fn slug(name: &str) -> String {
     let mut out = String::new();
     for c in name.trim().chars() {

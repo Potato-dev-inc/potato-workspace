@@ -302,20 +302,20 @@ describe('LimitCard: Use another sign-in', () => {
 
   it('is absent when the agent has no other sign-in', () => {
     renderWith([]);
-    expect(button('Use another sign-in')).toBeUndefined();
+    expect(button('New chat with another sign-in')).toBeUndefined();
   });
 
   it('with one other sign-in, starts the same agent under it, in the same folder', () => {
     const start = renderWith([work]);
-    expect(buttons()).toEqual(['Continue on Codex', 'Remind me at 14:05', 'Stop here', 'Other agent…', 'Use another sign-in']);
-    act(() => button('Use another sign-in')!.click());
+    expect(buttons()).toEqual(['Continue on Codex', 'Remind me at 14:05', 'Stop here', 'Other agent…', 'New chat with another sign-in']);
+    act(() => button('New chat with another sign-in')!.click());
     expect(start).toHaveBeenCalledWith(work);
   });
 
   it('with several, lists them first and starts the one picked', () => {
     const start = renderWith([home, work]);
     expect(start).not.toHaveBeenCalled();
-    act(() => button('Use another sign-in')!.click());
+    act(() => button('New chat with another sign-in')!.click());
     expect(start).not.toHaveBeenCalled();
     act(() => button('Work')!.click());
     expect(start).toHaveBeenCalledWith(work);

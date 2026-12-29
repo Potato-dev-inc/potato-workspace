@@ -232,7 +232,7 @@ fn mochi_pane() -> Vec<CompanionPane> {
 
 #[test]
 fn the_companion_cannot_answer_its_helpers_card_whatever_it_claims_to_be() {
-    let helper_card = ["/agents/answer", "/panes/h-1/key", "/panes/h-1/input", "/panes/h-1/opencode/permissions/p1/reply", "/panes/h-1/opencode/question/reply"];
+    let helper_card = ["/agents/answer", "/panes/h-1/key", "/panes/h-1/input"];
     // (what the shim's process is, the pane it says it runs in)
     for (label, pid, claim) in [
         ("really in Mochi's pane, says so", 102, Some(MOCHI)),

@@ -5,7 +5,7 @@ import type { PublicSettings } from './bridge-settings';
 import { isNgrokHost, ngrokRequestHeaders } from './bridge-ngrok';
 import { mergeBridgeHeaders, mobilePairingAuthHeaders } from './mobile-pairing-auth';
 import { hasBridgeLocalSecret, localSecretHeaders } from './bridge-local-secret';
-import type { BridgeEvent, LoopSignalInfo, OpenCodeWorkerEvent } from './bridge-types';
+import type { BridgeEvent, LoopSignalInfo } from './bridge-types';
 import type { PreviewUrl } from './pane-preview';
 import type { AttentionSnapshot } from './attention';
 import type { OutboxMessage } from './paneOutbox';
@@ -52,8 +52,6 @@ export function dispatchBridgeEvent(eventName: string, data: string, onEvent: (e
   } else if (eventName === 'questions') {
     const payload = parsed as { revision?: number };
     onEvent({ type: 'questions', revision: payload.revision ?? 0 });
-  } else if (eventName === 'opencode-worker') {
-    onEvent({ type: 'opencode-worker', event: parsed as OpenCodeWorkerEvent });
   } else if (eventName === 'pane-resize') {
     const payload = parsed as { pane_id: string; cols: number; rows: number; offset?: number };
     onEvent({
@@ -222,7 +220,6 @@ const BRIDGE_EVENT_NAMES = [
   'terminal-snapshot',
   'pane-status',
   'pane-preview',
-  'opencode-worker',
   'pane-resize',
   'loop-signal',
   'settings',

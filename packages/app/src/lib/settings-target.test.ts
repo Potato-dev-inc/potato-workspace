@@ -34,7 +34,6 @@ describe('deep links to every row', () => {
   it('"labs" opens Advanced > Early features (Labs); the features that moved are found by their old name too', () => {
     expect(resolveSettingsTarget('labs')).toEqual({ page: 'labs' });
     expect(resolveSettingsTarget('live-updates')).toEqual({ page: 'labs', row: 'live-updates' });
-    expect(resolveSettingsTarget('opencode-automation')).toEqual({ page: 'labs', row: 'opencode-automation' });
     expect(resolveSettingsTarget('simple-mode')).toEqual({ page: 'labs', row: 'labs-index' });
     expect(resolveSettingsTarget('security-ask-before-control')).toEqual({ page: 'agents', row: 'security-ask-before-control' });
   });

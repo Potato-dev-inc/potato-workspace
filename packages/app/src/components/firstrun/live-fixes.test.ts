@@ -29,7 +29,7 @@ describe('project folders', () => {
 describe('agent count', () => {
   it('counts only the rows that are shown', () => {
     const row = (id: string, state = 'unchecked', installed = true) => ({ id, label: id, state, installed, version: null, reason: '', install_hint: null, login_hint: null, can_test: true });
-    const all = [row('claude'), row('codex'), row('cursor_agent'), row('opencode'), row('opencode_native')];
+    const all = [row('claude'), row('codex'), row('cursor_agent'), row('opencode')];
     expect(watchedRows(all as never).length).toBe(4);
     expect(usableAgents(watchedRows(all as never))).toHaveLength(4);
   });

@@ -47,6 +47,7 @@ impl MissionCheck {
 /// An agent of the mission: `[0]` starts, the rest are backups, one at a time in this order.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentChoice {
+    #[serde(deserialize_with = "crate::tui::de_agent_id")]
     pub agent_type: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account: Option<String>,

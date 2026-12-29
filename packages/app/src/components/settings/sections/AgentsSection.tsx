@@ -119,7 +119,6 @@ export const agentsRows: RowDef[] = [
         onStartChat={(id) => requestAddAgentAction('chat', id)}
         onOpenTerminal={(id) => requestAddAgentAction('terminal', id)}
         onOpenAgent={(id) => requestAddAgentAction('terminal', id)}
-        onShowInstall={() => openSettingsAt('agents', 'chat-addons')}
         onOpenLabs={() => openSettingsAt('general', 'labs-index')}
       />
     ),

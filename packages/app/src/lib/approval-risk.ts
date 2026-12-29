@@ -1,6 +1,7 @@
 // Pure helpers behind the approval card: which answers are "don't ask again", and what a
 // high-risk prompt demotes. Kept free of React so the rules are testable on their own.
 import { t } from '../i18n';
+import { riskText } from './riskWords';
 import type { PanePrompt, PromptChoice, PromptRisk, RiskLevel } from './cockpit-api';
 
 const BROAD = /\b(always|allow all|approve all|all commands|all tools|don'?t ask|do not ask|never ask|every time|for this session|remember|yes to all|forever|auto[- ]?(approve|accept))\b|\ball\b/i;
@@ -140,5 +141,5 @@ export function riskGlyph(level: RiskLevel): 'ring' | 'triangle' | 'stop' {
 }
 
 export function firstReason(risk: PromptRisk): string {
-  return risk.reasons[0] ?? '';
+  return riskText(risk.reasons[0] ?? '');
 }

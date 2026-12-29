@@ -194,6 +194,17 @@ pub trait TuiProfile: Send + Sync {
         Vec::new()
     }
 
+    /// `model_choices` as seen from a project folder, for an agent whose projects can add models of their own.
+    fn model_choices_in(&self, _folder: Option<&std::path::Path>) -> Vec<String> {
+        self.model_choices()
+    }
+
+    /// Settings files of the agent that can add models (a provider of the person's own). When one changes, a saved model list
+    /// is out of date. Empty (the default): the list only changes with the agent's version.
+    fn model_config_files(&self) -> Vec<std::path::PathBuf> {
+        Vec::new()
+    }
+
     /// The complete list of model names a run's `model` is checked against, when the profile knows it without
     /// shelling out. `None` (the default): any text passes, as before.
     fn model_check_list(&self) -> Option<Vec<String>> {
@@ -332,6 +343,12 @@ pub trait TuiProfile: Send + Sync {
     /// its `usage.toml`. `None` (the default): the agent is not shown there.
     fn usage_source(&self) -> Option<crate::usage::source::UsageSource> {
         None
+    }
+
+    /// How the person runs this agent without its login (their own API key, gateway or cloud account), and the variables
+    /// that takes. The default: nothing, so the agent's login decides.
+    fn own_way(&self, _shell: &crate::tui::own_way::Shell) -> crate::tui::own_way::OwnWay {
+        Default::default()
     }
 
     /// The usage limit (or transient retry, warning) the screen shows, if any. The default runs the
@@ -601,26 +618,6 @@ pub trait TuiProfile: Send + Sync {
     /// `None` (the default): the importer does not bring in this agent's old chats.
     fn session_history(&self) -> Option<&'static dyn crate::session_chat::SessionHistory> {
         None
-    }
-
-    /// The local HTTP API this agent serves its session on, which the chat view reads when `session_chat` has no
-    /// file for it (`crate::session_chat::SessionApi`). `None` (the default): none. The screen is read while the API
-    /// does not answer.
-    fn session_api(&self) -> Option<&'static dyn crate::session_chat::SessionApi> {
-        None
-    }
-
-    /// Where `pane` serves that API, if it does (a pane the app starts with the server, or one whose launch
-    /// arguments `prepare_session_api` set).
-    fn session_api_endpoint(&self, _pane: &crate::pty::registry::PaneState) -> Option<crate::session_chat::ApiEndpoint> {
-        None
-    }
-
-    /// Called when a pane of this agent is about to start: launch arguments that make its TUI serve the session API
-    /// (and remembers where, for `session_api_endpoint`). Default: none. `user_args` are the arguments the person
-    /// asked for; an agent that is already told where to serve must leave its pane alone then.
-    fn prepare_session_api(&self, _pane_id: &str, _user_args: &[String]) -> Vec<String> {
-        Vec::new()
     }
 
     /// Called when a pane of this agent is about to start: can its launch arguments choose the session id, so the

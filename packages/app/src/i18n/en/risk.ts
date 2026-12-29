@@ -26,7 +26,7 @@ export const risk = {
   'risk.signIn.rowHint': 'Sign in to the same agent more than once, and pick one per agent.',
   'risk.signIn.addAnother': 'Add another sign-in',
   'risk.signIn.openWindow': 'Open sign-in window',
-  'risk.signIn.useAnother': 'Use another sign-in',
+  'risk.signIn.useAnother': 'New chat with another sign-in',
   'risk.signIn.noun': 'sign-in',
   'risk.signIn.defaultOne': 'Default sign-in',
 

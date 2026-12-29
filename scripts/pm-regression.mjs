@@ -3,7 +3,7 @@
 // bridge), this drives the real MCP binary against the RUNNING app and real backends, so it
 // spawns agents and costs a little. Repeat runs catch the intermittent bugs a single pass hides.
 //
-//   node scripts/pm-regression.mjs [--backends opencode_native,cursor_agent] [--repeat 3]
+//   node scripts/pm-regression.mjs [--backends opencode,cursor_agent] [--repeat 3]
 //        [--only pong,write,failing_check,visible_close] [--binary path] [--project dir] [--keep]
 //
 // Exit code 1 on any failed assertion, a verified:true result that is wrong, a leftover pane, or
@@ -12,12 +12,12 @@
 // BENCHMARK MODE (--bench): compares backends on small native-subagent-style tasks and multi-file
 // tasks against a generated fixture project, with timing and machine-verified correctness.
 //
-//   node scripts/pm-regression.mjs --bench [--backends opencode_native,cursor_agent,codex,claude]
+//   node scripts/pm-regression.mjs --bench [--backends opencode,cursor_agent,codex,claude]
 //        [--tasks small,multi | pong,fix_bug,...] [--repeat 5] [--bench-out results.json]
 //        [--max-p95 120] [--task-timeout 600] [--project dir] [--dry-run]
 //
 //   --bench          run the benchmark instead of the regression scenarios
-//   --backends       default in bench mode: the backends (opencode_native, cursor_agent, codex,
+//   --backends       default in bench mode: the backends (opencode, cursor_agent, codex,
 //                    claude) whose CLI binary is found on PATH
 //   --tasks          groups (small, multi) and/or task ids; default small,multi
 //   --repeat N       runs per (backend, task); small tasks also run one warm followup per cold run

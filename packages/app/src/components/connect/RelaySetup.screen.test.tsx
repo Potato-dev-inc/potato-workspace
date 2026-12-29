@@ -396,7 +396,7 @@ describe('Set up my relay: each problem in plain words, with one fix button', ()
     );
     await settle(30);
     await click(q('[data-testid="relay-fix"]'));
-    expect(opened).toEqual(['https://dash.cloudflare.com/']);
+    expect(opened).toEqual(['https://dash.cloudflare.com/?to=/:account/workers/onboarding']);
   });
 
   it('Try again runs the whole thing again and then finishes', async () => {
@@ -576,7 +576,7 @@ describe('Set up my relay: safety', () => {
     expect(q('[data-testid="relay-sheet"]')!.getAttribute('data-phase')).toBe('done');
   });
 
-  it('keeps reading the link for about 45 seconds before saying it is not linked yet', async () => {
+  it('keeps reading the link for two minutes before saying it is not linked yet', async () => {
     vi.useFakeTimers();
     try {
       let reads = 0;
@@ -584,8 +584,8 @@ describe('Set up my relay: safety', () => {
       t.api.getStatus = async () => (++reads, stable('waiting'));
       const { RelaySetupSheet } = await import('./RelaySetup');
       await act(async () => root.render(<RelaySetupSheet api={t.api} updateApi={fakeSteps().updateApi} linkPollMs={1500} onClose={() => undefined} />));
-      for (let i = 0; i < 40; i++) await act(async () => void (await vi.advanceTimersByTimeAsync(1500)));
-      expect(reads).toBeGreaterThanOrEqual(28);
+      for (let i = 0; i < 90; i++) await act(async () => void (await vi.advanceTimersByTimeAsync(1500)));
+      expect(reads).toBeGreaterThanOrEqual(75);
       expect(document.querySelector('[data-testid="relay-problem"]')!.getAttribute('data-problem')).toBe('linking');
     } finally {
       vi.useRealTimers();

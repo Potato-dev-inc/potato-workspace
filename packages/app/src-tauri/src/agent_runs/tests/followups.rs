@@ -169,7 +169,7 @@ fn followup_keeps_provider_session_on_same_worker() {
     let first = running_turn(
         &project_path,
         "native",
-        "opencode_native",
+        "opencode",
         Some("pane-native"),
         true,
     );

@@ -1,5 +1,6 @@
 // The reviewed-adapter option of "Add chat": which key groups still need a saved key, the version note and the plain lines.
 // Names, labels and yes/no only. A key value never reaches this file.
+import { t } from '../i18n';
 import type { AdapterKeyRow, AdapterKeyStatus, AdapterSettingRow } from './acpChat';
 
 /** The key groups with no saved key yet. Each group needs at least one of its keys (one is enough). */
@@ -22,12 +23,12 @@ export function missingKeysLine(groups: readonly (readonly string[])[] | undefin
 }
 
 /** The first line on the confirm screen. */
-export const testedLine = (tested: string): string => `Reviewed adapter, tested on version ${tested}.`;
+export const testedLine = (tested: string): string => t('addChat.tested', { version: tested });
 
 /** The note when this PC has another version than the adapter was tested on; null when they match or it is unknown. */
 export function versionNote(tested: string, installed: string | null | undefined): string | null {
   if (!installed || installed === tested) return null;
-  return `This computer has version ${installed}. The adapter was tested on ${tested}, so check the chat before you rely on it.`;
+  return t('addChat.otherVersion', { installed, tested });
 }
 
 /** Every setting at its public default (the starting values of the settings inputs). */

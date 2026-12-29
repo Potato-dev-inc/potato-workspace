@@ -385,7 +385,7 @@ fn on_linux_npm_installs_into_the_home_prefix_so_nothing_needs_root() {
     let plan = plan_install("claude", "Claude Code", Some(&linux_spec(CLAUDE)), &linux_tools(&["node"]));
     assert_eq!(commands(&plan), ["npm install -g --prefix /home/pm/.local @anthropic-ai/claude-code"]);
     let plan = plan_install("opencode", "OpenCode", Some(&linux_spec(OPENCODE)), &linux_tools(&["node"]));
-    assert_eq!(commands(&plan), ["npm install -g --prefix /home/pm/.local opencode-ai"]);
+    assert_eq!(commands(&plan), ["npm install -g --prefix /home/pm/.local @opencode/cli"]);
 }
 
 #[test]

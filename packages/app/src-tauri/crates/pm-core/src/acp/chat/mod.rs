@@ -190,6 +190,8 @@ pub struct AcpChat {
     pending_user: Mutex<Option<(String, Vec<ChatAttachment>)>>,
     /// The message the agent refused because it needs a sign-in, kept to send again once the person has signed in.
     sign_in_held: Mutex<Option<(String, Vec<ChatAttachment>)>>,
+    /// What the chat worked on when that message was refused (`works_on`): the card is about the key, or about a sign-in.
+    refused_way: Mutex<Option<&'static str>>,
     closed: AtomicBool,
     /// One `send` at a time: a second message while the first is still bringing the adapter up is `Busy` at once, so
     /// it can neither replace the first message's text in the chat nor take it away when it fails.
@@ -498,6 +500,7 @@ impl AcpChat {
             auto_asks: Mutex::new(BTreeMap::new()),
             pending_user: Mutex::new(None),
             sign_in_held: Mutex::new(None),
+            refused_way: Mutex::new(None),
             closed: AtomicBool::new(false),
             send_gate: Mutex::new(()),
             card_timeout_s: AtomicU64::new(cards::CARD_TIMEOUT_S),
@@ -632,6 +635,17 @@ impl AcpChat {
             return Some(helper_answers::MinionAsk::Person("it changes how much the agent may do without asking".into()));
         }
         (self.is_minion() && self.nested_under.lock().is_some()).then(|| helper_answers::minion_route(&self.ask_words(wait), wait.tool_kind.as_deref().unwrap_or(""), self.session.cwd(), self.answers_on()))
+    }
+
+    /// Is somebody (the person or the calling agent) really asked something? An ask the app answers itself (Yolo, Force
+    /// yes, a fence, "don't ask again") is open for a moment too, but it never gets a card.
+    pub fn waits_on_somebody(&self, snapshot: &Snapshot) -> bool {
+        if snapshot.permission_waits.is_empty() {
+            return true;
+        }
+        self.reconcile_cards();
+        let cards = self.cards.lock();
+        snapshot.permission_waits.iter().any(|w| cards.contains_key(&w.ask_id))
     }
 
     /// The asks of this minion that only its agent answers: `(ask_id, since_ms)`, for the wake-up note.
@@ -959,6 +973,7 @@ impl AcpChat {
             }
             SessionEvent::TurnStarted { turn } => {
                 CLOSED_MID_TURN.lock().remove(&self.pane_id);
+                crate::hooks::get().chat_past_usage_limit(&self.pane_id);
                 self.interrupted.store(false, Ordering::SeqCst);
                 *self.last_turn.lock() = None;
                 let (text, attachments) = self.pending_user.lock().take().unwrap_or_default();
@@ -993,10 +1008,15 @@ impl AcpChat {
                 let items = mapper.on_event(other, now, &at);
                 // Before the items go out, so a screen that reads the project budget when the turn ends sees it counted.
                 let look = matches!(other, SessionEvent::TurnEnded(_)).then(|| mapper.last_turn_look());
+                let limit = look.as_ref().and_then(|_| mapper.limit_words());
                 drop(mapper);
                 let ended = look.is_some();
                 if let Some(look) = look {
                     self.after_turn(look);
+                }
+                // A helper's limit is for the agent that started it; the person hears about their own chats.
+                if let Some(words) = limit.filter(|_| self.started_by.lock().is_none() && self.nested_under.lock().is_none()) {
+                    crate::hooks::get().chat_at_usage_limit(&self.pane_id, &words);
                 }
                 self.push(items);
                 if ended {
@@ -1383,6 +1403,9 @@ impl AcpChat {
         self.begin_read_only_look();
         self.begin_result_facts();
         *self.pending_user.lock() = Some((text.to_string(), attachments.to_vec()));
+        // On the person's own key a failure is about that key, never "signed out". Asked each time: a key can come or go.
+        let own = !self.session.config().adapter_keys.is_empty() || self.session.works_on().is_some();
+        self.mapper.lock().set_own_cause(own);
         let wire = self.wire_text(text);
         // Before the agent can touch a file: taken later, this save point holds the turn's own work (Undo and the file counts miss it).
         if !self.session.snapshot().turn_in_flight() {
@@ -1406,6 +1429,7 @@ impl AcpChat {
                 self.pending_user.lock().take();
                 self.rules_not_told();
                 if needs_sign_in(&error) {
+                    *self.refused_way.lock() = self.session.works_on();
                     // The sign-in card shows; the text waits for "I'm signed in — try again".
                     *self.sign_in_held.lock() = Some((text.to_string(), attachments.to_vec()));
                     self.host.state_changed(&self.pane_id, &self.state());
@@ -1533,6 +1557,7 @@ impl AcpChat {
         crate::agent_runs::tree_proof::forget(&self.pane_id);
         crate::agent_runs::structured::forget(&self.pane_id);
         crate::hooks::get().handover_forget(&self.pane_id);
+        crate::hooks::get().chat_past_usage_limit(&self.pane_id);
         // Cards still open are taken down without an answer: nobody is waiting any more.
         let open: Vec<Card> = std::mem::take(&mut *self.cards.lock()).into_values().collect();
         for card in &open {
@@ -1826,7 +1851,7 @@ impl AcpChat {
             "interruptedTurn": self.interrupted.load(Ordering::SeqCst),
             "interruptedRequest": self.interrupted.load(Ordering::SeqCst).then(|| self.interrupted_request.lock().clone()),
             "lastTurn": (!snapshot.turn_in_flight()).then(|| self.last_turn.lock().clone()),
-            "signIn": { "needed": self.sign_in_needed(), "hint": self.session.config().addon.signin_hint, "text": self.sign_in_text() },
+            "signIn": { "needed": self.sign_in_needed(), "hint": self.session.config().addon.signin_hint, "text": self.sign_in_text(), "way": *self.refused_way.lock() },
         });
         // Only a chat that works on a copy says so (the keep / throw-away buttons are drawn from it).
         if let Some(copy) = copy {

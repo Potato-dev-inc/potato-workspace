@@ -62,7 +62,6 @@ pub mod pane_prompt;
 pub mod one_brain;
 pub mod path_limit;
 pub mod agent_runs;
-pub mod opencode;
 pub mod agent_pack;
 pub mod mcp_install;
 pub mod toolbelt;

@@ -88,9 +88,9 @@ fn wait_for<T>(mut check: impl FnMut() -> Option<T>) -> T {
 fn the_trust_dialog_parks_the_run_whatever_the_pane_status_says() {
     // Live: the pane read `running`, nothing parked the run, and the task was typed into the dialog.
     for status in [None, Some("running"), Some("idle"), Some("waiting_input")] {
-        assert!(startup_manual_approval_required("claude", status, TRUST, &[]), "{status:?}");
+        assert!(startup_manual_approval_required("claude", status, TRUST), "{status:?}");
     }
-    assert!(!startup_manual_approval_required("claude", Some("idle"), READY, &[]), "a trusted folder is not parked");
+    assert!(!startup_manual_approval_required("claude", Some("idle"), READY), "a trusted folder is not parked");
 }
 
 #[test]
@@ -285,7 +285,7 @@ fn every_agents_non_dismissible_gate_is_a_prompt_card_that_parks_the_run() {
     // Every one of them parks a run and refuses a typed task, whatever the pane status says.
     for (agent, screen) in [("claude", TRUST), ("codex", CODEX_TRUST), ("codex", CODEX_LOGIN)] {
         for status in [None, Some("running"), Some("idle")] {
-            assert!(startup_manual_approval_required(agent, status, screen, &[]), "{agent} {status:?}");
+            assert!(startup_manual_approval_required(agent, status, screen), "{agent} {status:?}");
         }
         assert!(crate::pane_prompt::dispatch_blocker(agent, screen).is_some(), "{agent}");
     }
@@ -298,9 +298,9 @@ fn a_dismissible_gate_is_closed_with_its_keys_and_is_never_a_card() {
     assert_eq!(gate.dismiss, Some("\u{1b}"));
     assert!(detect_in_screen("codex", CODEX_UPDATE_MENU, false).is_none(), "a notice is not a card");
     // Still up after the keys were tried: the run waits for the user rather than typing into it.
-    assert!(startup_manual_approval_required("codex", Some("idle"), CODEX_UPDATE_MENU, &[]));
+    assert!(startup_manual_approval_required("codex", Some("idle"), CODEX_UPDATE_MENU));
     // The ready screen (the banner above an empty composer) is no gate at all.
-    assert!(!startup_manual_approval_required("codex", Some("idle"), CODEX_READY, &[]));
+    assert!(!startup_manual_approval_required("codex", Some("idle"), CODEX_READY));
 }
 
 #[test]
@@ -402,7 +402,7 @@ fn parked_run(pane: &'static str, card_screen: &'static str) -> (Arc<Mutex<PaneR
                 operation.pane_id = Some(pane.into());
                 operation.stage = Some("waiting_for_pane_readiness".into());
                 *operation = crate::operations::save_operation_snapshot(operation)?;
-                super::dispatch::park_on_startup_dialog(operation, &registry, pane, "claude", card_screen, &[])
+                super::dispatch::park_on_startup_dialog(operation, &registry, pane, "claude", card_screen)
             })
         })
     };
@@ -739,7 +739,7 @@ fn a_trust_screen_that_drew_after_the_readiness_look_parks_the_run_instead_of_fa
                 operation.pane_id = Some(pane.into());
                 operation.stage = Some("waiting_for_pane_readiness".into());
                 *operation = crate::operations::save_operation_snapshot(operation)?;
-                super::dispatch::park_on_startup_dialog(operation, &registry, pane, "codex", &screen, &[])
+                super::dispatch::park_on_startup_dialog(operation, &registry, pane, "codex", &screen)
             })
         })
     };

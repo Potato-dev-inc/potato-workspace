@@ -10,7 +10,7 @@ import { useDismissable } from '../../../hooks/useDismissable';
 
 export interface ProblemActions {
   openChat: (paneId: string) => void;
-  signIn: (agentId: string) => void;
+  signIn: (agentId: string, accountId?: string | null) => void;
   tryAgain: (agentId: string) => void;
 }
 
@@ -33,7 +33,7 @@ function Row({ p, actions, onDone }: { p: Problem; actions: ProblemActions; onDo
   const way = p.way;
   const main = () => {
     if (way === 'open_chat' && p.paneId) actions.openChat(p.paneId);
-    else if (way === 'sign_in' && p.agentId) actions.signIn(p.agentId);
+    else if (way === 'sign_in' && p.agentId) actions.signIn(p.agentId, /^signin:[^:]*:(.+)$/.exec(p.id)?.[1] ?? null);
     else if (way === 'try_again' && p.agentId) actions.tryAgain(p.agentId);
     onDone();
   };

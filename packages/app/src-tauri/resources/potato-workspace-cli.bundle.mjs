@@ -4053,14 +4053,14 @@ var coerce = {
 };
 var NEVER = INVALID;
 
-// ../integ2/packages/shared/dist/agents.js
+// packages/shared/dist/agents.js
 var AGENT_ID_PATTERN = /^[a-z][a-z0-9_]{1,31}$/;
-var AgentTypeSchema = external_exports.string().regex(AGENT_ID_PATTERN, "agent_type must match ^[a-z][a-z0-9_]{1,31}$");
+var AgentTypeSchema = external_exports.string().regex(AGENT_ID_PATTERN, "agent_type must match ^[a-z][a-z0-9_]{1,31}$").transform((id) => id === "opencode_native" ? "opencode" : id);
 function getDefaultTerminalAgentType(_platform) {
-  return "opencode_native";
+  return "opencode";
 }
 
-// ../integ2/packages/shared/dist/protocol.js
+// packages/shared/dist/protocol.js
 var PaneStatusSchema = external_exports.enum(["running", "waiting_input", "error", "idle"]);
 var PanePlaceSchema = external_exports.object({
   kind: external_exports.string(),
@@ -4106,14 +4106,7 @@ var SpawnPaneRequestSchema = external_exports.object({
 });
 var WriteInputRequestSchema = external_exports.object({
   text: external_exports.string(),
-  append_newline: external_exports.boolean().default(true),
-  via_opencode_api: external_exports.boolean().optional(),
-  model_provider: external_exports.string().optional(),
-  model_id: external_exports.string().optional()
-});
-var SwitchModelRequestSchema = external_exports.object({
-  model_id: external_exports.string().min(1),
-  model_provider: external_exports.string().optional()
+  append_newline: external_exports.boolean().default(true)
 });
 var McpLogEntrySchema = external_exports.object({
   id: external_exports.string(),
@@ -4134,7 +4127,7 @@ var BRIDGE_PANE_KEY_HEADER = "X-Potato-Workspace-Pane-Key";
 var BRIDGE_PANE_KEY_ENV = "POTATO_WORKSPACE_PANE_KEY";
 var BRIDGE_HTTP_PORT_RANGE = { min: 17421, max: 17499 };
 
-// ../integ2/packages/shared/dist/schemas.js
+// packages/shared/dist/schemas.js
 var SettingsSchema = external_exports.object({
   anthropic_api_key: external_exports.string().optional(),
   openai_api_key: external_exports.string().optional(),
@@ -4286,9 +4279,9 @@ var SettingsSchema = external_exports.object({
   onboarding_agent: external_exports.string().optional(),
   /** Optional path to the librarian project indexer script (default scripts/project-indexer.py). */
   librarian_indexer_path: external_exports.string().optional(),
-  /** Default OpenCode provider for opencode_native API prompts (write_terminal_input). */
+  /** OpenCode model service used when a chat names no model. */
   opencode_model_provider: external_exports.string().optional(),
-  /** Default OpenCode model for opencode_native API prompts (write_terminal_input). */
+  /** OpenCode model used when a chat names no model. */
   opencode_model_id: external_exports.string().optional(),
   /** Settings > Agents > Helper agents: the model a helper runs on per agent id when the request names none. Absent: none. Rust reads it (agent_run_mode::helper_model). */
   helper_default_models: external_exports.record(external_exports.string().max(120)).optional(),
@@ -4296,7 +4289,7 @@ var SettingsSchema = external_exports.object({
   agent_default_models: external_exports.record(external_exports.string().max(120)).optional()
 });
 
-// ../integ2/packages/shared/dist/mobile-pairing.js
+// packages/shared/dist/mobile-pairing.js
 var PairingQrPayloadSchema = external_exports.object({
   v: external_exports.literal(1),
   /** PWA origin or `/bridge` base URL the phone should use. */
@@ -4350,7 +4343,7 @@ var PairingSessionInfoSchema = external_exports.object({
   bridge_url: external_exports.string().url()
 });
 
-// ../integ2/packages/shared/dist/orchestrator-panes.js
+// packages/shared/dist/orchestrator-panes.js
 var ORCHESTRATOR_PANE_PREFIX = "potato-workspace-orchestrator-";
 function isOrchestratorPaneId(paneId) {
   return paneId.startsWith(ORCHESTRATOR_PANE_PREFIX);
@@ -4375,7 +4368,7 @@ import { createConnection } from "node:net";
 import { dirname as dirname2, join as join2, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// ../integ2/packages/shared/dist/bridge-port.js
+// packages/shared/dist/bridge-port.js
 import { readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";

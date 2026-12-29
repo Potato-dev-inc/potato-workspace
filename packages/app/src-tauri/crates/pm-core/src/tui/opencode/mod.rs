@@ -1,24 +1,20 @@
-//! OpenCode: the terminal TUI (`opencode`) and the same binary driven over its HTTP API
-//! (`opencode_native`). Everything TUI-facing lives in this folder:
+//! OpenCode: the terminal TUI (`opencode`) and its chat over ACP. Everything TUI-facing lives in this folder:
 //!
 //! - `screen` — the interactive TUI's menus and selectors
 //! - `transcript` — how the conversation is drawn (message rows, tool rows, the input box, the sidebar)
-//! - `chat` — the same conversation read from OpenCode's local HTTP API, with tool input, output and diffs
 //! - `history` — old chats, read from OpenCode's own SQLite database (read-only), for "Bring all my chats";
 //!   `history_v2` reads the layout of OpenCode 2.x in the same file, and `history` picks the layout
-//!
-//! The HTTP API client (keys, quota, messages) is a protocol backend, not a screen-scraped TUI,
-//! and stays in `crate::opencode`.
 
 mod chat;
 mod history;
+mod own_way;
 mod history_v2;
-mod models;
+pub mod models;
 pub mod read_only;
 mod screen;
 mod transcript;
 
-use super::{AccountScheme, Features, InstructionFile, Kind, LinuxLaunch, SpawnRequest, StandbyScreen, StandbySupport, TuiProfile};
+use super::{AccountScheme, InstructionFile, LinuxLaunch, SpawnRequest, StandbyScreen, StandbySupport, TuiProfile};
 use crate::pty::agents::{linux_command, AgentType};
 
 /// OpenCode reads `AGENTS.md` (falling back to `CLAUDE.md` only when it is missing): opencode.ai/docs/rules.
@@ -65,6 +61,15 @@ macro_rules! transcript_methods {
     };
 }
 
+/// OpenCode's own settings folder for every project: `$XDG_CONFIG_HOME/opencode`, else `~/.config/opencode` (Windows too).
+pub fn config_dir() -> Option<std::path::PathBuf> {
+    let base = match std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()) {
+        Some(moved) => std::path::PathBuf::from(moved),
+        None => crate::project_path::home_dir()?.join(".config"),
+    };
+    Some(base.join("opencode"))
+}
+
 /// Where OpenCode keeps MCP servers (Toolbelt).
 const MCP_HOST: &str = r#"
 config_path = "~/.config/opencode/opencode.json"
@@ -93,13 +98,21 @@ impl TuiProfile for OpenCode {
         "opencode"
     }
 
-    /// The TUI only: `opencode_native` (the HTTP protocol backend) has no Linux launch.
     fn linux_launch(&self, request: &SpawnRequest) -> Option<LinuxLaunch> {
         Some(LinuxLaunch::from_command(linux_command(AgentType::Opencode), request.extra_args))
     }
 
     fn model_choices(&self) -> Vec<String> {
-        models::listed()
+        models::listed(None)
+    }
+
+    fn model_choices_in(&self, folder: Option<&std::path::Path>) -> Vec<String> {
+        models::listed(folder)
+    }
+
+    fn model_config_files(&self) -> Vec<std::path::PathBuf> {
+        let Some(dir) = config_dir() else { return Vec::new() };
+        ["opencode.json", "opencode.jsonc", "config.json"].iter().map(|f| dir.join(f)).collect()
     }
 
     fn is_installed(&self) -> bool {
@@ -116,11 +129,11 @@ impl TuiProfile for OpenCode {
     /// The same order as the doctor's Install plan (`install.toml`: winget, then npm). The hint
     /// said npm while the Install button used winget (live v0.2.0 hunt).
     fn install_hint(&self) -> Option<String> {
-        Some(if cfg!(windows) { "winget install SST.opencode" } else { "npm i -g opencode-ai" }.into())
+        Some(if cfg!(windows) { "winget install Anomaly.OpenCode" } else { "npm i -g @opencode/cli" }.into())
     }
 
     fn install_fallback_hint(&self) -> Option<String> {
-        cfg!(windows).then(|| "npm i -g opencode-ai".into())
+        cfg!(windows).then(|| "npm i -g @opencode/cli".into())
     }
 
     fn login_hint(&self) -> Option<String> {
@@ -134,7 +147,12 @@ impl TuiProfile for OpenCode {
 
     /// What it spent, for the "Used" strip: `usage.toml` (data).
     fn usage_source(&self) -> Option<crate::usage::source::UsageSource> {
-        crate::usage::source::from_toml(include_str!("usage.toml"))
+        let mut source = crate::usage::source::from_toml(include_str!("usage.toml"))?;
+        if let Ok(program) = super::executable("opencode") {
+            let args = ["auth", "list", "--format", "json"].iter().map(|s| s.to_string()).collect();
+            source.command = Some((program, args));
+        }
+        Some(source)
     }
 
     /// `XDG_DATA_HOME` moves OpenCode's data dir: its login is `<data>/opencode/auth.json`
@@ -162,10 +180,14 @@ impl TuiProfile for OpenCode {
         crate::tui::pane_mcp::parse_pane_mcp_toml(include_str!("pane_mcp.toml"))
     }
 
+    fn own_way(&self, shell: &crate::tui::own_way::Shell) -> crate::tui::own_way::OwnWay {
+        own_way::own_way(shell)
+    }
+
     /// The chat lane (`acp.toml`: OpenCode's own `opencode acp`, read by `crate::acp`).
     fn acp_table(&self) -> Option<crate::acp::config::AgentConfig> {
         static ACP: once_cell::sync::Lazy<Option<crate::acp::config::AgentConfig>> =
-            once_cell::sync::Lazy::new(|| crate::acp::config::from_toml_text("opencode", "OpenCode", include_str!("acp.toml")).ok());
+            once_cell::sync::Lazy::new(|| crate::acp::config::from_toml_text("opencode", "OpenCode", include_str!("acp.toml")).ok().map(|cfg| crate::acp::config::AgentConfig { own_way: true, ..cfg }));
         ACP.clone()
     }
 
@@ -197,71 +219,6 @@ impl TuiProfile for OpenCode {
 
     fn looks_like_menu(&self, text: &str) -> bool {
         screen::looks_like_menu(text)
-    }
-
-    /// The TUI is started with `--port`, so it serves its own API on a port Potato Workspace knows.
-    fn session_api(&self) -> Option<&'static dyn crate::session_chat::SessionApi> {
-        Some(&chat::API)
-    }
-
-    fn session_api_endpoint(&self, pane: &crate::pty::registry::PaneState) -> Option<crate::session_chat::ApiEndpoint> {
-        chat::tui_endpoint(pane)
-    }
-
-    fn prepare_session_api(&self, pane_id: &str, user_args: &[String]) -> Vec<String> {
-        chat::prepare(pane_id, user_args)
-    }
-
-    transcript_methods!();
-}
-
-pub struct OpenCodeNative;
-
-impl TuiProfile for OpenCodeNative {
-    fn id(&self) -> &'static str {
-        "opencode_native"
-    }
-
-    fn mcp_host(&self) -> Option<crate::tui::declarative::schema::McpHostTable> {
-        crate::toolbelt::host_from_toml(MCP_HOST)
-    }
-
-    fn skills_host(&self) -> Option<crate::agent_pack::SkillsHostTable> {
-        crate::agent_pack::skills_host_from_toml(SKILLS_HOST)
-    }
-
-    fn instruction_files(&self) -> Vec<InstructionFile> {
-        agents_md()
-    }
-
-    fn features(&self) -> Features {
-        Features {
-            kind: Kind::NativeProtocol,
-            read_only_spawned_pane: true,
-            ..Features::CLI
-        }
-    }
-
-    fn run_options(&self) -> super::RunOptionSupport {
-        // Verified live: the native worker's bash tool runs without any permission opt-in.
-        super::RunOptionSupport {
-            allow_shell: true,
-            shell_default_on: true,
-            ..Default::default()
-        }
-    }
-
-    fn looks_like_menu(&self, text: &str) -> bool {
-        screen::looks_like_menu(text)
-    }
-
-    /// The worker's server (`opencode serve`) is the pane's own and Potato Workspace made its session.
-    fn session_api(&self) -> Option<&'static dyn crate::session_chat::SessionApi> {
-        Some(&chat::API)
-    }
-
-    fn session_api_endpoint(&self, pane: &crate::pty::registry::PaneState) -> Option<crate::session_chat::ApiEndpoint> {
-        chat::native_endpoint(pane)
     }
 
     transcript_methods!();
@@ -305,10 +262,5 @@ mod linux_launch_tests {
         let extra = vec!["--port".to_string(), "4096".to_string()];
         let launch = OpenCode.linux_launch(&request("/mnt/d/work/shop", &extra)).unwrap();
         assert_eq!(launch.args, ["--port", "4096"]);
-    }
-
-    #[test]
-    fn the_native_protocol_backend_has_no_linux_launch() {
-        assert!(OpenCodeNative.linux_launch(&request("/mnt/d/work/shop", &[])).is_none());
     }
 }

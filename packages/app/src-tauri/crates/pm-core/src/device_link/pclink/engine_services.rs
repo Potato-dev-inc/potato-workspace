@@ -374,7 +374,7 @@ pub fn interrupt(env: &dyn ChatEnv, session: &str) -> Reply {
     if chat::is_chat_pane(&registry, session) {
         return merge(chat::api::cancel(session));
     }
-    match crate::pty::registry_write_input(&registry, session, "\u{3}", false, false, None, crate::pty::WriteOrigin::User) {
+    match crate::pty::registry_write_input(&registry, session, "\u{3}", false, crate::pty::WriteOrigin::User) {
         Ok(_) => (200, json!({ "id": session, "stopped": true })),
         Err(error) => (502, json!({ "error": error, "code": "INTERRUPT_FAILED" })),
     }

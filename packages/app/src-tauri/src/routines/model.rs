@@ -50,6 +50,7 @@ pub enum Trigger {
 pub enum Step {
     /// Start an agent in a folder with a task. It becomes the run's agent for the steps that follow.
     StartAgent {
+        #[serde(deserialize_with = "crate::tui::de_agent_id")]
         agent: String,
         project: String,
         task: String,

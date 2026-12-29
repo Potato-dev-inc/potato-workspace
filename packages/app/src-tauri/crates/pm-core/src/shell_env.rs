@@ -178,7 +178,7 @@ fn resolve_opencode_in(path: &str) -> Result<String, String> {
         );
         let Some(found) = found else {
             return Err(
-                "opencode was not found on PATH (install: npm i -g opencode-ai, or add the folder it was installed in to PATH)"
+                "opencode was not found on PATH (install: npm i -g @opencode/cli, or add the folder it was installed in to PATH)"
                     .into(),
             );
         };
@@ -189,7 +189,7 @@ fn resolve_opencode_in(path: &str) -> Result<String, String> {
             return Ok(native.to_string_lossy().into_owned());
         }
         Err(format!(
-            "found {} but the opencode.exe it launches was not found (install: npm i -g opencode-ai)",
+            "found {} but the opencode.exe it launches was not found (install: npm i -g @opencode/cli)",
             found.display()
         ))
     }
@@ -198,7 +198,7 @@ fn resolve_opencode_in(path: &str) -> Result<String, String> {
         if which_on_path("opencode", path).is_some() {
             return Ok("opencode".into());
         }
-        Err("opencode not found on PATH (install: npm i -g opencode-ai)".into())
+        Err("opencode not found on PATH (install: npm i -g @opencode/cli)".into())
     }
 }
 
@@ -632,7 +632,7 @@ mod tests {
 
         // Nothing installed anywhere: a clear error that names the fix.
         let missing = resolve_opencode_in(&empty.to_string_lossy());
-        assert!(missing.unwrap_err().contains("npm i -g opencode-ai"));
+        assert!(missing.unwrap_err().contains("npm i -g @opencode/cli"));
 
         // On PATH.
         let exe = if cfg!(windows) { "opencode.exe" } else { "opencode" };

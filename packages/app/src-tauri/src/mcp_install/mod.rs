@@ -124,6 +124,25 @@ fn read_json_safe(path: &Path) -> Option<Value> {
     serde_json::from_str(&raw).ok()
 }
 
+/// The settings file to change: `empty` when there is none yet. A file that is there but is not plain JSON (it has comments, or a typo)
+/// is an error: writing over it would throw away what the person has in it.
+pub(crate) fn read_json_to_edit(path: &Path, empty: Value) -> Result<Value, String> {
+    let shown = crate::app_paths::path_for_host_config(path);
+    let raw = match fs::read_to_string(path) {
+        Ok(raw) => raw,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(empty),
+        Err(err) => return Err(format!("Could not read {shown}: {err}. Nothing was changed.")),
+    };
+    let text = raw.trim_start_matches('\u{feff}');
+    if text.trim().is_empty() {
+        return Ok(empty);
+    }
+    match serde_json::from_str::<Value>(text) {
+        Ok(doc) if doc.is_object() => Ok(doc),
+        _ => Err(format!("{shown} has comments or a typo in it, so Potato Workspace left it alone. Nothing was changed.")),
+    }
+}
+
 fn write_json_pretty(path: &Path, value: &Value) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)

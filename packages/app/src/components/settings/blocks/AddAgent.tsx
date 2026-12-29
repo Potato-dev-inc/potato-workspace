@@ -92,14 +92,13 @@ export interface AddAgentProps {
   onOpenTerminal?: (agentId: string) => void;
   /** "Open {Name}" after "already added". */
   onOpenAgent?: (agentId: string) => void;
-  onShowInstall?: () => void;
   onRestartApp?: () => void;
   onOpenLabs?: () => void;
   /** The project folder, for "Found on this computer". */
   projectDir?: string | null;
 }
 
-export function AddAgent({ api = addAgentApi, wizardApi, onStartChat, onOpenTerminal, onOpenAgent, onShowInstall, onRestartApp, onOpenLabs, projectDir }: AddAgentProps) {
+export function AddAgent({ api = addAgentApi, wizardApi, onStartChat, onOpenTerminal, onOpenAgent, onRestartApp, onOpenLabs, projectDir }: AddAgentProps) {
   const t = useT();
   // Terminals hidden: an added agent that can chat offers only Start chat, and one that cannot says how to open it.
   const terminals = useShowTerminals();
@@ -287,7 +286,7 @@ export function AddAgent({ api = addAgentApi, wizardApi, onStartChat, onOpenTerm
         onOpenAgent?.(id);
         break;
       case 'show_install':
-        onShowInstall?.();
+        void begin(r.input);
         break;
       case 'restart_app':
         onRestartApp?.();
@@ -383,7 +382,7 @@ export function AddAgent({ api = addAgentApi, wizardApi, onStartChat, onOpenTerm
       )}
 
       {run?.state === 'needs_consent' && run.consent && (
-        <ConsentScreen run={run} busy={busy} onCheck={() => void answerConsent(true)} onSkip={() => void answerConsent(false)} />
+        <ConsentScreen run={run} busy={busy} onCheck={() => void answerConsent(true)} onSkip={() => void answerConsent(false)} onNotNow={notNow} />
       )}
 
       {run?.state === 'done' && run.result && (

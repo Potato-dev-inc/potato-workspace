@@ -66,46 +66,6 @@ fn run(name: &str, args: &Value, known: &mut bool) -> Result<String, String> {
                 None,
             )?)
         }
-        "switch_agent_model" => {
-            let model_id = required_string(args, "model_id")?;
-            let mut body = json!({ "model_id": model_id });
-            if let Some(provider) = args.get("model_provider").and_then(Value::as_str) {
-                body["model_provider"] = json!(provider);
-            }
-            let pane_id = if let Some(pane) = args.get("pane_id").and_then(Value::as_str) {
-                assert_worker_pane(pane)?
-            } else if let Some(handle) = args.get("handle").and_then(Value::as_str) {
-                let project = args
-                    .get("project_path")
-                    .and_then(Value::as_str)
-                    .map(|p| format!("?project_path={}", encode_path_segment(p)))
-                    .unwrap_or_default();
-                let inspect = bridge_request(
-                    "GET",
-                    &format!("/agents/{}{}", encode_path_segment(handle), project),
-                    None,
-                )?;
-                let value: Value = serde_json::from_str(&inspect)
-                    .map_err(|e| format!("invalid inspect_agent response: {e}"))?;
-                let pane = value
-                        .get("pane_id")
-                        .and_then(Value::as_str)
-                        .ok_or_else(|| {
-                            format!(
-                                "handle {handle} has no live pane; set keep_pane:true on run_agent to retain the pane after completion"
-                            )
-                        })?;
-                body["handle"] = json!(handle);
-                assert_worker_pane(pane)?
-            } else {
-                return Err("switch_agent_model requires handle or pane_id".into());
-            };
-            Ok(bridge_request(
-                "POST",
-                &format!("/panes/{}/model", encode_path_segment(&pane_id)),
-                Some(body),
-            )?)
-        }
         "spawn_agent" => bridge_request("POST", "/panes", Some(args.clone())),
         "read_terminal_buffer" => {
             let pane_id = required_string(args, "pane_id")?;
@@ -135,17 +95,10 @@ fn run(name: &str, args: &Value, known: &mut bool) -> Result<String, String> {
         }
         "write_terminal_input" => {
             let pane_id = assert_worker_pane(&required_string(args, "pane_id")?)?;
-            let mut body = json!({
+            let body = json!({
                 "text": required_string(args, "text")?,
                 "append_newline": args.get("append_newline").and_then(Value::as_bool).unwrap_or(true),
-                "via_opencode_api": true,
             });
-            if let Some(provider) = args.get("model_provider").and_then(Value::as_str) {
-                body["model_provider"] = json!(provider);
-            }
-            if let Some(model_id) = args.get("model_id").and_then(Value::as_str) {
-                body["model_id"] = json!(model_id);
-            }
             Ok(bridge_request(
                 "POST",
                 &format!("/panes/{}/input", encode_path_segment(&pane_id)),

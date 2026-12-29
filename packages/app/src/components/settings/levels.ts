@@ -36,7 +36,6 @@ export const BASIC_ROW_IDS: readonly string[] = [
   'key-anthropic',
   'key-openai',
   'key-openrouter',
-  'opencode-keys',
   'remove-all-keys',
   // Crews: the whole page is one row (shown only while its Labs flag is on)
   'crews-page',

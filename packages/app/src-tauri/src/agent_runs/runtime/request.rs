@@ -69,7 +69,7 @@ pub struct AgentRunRequest {
     #[serde(default)]
     pub project_path: Option<String>,
     pub task: String,
-    #[serde(default = "default_agent")]
+    #[serde(default = "default_agent", deserialize_with = "crate::tui::de_agent_id")]
     pub agent_type: String,
     #[serde(default = "default_headless")]
     pub headless: bool,

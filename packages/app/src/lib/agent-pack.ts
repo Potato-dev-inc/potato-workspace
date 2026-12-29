@@ -128,7 +128,7 @@ export const agentPackApi: AgentPackApi = {
   },
 };
 
-/** One row per set of agents that share the same folders: OpenCode and OpenCode (API) read one file. */
+/** One row per set of agents that share the same folders. */
 export interface PackRow {
   key: string;
   /** Agent ids that share this row. */

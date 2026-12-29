@@ -89,10 +89,7 @@ pub fn claimed_pane(registry: &Arc<Mutex<PaneRegistry>>, hint: &str) -> Option<C
     let mut claimed = {
         let reg = registry.lock();
         let pane = reg.panes.get(hint)?;
-        let mut roots = vec![pane.info.pid];
-        if let Some(serve) = pane.opencode.as_ref().and_then(|link| link.serve_pid()) {
-            roots.push(serve);
-        }
+        let roots = vec![pane.info.pid];
         let exited = *pane.exited.lock();
         ClaimedPane { roots, exited }
     };

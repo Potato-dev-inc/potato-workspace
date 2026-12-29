@@ -106,6 +106,11 @@ fn a_resumable_run_with_a_lost_pane_resumes_its_session() {
     assert!(plan.headless);
     assert_eq!(plan.reopened.as_ref().unwrap()["how"], "resumed_session");
     assert_eq!(plan.reopened.as_ref().unwrap()["previous_pane_id"], "pane-1");
+    // An agent with no headless mode (a run saved by the retired OpenCode API agent) gets a new pane instead.
+    let mut opencode = previous.clone();
+    opencode.agent_type = "opencode".into();
+    let plan_opencode = plan_followup(&opencode, false, None, false);
+    assert!(plan_opencode.fresh_pane && !plan_opencode.headless);
     let request = build_followup_request(
         &previous,
         &project_path,

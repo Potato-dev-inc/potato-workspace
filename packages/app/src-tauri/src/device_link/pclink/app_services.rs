@@ -158,7 +158,7 @@ impl Services for AppServices {
 
     fn models(&self, agent: &str) -> Reply {
         match crate::commands::context_agent_id(agent) {
-            Ok(id) => (200, serde_json::to_value(crate::commands::model_options_blocking(&id)).unwrap_or(Value::Null)),
+            Ok(id) => (200, serde_json::to_value(crate::commands::model_options_blocking(&id, None)).unwrap_or(Value::Null)),
             Err(_) => (404, json!({ "code": "UNKNOWN_AGENT", "error": "The PC does not know that agent." })),
         }
     }

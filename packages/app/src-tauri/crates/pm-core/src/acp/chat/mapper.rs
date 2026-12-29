@@ -367,6 +367,8 @@ pub struct Mapper {
     turn_files: BTreeSet<String>,
     /// Why the last turn ended (for the right-size line, `right_size.rs`).
     last_reason: Option<EndReason>,
+    /// How the chat said the last turn hit a usage limit.
+    limit_words: Option<String>,
     /// The turn showed the person an answer or a tool call.
     turn_visible: bool,
     /// The quiet window, in minutes, for "No answer for 5 min".
@@ -428,6 +430,7 @@ impl Mapper {
             turn_offset: 0,
             turn_files: BTreeSet::new(),
             last_reason: None,
+            limit_words: None,
             turn_visible: false,
             quiet_minutes: 5,
             own_cause: false,
@@ -629,6 +632,11 @@ impl Mapper {
     /// How many files the turn changed and why it ended, once it has.
     pub fn last_turn_look(&self) -> (usize, Option<EndReason>) {
         (distinct_files(&self.turn_files), self.last_reason)
+    }
+
+    /// The words of a turn that just ended at a usage limit.
+    pub fn limit_words(&self) -> Option<String> {
+        self.limit_words.clone()
     }
 
     /// Files the running turn has changed or is changing now.
@@ -1027,6 +1035,7 @@ impl Mapper {
         };
         let outcome = outcome_of(end.reason);
         self.last_reason = Some(end.reason);
+        self.limit_words = (end.reason == EndReason::UsageLimit).then(|| end.text.clone());
         // Tools the agent never finished: closed, so nothing looks like it still runs.
         let leftover: Vec<String> = self.tool_order.iter().filter(|id| self.tools.get(*id).is_some_and(|t| !t.resulted)).cloned().collect();
         for id in leftover {
@@ -1086,7 +1095,7 @@ fn outcome_of(reason: EndReason) -> TurnOutcome {
     match reason {
         EndReason::Done | EndReason::CutShort => TurnOutcome::Completed,
         EndReason::Stopped | EndReason::SaidNo => TurnOutcome::Interrupted,
-        EndReason::UsageLimit | EndReason::NoAnswer | EndReason::SignedOut | EndReason::Empty | EndReason::Declined | EndReason::Failed => TurnOutcome::Failed,
+        EndReason::UsageLimit | EndReason::NoAnswer | EndReason::SignedOut | EndReason::KeyRefused | EndReason::Empty | EndReason::Declined | EndReason::Failed => TurnOutcome::Failed,
     }
 }
 

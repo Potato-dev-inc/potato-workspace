@@ -1,13 +1,10 @@
 // @vitest-environment jsdom
-// Settings > Keys: every control renders, secrets save on blur (never on a timer), OpenCode calls carry the right
-// arguments, and removing keys is confirmed and comes last.
+// Settings > Keys: every control renders, secrets save on blur (never on a timer), and removing keys is confirmed and comes last.
 import { unsearchableLabels } from '../test-utils';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { blur, buttonByText, byLabel, click, hasText, mountRows, settle, type as typeInto, type Mounted } from '../test-utils';
 import { keysRows } from './KeysSection';
-
-const AUTOMATION = 'Switch OpenCode keys at the limit';
 
 const mocks = vi.hoisted(() => ({
   secrets: {
@@ -17,37 +14,12 @@ const mocks = vi.hoisted(() => ({
     remove: vi.fn(async (_name: string) => undefined),
   },
   stored: { anthropic: false },
-  opencode: {
-    status: {
-      active_profile: 'a',
-      profiles: [
-        { id: 'a', label: 'Primary', configured: true },
-        { id: 'b', label: 'Secondary', configured: false },
-      ],
-      // Off: switching to another key at a rate limit is opt-in.
-      key_automation_mode: 'notify_only',
-      restart_pane_on_rotate: true,
-    },
-  },
 }));
 
 vi.mock('../../../lib/secrets', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../lib/secrets')>()),
   secretsApi: mocks.secrets,
 }));
-vi.mock('../../../lib/tauri', () => ({
-  tauri: {
-    getOpenCodeKeyStatus: vi.fn(async () => structuredClone(mocks.opencode.status)),
-    setOpenCodeKeyProfile: vi.fn(async () => undefined),
-    setOpenCodeAutomationSettings: vi.fn(async (mode: string, restart: boolean) => ({
-      ...mocks.opencode.status,
-      key_automation_mode: mode,
-      restart_pane_on_rotate: restart,
-    })),
-  },
-}));
-
-import { tauri } from '../../../lib/tauri';
 
 let m: Mounted;
 
@@ -79,16 +51,13 @@ describe('Keys: every control renders', () => {
       'Anthropic API key',
       'OpenAI API key',
       'OpenRouter API key',
-      'OpenCode keys (main and spare)',
-      AUTOMATION,
       'Remove all keys',
     ]) {
       expect(hasText(m.host, label), `missing: ${label}`).toBe(true);
     }
-    for (const aria of ['Anthropic API key', 'OpenAI API key', 'OpenRouter API key', 'OpenCode key A', 'OpenCode key B']) {
+    for (const aria of ['Anthropic API key', 'OpenAI API key', 'OpenRouter API key']) {
       expect(byLabel<HTMLInputElement>(m.host, aria), `missing field: ${aria}`).toBeTruthy();
     }
-    expect(byLabel(m.host, AUTOMATION)).toBeTruthy();
     expect(buttonByText(m.host, 'Check keys')).toBeUndefined();
     expect(buttonByText(m.host, 'Remove…')).toBeTruthy();
   });
@@ -96,7 +65,6 @@ describe('Keys: every control renders', () => {
   it('has no Save button and no planned controls (GitHub, Linear, validate on save)', async () => {
     await mount();
     expect(buttonByText(m.host, 'Save')).toBeUndefined();
-    expect(buttonByText(m.host, 'Save OpenCode keys')).toBeUndefined();
     expect(buttonByText(m.host, 'Save changes')).toBeUndefined();
     expect(hasText(m.host, 'Planned')).toBe(false);
     expect(hasText(m.host, 'GitHub token')).toBe(false);
@@ -167,113 +135,6 @@ describe('Keys: provider keys save on blur, not on a timer', () => {
   });
 });
 
-describe('Keys: OpenCode A / B keys', () => {
-  it('loads the status on mount and shows each key line', async () => {
-    await mount();
-    expect(tauri.getOpenCodeKeyStatus).toHaveBeenCalled();
-    expect(hasText(m.host, 'Main key: saved, in use')).toBe(true);
-    expect(hasText(m.host, 'Spare key: not set')).toBe(true);
-  });
-
-  it('a key typed into A is saved on blur as the Primary profile, then the status refreshes', async () => {
-    await mount();
-    const before = vi.mocked(tauri.getOpenCodeKeyStatus).mock.calls.length;
-    const field = byLabel<HTMLInputElement>(m.host, 'OpenCode key A')!;
-    await typeInto(field, 'sk-oc-a-123');
-    expect(tauri.setOpenCodeKeyProfile).not.toHaveBeenCalled();
-    await blur(field);
-    await settle(5);
-    expect(tauri.setOpenCodeKeyProfile).toHaveBeenCalledExactlyOnceWith('a', 'sk-oc-a-123', 'Primary');
-    expect(vi.mocked(tauri.getOpenCodeKeyStatus).mock.calls.length).toBeGreaterThan(before);
-    expect(m.env.markSaved).toHaveBeenCalled();
-    expect(field.value).toBe('');
-  });
-
-  it('key B saves as the Secondary profile', async () => {
-    await mount();
-    const field = byLabel<HTMLInputElement>(m.host, 'OpenCode key B')!;
-    await typeInto(field, 'sk-oc-b-456');
-    await blur(field);
-    await settle(5);
-    expect(tauri.setOpenCodeKeyProfile).toHaveBeenCalledExactlyOnceWith('b', 'sk-oc-b-456', 'Secondary');
-  });
-
-  it('a blur with an empty key field saves nothing', async () => {
-    await mount();
-    await blur(byLabel<HTMLInputElement>(m.host, 'OpenCode key A')!);
-    await settle();
-    expect(tauri.setOpenCodeKeyProfile).not.toHaveBeenCalled();
-  });
-
-  it('a failed key save shows the error on the row', async () => {
-    await mount();
-    vi.mocked(tauri.setOpenCodeKeyProfile).mockRejectedValueOnce(new Error('keychain locked'));
-    const field = byLabel<HTMLInputElement>(m.host, 'OpenCode key A')!;
-    await typeInto(field, 'sk-oc-a-789');
-    await blur(field);
-    await settle(5);
-    expect(m.env.setError).toHaveBeenCalledWith('Not saved: keychain locked');
-    expect(m.env.markSaved).not.toHaveBeenCalled();
-  });
-
-  it('a pasted key is checked by itself: the status is read again, with no Check keys button', async () => {
-    await mount();
-    const before = vi.mocked(tauri.getOpenCodeKeyStatus).mock.calls.length;
-    const field = byLabel<HTMLInputElement>(m.host, 'OpenCode key A')!;
-    await typeInto(field, 'sk-oc-a-123');
-    await blur(field);
-    await settle(5);
-    expect(vi.mocked(tauri.getOpenCodeKeyStatus).mock.calls.length).toBe(before + 1);
-    expect(buttonByText(m.host, 'Check keys')).toBeUndefined();
-  });
-});
-
-describe('Keys: key automation', () => {
-  it('is off by default, and enabled once the status has loaded', async () => {
-    await mount();
-    const automation = byLabel<HTMLButtonElement>(m.host, AUTOMATION)!;
-    expect(automation.disabled).toBe(false);
-    expect(automation.getAttribute('aria-checked')).toBe('false');
-  });
-
-  it('the label says the provider terms apply and there is no select any more', async () => {
-    await mount();
-    expect(hasText(m.host, "Check your provider's terms")).toBe(true);
-    expect(byLabel(m.host, 'Automation mode')).toBeFalsy();
-  });
-
-  it('turning it on saves auto_if_backup with the current restart setting; turning it off saves notify_only', async () => {
-    await mount();
-    await click(byLabel<HTMLButtonElement>(m.host, AUTOMATION));
-    await settle();
-    expect(tauri.setOpenCodeAutomationSettings).toHaveBeenLastCalledWith('auto_if_backup', true);
-    expect(m.env.markSaved).toHaveBeenCalled();
-    expect(byLabel<HTMLButtonElement>(m.host, AUTOMATION)!.getAttribute('aria-checked')).toBe('true');
-    await click(byLabel<HTMLButtonElement>(m.host, AUTOMATION));
-    await settle();
-    expect(tauri.setOpenCodeAutomationSettings).toHaveBeenLastCalledWith('notify_only', true);
-    expect(m.env.patches).toEqual([]);
-  });
-
-  it('a person who opted in earlier sees it on; the restart after a key switch is always on (true is sent)', async () => {
-    mocks.opencode.status.key_automation_mode = 'auto_if_backup';
-    await mount();
-    expect(byLabel<HTMLButtonElement>(m.host, AUTOMATION)!.getAttribute('aria-checked')).toBe('true');
-    await click(byLabel<HTMLButtonElement>(m.host, AUTOMATION));
-    await settle();
-    expect(tauri.setOpenCodeAutomationSettings).toHaveBeenLastCalledWith('notify_only', true);
-    mocks.opencode.status.key_automation_mode = 'notify_only';
-  });
-
-  it('a failed automation save shows the error on the row', async () => {
-    await mount();
-    vi.mocked(tauri.setOpenCodeAutomationSettings).mockRejectedValueOnce(new Error('pane busy'));
-    await click(byLabel<HTMLButtonElement>(m.host, AUTOMATION));
-    await settle();
-    expect(m.env.setError).toHaveBeenCalledWith('Not saved: pane busy');
-  });
-});
-
 describe('Keys: remove all keys (destructive, last list)', () => {
   it('declining the confirm removes nothing', async () => {
     await mount();
@@ -292,7 +153,6 @@ describe('Keys: remove all keys (destructive, last list)', () => {
     expect(mocks.secrets.remove.mock.calls.map((c) => c[0])).toEqual(['anthropic_api_key', 'openai_api_key', 'openrouter_api_key']);
     expect(m.env.patches).toEqual([{ anthropic_api_key: null, openai_api_key: null, openrouter_api_key: null }]);
     expect(m.env.markSaved).toHaveBeenCalled();
-    expect(tauri.setOpenCodeKeyProfile).not.toHaveBeenCalled(); // OpenCode keys are left alone
   });
 
   it('without a secure store it only clears the settings file', async () => {

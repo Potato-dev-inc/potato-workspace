@@ -15,6 +15,8 @@ import {
   type StartInfo,
   type WizardApi,
 } from '../../../lib/agentWizard';
+import { t, useT, type MessageKey } from '../../../i18n';
+import { wizardText } from '../../../lib/wizardWords';
 import { answeredSentence, type CaptureFacts } from '../../../lib/agentWizardPrompt';
 
 export const BTN =
@@ -23,19 +25,19 @@ export const INPUT = 'min-w-0 flex-1 rounded-lg border border-pm-border bg-trans
 
 const POLL_MS = 700;
 
-const STATUS_WORD: Record<CaptureStep['status'], string> = {
-  pending: 'Waiting',
-  running: 'Working...',
-  needs_you: 'Needs you',
-  done: 'Done',
-  skipped: 'Skipped',
-  stuck: 'Stuck, kept what was captured',
-  failed: 'Did not work',
+const STATUS_WORD: Record<CaptureStep['status'], MessageKey> = {
+  pending: 'wiz.st.waiting',
+  running: 'wiz.st.working',
+  needs_you: 'wiz.st.needsYou',
+  done: 'wiz.st.done',
+  skipped: 'wiz.st.skipped',
+  stuck: 'wiz.st.stuck',
+  failed: 'wiz.st.failed',
 };
 
 /** The word for the program in sentences: "agy" becomes "Agy". */
 export function agentName(command: string): string {
-  return command ? command.charAt(0).toUpperCase() + command.slice(1) : 'The agent';
+  return command ? command.charAt(0).toUpperCase() + command.slice(1) : t('wiz.theAgent');
 }
 
 /**
@@ -61,7 +63,7 @@ export function AnsweredList({
             <span>{answeredSentence(agentName(command), a)}</span>
             {a.screen ? (
               <details className="mt-0.5 text-pm-muted">
-                <summary className="cursor-pointer">The question</summary>
+                <summary className="cursor-pointer">{t('wiz.question')}</summary>
                 <pre className="mt-1 max-h-32 overflow-auto whitespace-pre rounded-lg bg-pm-bg p-2 font-mono text-[10px] leading-tight">{a.screen}</pre>
               </details>
             ) : null}
@@ -89,18 +91,23 @@ function SawPanel({ api, session }: { api: WizardApi; session: string }) {
   return (
     <div className="mt-3 text-xs" data-testid="capture-saw">
       <button type="button" className={BTN} onClick={() => void load()}>
-        What the wizard saw
+        {t('wiz.saw')}
       </button>
-      {error && <p className="mt-1 text-pm-text">{error}</p>}
-      {debug === null && <p className="mt-1 text-pm-muted">Nothing was kept yet.</p>}
+      {error && <p className="mt-1 text-pm-text">{wizardText(error)}</p>}
+      {debug === null && <p className="mt-1 text-pm-muted">{t('wiz.sawNone')}</p>}
       {last && (
         <div className="mt-2">
-          <ul aria-label="The last looks" className="space-y-0.5 text-pm-muted">
+          <ul aria-label={t('wiz.sawLooks')} className="space-y-0.5 text-pm-muted">
             {frames.slice(-6).map((f) => (
               <li key={f.ms} data-ms={f.ms}>
-                {Math.round(f.ms / 1000)} s, {f.step}: read as {f.classifier}
-                {f.reading !== f.classifier ? `, then ${f.reading}` : ''}; still for {Math.round(f.stable_ms / 1000)} s, nothing moved for{' '}
-                {Math.round(f.quiet_ms / 1000)} s
+                {t(f.reading !== f.classifier ? 'wiz.sawRowThen' : 'wiz.sawRow', {
+                  at: Math.round(f.ms / 1000),
+                  step: f.step,
+                  as: f.classifier,
+                  then: f.reading,
+                  still: Math.round(f.stable_ms / 1000),
+                  quiet: Math.round(f.quiet_ms / 1000),
+                })}
               </li>
             ))}
           </ul>
@@ -147,6 +154,7 @@ export function AgentWizardCapture({
   onSkip: () => void;
   onCancel: () => void;
 }) {
+  const t = useT();
   const session = start.session;
   const [argsText, setArgsText] = useState('');
   const [plan, setPlan] = useState<CapturePlan | null>(null);
@@ -235,7 +243,7 @@ export function AgentWizardCapture({
       if (!alive.current) return;
       if (!captures || captures.files.length === 0) {
         setStatus(null);
-        setError('Nothing was captured. Start again, or go back.');
+        setError(t('wiz.cap.nothing'));
       } else {
         onDone(captures);
       }
@@ -244,7 +252,7 @@ export function AgentWizardCapture({
     } finally {
       if (alive.current) setBusy(false);
     }
-  }, [api, onDone, session]);
+  }, [api, onDone, session, t]);
 
   const cancel = useCallback(async () => {
     await Promise.resolve(api.captureDiscard(session)).catch(() => undefined);
@@ -254,31 +262,29 @@ export function AgentWizardCapture({
   if (!running) {
     return (
       <div className="mt-4" data-testid="capture-plan">
-        <p className="text-xs font-semibold">Watch it work once</p>
+        <p className="text-xs font-semibold">{t('wiz.cap.title')}</p>
         <p className="mt-1 text-xs text-pm-muted">
-          Potato Workspace starts {start.command} in a pane, in an isolated temporary folder (never your project). You answer
-          its questions in the pane yourself: the wizard presses nothing for you. It types a few small test messages (one asks it
-          to list the folder, so the wizard sees how it thinks and uses a tool) and writes down what the screen looks like. This uses a little of your {start.command} plan.
+          {t('wiz.cap.text', { agent: start.command })}
         </p>
-        <div className="mt-3 text-xs font-medium text-pm-muted">It will start exactly this</div>
+        <div className="mt-3 text-xs font-medium text-pm-muted">{t('wiz.cap.exact')}</div>
         <pre data-testid="capture-command" className="mt-1 overflow-x-auto whitespace-pre-wrap break-all rounded-lg bg-pm-bg p-2 font-mono text-[11px]">
-          {plan ? commandText(plan) : 'Reading the command...'}
+          {plan ? commandText(plan) : t('wiz.cap.reading')}
         </pre>
         {plan && (
           <p className="mt-1 text-xs text-pm-muted">
-            In an isolated folder, in a pane {plan.grid.cols} wide and {plan.grid.rows} tall.
+            {t('wiz.paneSize', { cols: plan.grid.cols, rows: plan.grid.rows })}
           </p>
         )}
         <div className="mt-3 flex items-center gap-2">
           <label className="text-xs text-pm-muted" htmlFor="capture-args">
-            Extra arguments (optional)
+            {t('wiz.cap.args')}
           </label>
           <input
             id="capture-args"
             type="text"
             className={INPUT}
             value={argsText}
-            placeholder="for example --model small"
+            placeholder={t('wiz.cap.argsExample')}
             onChange={(e) => {
               setArgsText(e.target.value);
               void refreshPlan(e.target.value);
@@ -287,22 +293,22 @@ export function AgentWizardCapture({
         </div>
         {error && (
           <p role="alert" className="mt-3 text-sm text-pm-text">
-            {error}
+            {wizardText(error)}
           </p>
         )}
         <div className="mt-4 flex flex-wrap justify-end gap-2">
           <button type="button" className={BTN} onClick={() => void cancel()}>
-            Cancel
+            {t('wiz.cancel')}
           </button>
           {canSkip ? (
             <button type="button" className={BTN} onClick={onSkip}>
-              Skip the visible part
+              {t('wiz.cap.skipVisible')}
             </button>
           ) : (
-            <span className="self-center text-xs text-pm-muted">It shows no one-task mode, so the pane is the way in.</span>
+            <span className="self-center text-xs text-pm-muted">{t('wiz.cap.noOneTask')}</span>
           )}
           <button type="button" className={BTN} disabled={!plan || busy} onClick={() => void begin()}>
-            Start
+            {t('wiz.start')}
           </button>
         </div>
       </div>
@@ -316,67 +322,67 @@ export function AgentWizardCapture({
   return (
     <div className="mt-4" data-testid="capture-running">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-xs font-semibold">Watching {start.command} in a pane</p>
+        <p className="text-xs font-semibold">{t('wiz.cap.watching', { agent: start.command })}</p>
         <button type="button" className={BTN} onClick={() => void api.captureShow(session).catch(() => undefined)}>
-          Show the pane
+          {t('wiz.showPane')}
         </button>
       </div>
-      <ul aria-label="Capture steps" data-testid="capture-steps" className="mt-3 space-y-2">
+      <ul aria-label={t('wiz.steps')} data-testid="capture-steps" className="mt-3 space-y-2">
         {steps.map((s) => (
           <li key={s.id} data-step={s.id} data-status={s.status} className="text-xs">
             <div className="flex items-baseline gap-2">
-              <span className="w-28 shrink-0 font-medium">{s.label}</span>
-              <span className={s.status === 'needs_you' || s.status === 'failed' ? 'text-pm-text' : 'text-pm-muted'}>{STATUS_WORD[s.status]}</span>
+              <span className="w-28 shrink-0 font-medium">{wizardText(s.label)}</span>
+              <span className={s.status === 'needs_you' || s.status === 'failed' ? 'text-pm-text' : 'text-pm-muted'}>{t(STATUS_WORD[s.status])}</span>
             </div>
-            {s.note && s.id === status?.step && s.status !== 'needs_you' && <p className="mt-0.5 pl-[7.5rem] text-pm-muted">{s.note}</p>}
+            {s.note && s.id === status?.step && s.status !== 'needs_you' && <p className="mt-0.5 pl-[7.5rem] text-pm-muted">{wizardText(s.note)}</p>}
           </li>
         ))}
       </ul>
       {needs && (
         <div role="status" data-testid="capture-needs-you" className="mt-3 rounded-lg border border-pm-border p-3 text-xs">
-          <p className="font-semibold">Your turn</p>
-          <p className="mt-1">{needs.message}</p>
+          <p className="font-semibold">{t('wiz.yourTurn')}</p>
+          <p className="mt-1">{wizardText(needs.message)}</p>
         </div>
       )}
       <div className="mt-3 flex flex-wrap gap-2">
         {can.has('ready') && (
           <button type="button" className={BTN} onClick={() => void act('ready')}>
-            It is ready
+            {t('wiz.cap.isReady')}
           </button>
         )}
         {can.has('try_exit') && (
           <button type="button" className={BTN} onClick={() => void act('try_exit')}>
-            Try /exit
+            {t('wiz.cap.tryExit')}
           </button>
         )}
         {can.has('closed') && (
           <button type="button" className={BTN} onClick={() => void act('closed')}>
-            I closed it myself
+            {t('wiz.cap.closed')}
           </button>
         )}
         {can.has('done') && (
           <button type="button" className={BTN} onClick={() => void act('done')}>
-            It is done
+            {t('wiz.cap.isDone')}
           </button>
         )}
         {can.has('question') && (
           <button type="button" className={BTN} onClick={() => void act('question')}>
-            It is a question
+            {t('wiz.cap.isQuestion')}
           </button>
         )}
         {can.has('retry') && current && (
           <button type="button" className={BTN} onClick={() => void act('retry')}>
-            Retry
+            {t('wiz.retry')}
           </button>
         )}
         {can.has('stuck') && (
           <button type="button" className={BTN} onClick={() => void act('stuck')}>
-            It looks stuck
+            {t('wiz.cap.isStuck')}
           </button>
         )}
         {can.has('skip') && (
           <button type="button" className={BTN} onClick={() => void act('skip')}>
-            Skip
+            {t('wiz.skip')}
           </button>
         )}
       </div>
@@ -385,7 +391,7 @@ export function AgentWizardCapture({
       {status?.screen ? (
         <pre
           data-testid="capture-screen"
-          aria-label="What the pane shows now"
+          aria-label={t('wiz.cap.screen')}
           className="mt-3 max-h-56 overflow-auto whitespace-pre rounded-lg bg-pm-bg p-2 font-mono text-[10px] leading-tight"
         >
           {status.screen}
@@ -393,15 +399,15 @@ export function AgentWizardCapture({
       ) : null}
       {error && (
         <p role="alert" className="mt-3 text-sm text-pm-text">
-          {error}
+          {wizardText(error)}
         </p>
       )}
       <div className="mt-4 flex flex-wrap justify-end gap-2">
         <button type="button" className={BTN} disabled={busy} onClick={() => void cancel()}>
-          Cancel
+          {t('wiz.cancel')}
         </button>
         <button type="button" className={BTN} disabled={busy} onClick={() => void finish()}>
-          {status?.settled ? 'Use these screens' : 'Use what was captured so far'}
+          {status?.settled ? t('wiz.cap.use') : t('wiz.cap.useSoFar')}
         </button>
       </div>
     </div>

@@ -168,7 +168,7 @@ mod tests {
     }
 
     #[test]
-    fn agents_list_returns_the_nine_code_agents() {
+    fn agents_list_returns_the_eight_code_agents() {
         let body = agents_list();
         let ids: Vec<&str> = body["agents"]
             .as_array()
@@ -182,7 +182,6 @@ mod tests {
                 "claude",
                 "codex",
                 "opencode",
-                "opencode_native",
                 "cursor_agent",
                 "cursor",
                 "cmd",
@@ -191,7 +190,7 @@ mod tests {
             ]
         );
         assert_eq!(body["agents"][0]["label"], "Claude");
-        assert_eq!(body["dispatchable_ids"].as_array().unwrap().len(), 5);
+        assert_eq!(body["dispatchable_ids"].as_array().unwrap().len(), 4);
     }
 }
 

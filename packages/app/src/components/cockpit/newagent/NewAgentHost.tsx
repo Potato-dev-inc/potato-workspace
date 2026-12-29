@@ -109,8 +109,6 @@ export function NewAgentHost({
               onReopened: (paneIds, split) => (onReopenedRun ? onReopenedRun(paneIds, split) : paneIds[0] && c.select(paneIds[0])),
             }
       }
-      // The agent's own terminal pane, in the folder: the person signs in there (the same login Chat uses).
-      onSignIn={far ? undefined : (agentId, folder) => c.newAgent(agentId, undefined, false, folder, undefined, 'terminal')}
       onStart={far ? far.onStart : extras.place ? (request) => startInLinux(extras.place!, request, c.notify) : (request) => runStart(request, realStartDeps({ newAgent: c.newAgent, select: c.select, notify: c.notify }))}
     />
         );

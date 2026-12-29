@@ -196,7 +196,11 @@ pub struct LiveProbe;
 
 impl Probe for LiveProbe {
     fn version(&self, agent: &str) -> Option<String> {
-        super::adapter_health::adapter_version(agent)
+        let version = super::adapter_health::adapter_version(agent);
+        match settings_stamp(&crate::tui::profile_for(agent).model_config_files(), self.now()) {
+            Some(stamp) => Some(format!("{}+{stamp}", version.unwrap_or_default())),
+            None => version,
+        }
     }
 
     fn read(&self, agent: &str) -> Result<Vec<Value>, String> {
@@ -212,6 +216,38 @@ impl Probe for LiveProbe {
     fn now(&self) -> i64 {
         crate::event_log::now_ms()
     }
+}
+
+/// Changes when one of the agent's own settings files does, and every hour (a sign-in made in a terminal adds models too, and no
+/// file shows that). `None`: the agent has no such files.
+fn settings_stamp(files: &[PathBuf], now_ms: i64) -> Option<String> {
+    if files.is_empty() {
+        return None;
+    }
+    let one = |f: &PathBuf| {
+        let meta = std::fs::metadata(f).ok()?;
+        let at = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis();
+        Some(format!("{at:x}.{:x}", meta.len()))
+    };
+    Some(format!("{}@{}", files.iter().map(|f| one(f).unwrap_or_else(|| "-".into())).collect::<Vec<_>>().join(","), now_ms / 3_600_000))
+}
+
+#[cfg(test)]
+#[test]
+fn a_changed_settings_file_changes_the_stamp() {
+    let dir = std::env::temp_dir().join(format!("pm-stamp-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("opencode.json");
+    let stamp = |now| settings_stamp(std::slice::from_ref(&file), now);
+    let missing = stamp(0);
+    std::fs::write(&file, "{}").unwrap();
+    let first = stamp(0);
+    assert_ne!(missing, first);
+    assert_eq!(first, stamp(1));
+    std::fs::write(&file, "{\"a\":1}").unwrap();
+    assert_ne!(first, stamp(0));
+    assert_eq!(settings_stamp(&[], 0), None);
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// A folder of our own, so a probe session never lands in the person's project history.

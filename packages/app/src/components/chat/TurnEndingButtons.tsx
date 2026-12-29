@@ -12,6 +12,8 @@ export interface EndingActions {
   onRetry?: () => Promise<string | null>;
   /** Open the "Check my setup" row where the agent's sign-in lives. */
   onSignIn?: () => void;
+  /** Where the refused API key is changed. */
+  onFixKey?: () => void;
   /** Hand the task to another agent that is set up. `label` is that agent's name. */
   keepGoing?: { label: string; run: () => Promise<string | null> } | null;
   /** A far chat whose own sign-in ended while this PC lends that PC the agent: start the chat again on the lend ("Switch to the borrowed sign-in"). */
@@ -19,12 +21,13 @@ export interface EndingActions {
 }
 
 /** Which buttons a reason gets, in order. */
-export function endingButtons(reason: string, actions: EndingActions): ('retry' | 'signIn' | 'useLend' | 'keepGoing')[] {
-  const out: ('retry' | 'signIn' | 'useLend' | 'keepGoing')[] = [];
+export function endingButtons(reason: string, actions: EndingActions): ('retry' | 'signIn' | 'useLend' | 'keepGoing' | 'fixKey')[] {
+  const out: ReturnType<typeof endingButtons> = [];
   if (reason === 'usage_limit' && actions.keepGoing) out.push('keepGoing');
   if (reason === 'signed_out' && actions.onSignIn) out.push('signIn');
   if (reason === 'signed_out' && actions.onUseLend) out.push('useLend');
-  if ((reason === 'empty' || reason === 'failed' || reason === 'no_answer') && actions.onRetry) out.push('retry');
+  if (reason === 'key_refused' && actions.onFixKey) out.push('fixKey');
+  if ((reason === 'key_refused' || reason === 'empty' || reason === 'failed' || reason === 'no_answer') && actions.onRetry) out.push('retry');
   return out;
 }
 
@@ -57,6 +60,11 @@ export function TurnEndingButtons({ ending, actions }: { ending: TurnEnding; act
           {button === 'signIn' && (
             <button type="button" className="ck-chat-link" data-ending-action="sign-in" onClick={() => actions.onSignIn!()}>
               {t('r9.end.signIn')}
+            </button>
+          )}
+          {button === 'fixKey' && (
+            <button type="button" className="ck-chat-link" data-ending-action="fix-key" onClick={() => actions.onFixKey!()}>
+              {t('r9.end.fixKey')}
             </button>
           )}
           {button === 'useLend' && (

@@ -21,8 +21,7 @@ tui/
     fixtures/       real captures replayed by the tests
   claude/         Claude Code        (mod.rs profile, headless.rs, limits.toml = what its screen says at a usage limit)
   codex/          Codex              (mod.rs profile, headless.rs, limits.toml)
-  opencode/       OpenCode TUI + opencode_native, TUI-facing part only (mod.rs, screen.rs)
-                  (the HTTP client is crate::opencode)
+  opencode/       OpenCode TUI (mod.rs, screen.rs)
   shell/          cmd / powershell / bash (mod.rs, prompt.rs)
 ```
 
@@ -186,8 +185,6 @@ Tests that pin the model: `bridge/startup_gate_tests.rs` (Claude and Codex throu
 - `pty/agents.rs` per-OS launch commands and `pty/registry.rs` Windows PowerShell hosting for
   `cursor-agent.ps1` (spawn infrastructure, mirrors the TypeScript enum).
 - `agent_contexts.rs` display labels/strengths per agent.
-- `opencode_native` branches in `bridge.rs`, `agent_runs/*` and `pty/registry.rs`: that is a
-  protocol backend, not a screen-scraped TUI, and lives with the OpenCode client.
 
 ## Agent doctor and activity hooks
 

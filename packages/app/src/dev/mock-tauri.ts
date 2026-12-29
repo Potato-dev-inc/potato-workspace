@@ -65,10 +65,11 @@ import { addAgentMock } from './add-agent-fixtures';
 import { agentCapsMock } from './agent-caps-fixtures';
 import { createLocalAcpChatMock, localAcpPane } from './local-acp-chat-mock';
 
+let ownProviders = [{ id: 'my-kodo', name: 'Kodo', address: 'https://api.kodo.example/v1', models: 43 }];
 const DOCTOR_ROWS = [
   { id: 'claude', label: 'Claude', state: 'unchecked', installed: true, version: '2.1.4 (Claude Code)', reason: 'Installed. Press Test to check it can answer.', install_hint: 'winget install Anthropic.ClaudeCode', install_fallback: 'npm i -g @anthropic-ai/claude-code', login_hint: 'Open Claude and type /login', can_test: true, hooks: { state: 'connected', mode: 'shadow', sentence: 'Connected. Claude tells Potato Workspace when it starts, asks and finishes. Watch only: Potato Workspace still decides from the screen.' } },
   { id: 'codex', label: 'Codex', state: 'needs_login', installed: true, version: 'codex-cli 0.162.1', reason: 'It needs you to sign in first.', install_hint: 'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"', install_fallback: 'npm i -g @openai/codex', login_hint: 'Run: codex login', can_test: true, hooks: { state: 'off', mode: 'off', sentence: 'Live updates are off.', opt_in: true, opt_in_note: 'Potato Workspace adds a small file to .codex in each project; Codex asks you to review it once per folder.', enabled: false } },
-  { id: 'opencode', label: 'OpenCode', state: 'not_installed', installed: false, version: null, reason: 'Not installed on this computer.', install_hint: 'winget install SST.opencode', login_hint: 'Open OpenCode and type /connect', can_test: false },
+  { id: 'opencode', label: 'OpenCode', state: 'not_installed', installed: false, version: null, reason: 'Not installed on this computer.', install_hint: 'winget install Anomaly.OpenCode', login_hint: 'Open OpenCode and type /connect', can_test: false },
   { id: 'cursor_agent', label: 'Cursor Agent', state: 'error', installed: true, version: null, reason: 'Found it, but it did not start properly: exit code 1', install_hint: null, login_hint: 'Run: agent login', can_test: true, hooks: { state: 'not_supported', mode: 'shadow', sentence: "This agent can't report to Potato Workspace directly. Potato Workspace reads its screen." } },
 ];
 
@@ -462,7 +463,7 @@ export function installTauriMock(scenario: HarnessScenario): void {
           const main =
             mode === 'script'
               ? step(0, missing.label, null, 'script', "irm 'https://opencode.ai/install.ps1' | iex", 'opencode.ai', true)
-              : step(0, missing.label, null, mode === 'prereq' ? 'npm' : 'winget', mode === 'prereq' ? 'npm install -g opencode-ai' : 'winget install --id SST.opencode -e --source winget', 'opencode.ai', false, 'OpenCode runs best inside WSL, but the Windows version works.');
+              : step(0, missing.label, null, mode === 'prereq' ? 'npm' : 'winget', mode === 'prereq' ? 'npm install -g @opencode/cli' : 'winget install --id Anomaly.OpenCode -e --source winget', 'opencode.ai', false, 'OpenCode runs best inside WSL, but the Windows version works.');
           const steps = mode === 'prereq'
             ? [step(0, 'Node.js', 'node', 'winget', 'winget install --id OpenJS.NodeJS.LTS -e --source winget', 'nodejs.org'), { ...main, index: 1 }]
             : [main];
@@ -547,8 +548,6 @@ export function installTauriMock(scenario: HarnessScenario): void {
           return a.name === 'anthropic_api_key' ? { set: true, last4: 'WXYZ' } : { set: false, last4: null };
         case 'secret_get_custom_ai_key':
           return null;
-        case 'get_opencode_key_status':
-          return { active_profile: 'a', profiles: [{ id: 'a', label: 'Primary', configured: true }, { id: 'b', label: 'Secondary', configured: false }], key_automation_mode: 'notify_only', restart_pane_on_rotate: true };
         // Chat sessions (ACP) are off in the preview: no agent offers Chat, and no terminal holds a conversation.
         case 'agent_lane_get':
           // A scenario can turn Chat on for Claude (`window.__chatLane`), e.g. to show the live model list.
@@ -573,6 +572,17 @@ export function installTauriMock(scenario: HarnessScenario): void {
         case 'acp_conversation_of_terminal':
           return null;
         // The model pickers: Claude starts a pane on a model; every other agent lists none in the preview.
+        case 'basics_list':
+          return { items: [] };
+        case 'opencode_providers':
+          return ownProviders;
+        case 'opencode_provider_remove':
+          ownProviders = ownProviders.filter((p) => p.id !== a.id);
+          return null;
+        case 'opencode_provider_add':
+          if (/refuse/.test(String(a.address))) throw 'KEY_REFUSED';
+          if (/nolist/.test(String(a.address)) && !a.models) throw 'NO_LIST';
+          return { name: a.name, models: 43 };
         case 'agent_model_options':
           // `live` is what the agent's chats last reported (the chat picker's list).
           // `window.__mixedModels`: a list that spans makers (the model picker's grouping).

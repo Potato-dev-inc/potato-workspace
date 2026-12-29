@@ -42,13 +42,12 @@ export interface AgentRegistryListing {
 
 // [id, kind, dispatchable, headless mode, read_only_headless, read_only_spawned_pane,
 //  resumable_headless, trust_workspace, allow_shell, shell_default_on, allowed_commands,
-//  standby visible, standby headless] -- mirrors the nine code profiles in registry order.
+//  standby visible, standby headless] -- mirrors the eight code profiles in registry order.
 type FallbackRow = [AgentType, AgentKind, ...boolean[]];
 const FALLBACK_ROWS: FallbackRow[] = [
   ['claude', 'cli', true, true, true, false, false, false, false, false, false, true, true],
   ['codex', 'cli', true, true, true, false, true, false, false, false, false, false, false],
   ['opencode', 'cli', true, false, false, false, false, false, false, false, false, false, false],
-  ['opencode_native', 'native_protocol', true, false, false, true, false, false, true, true, false, false, false],
   ['cursor_agent', 'cli', true, true, true, false, true, true, true, false, true, true, false],
   ['cursor', 'cli', false, false, false, false, false, false, false, false, false, false, false],
   ['cmd', 'shell', false, false, false, false, false, false, false, false, false, true, false],
@@ -248,7 +247,7 @@ export const HEADLESS_ONLY_REASON =
   'Headless only - run it from the orchestrator or MCP (run_agent)';
 
 /**
- * Spawn-menu entries: the compiled launch presets (OpenCode API, PowerShell) that the registry still
+ * Spawn-menu entries: the compiled launch presets (OpenCode, PowerShell) that the registry still
  * lists, followed by every other registered, approved agent. Agents that cannot open a visible pane
  * (headless-only definitions) are included as `disabled` with a reason, so they are discoverable.
  */
@@ -314,7 +313,7 @@ export function agentLabel(listing: AgentRegistryListing, id: string): string {
   return listing.agents.find((agent) => agent.id === id)?.label ?? id;
 }
 
-const COMPILED_TUI = new Set<string>(['claude', 'codex', 'opencode', 'opencode_native']);
+const COMPILED_TUI = new Set<string>(['claude', 'codex', 'opencode']);
 
 /** Does this agent drive a TUI (permission prompts, ready detection)? Registry-aware, compiled set as base. */
 export function isTuiAgentId(id: string): boolean {

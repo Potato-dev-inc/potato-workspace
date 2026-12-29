@@ -9,6 +9,8 @@
 // There is no "Always allow" here: the broad answers are not drawn at all.
 import type { PanePrompt, PromptChoice, RiskLevel } from '../../lib/cockpit-api';
 import { isBroadChoice, isDenyChoice } from '../../lib/approval-risk';
+import { getLanguage } from '../../i18n';
+import { APPROVAL_ZH } from './zh';
 
 export interface ApprovalWords {
   /** The verb phrase after "<agent> wants to": "look at your files". */
@@ -21,6 +23,9 @@ const NOTHING_CHANGES = 'It does not change your files.';
 const CAN_GO_BACK = 'You can go back.';
 const CHECK_FIRST = 'Say Yes only if you expect it.';
 const STAYS_INSIDE = 'It stays inside your project.';
+
+/** One of the phrases below in the app's language. */
+const say = (text: string): string => (getLanguage() === 'zh-TW' ? (APPROVAL_ZH[text] ?? text) : text);
 
 /** Headlines that mean "this step only reads". Low risk. */
 const READ_ONLY = ['Look at files', 'Look at git', 'Look at git history', 'Look at system settings', 'Check a version', 'Look up package info', 'Preview files git would delete', 'Open a shell'];
@@ -109,7 +114,7 @@ export function simpleApproval(prompt: Pick<PanePrompt, 'risk'>): SimpleApproval
   if (!risk || UNREADABLE.includes(risk.headline)) return null;
   if (risk.level === 'high') {
     const what = BLOCKED[risk.headline];
-    return { kind: 'blocked', level: 'high', what: what ?? GENERIC.high.what, safe: '', matched: what ? risk.headline : null };
+    return { kind: 'blocked', level: 'high', what: say(what ?? GENERIC.high.what), safe: '', matched: what ? risk.headline : null };
   }
   // A sentence is used only at the level it was written for: "Nothing changes" never sits on a medium step.
   const table =
@@ -119,7 +124,7 @@ export function simpleApproval(prompt: Pick<PanePrompt, 'risk'>): SimpleApproval
         : LOW[risk.headline]
       : MEDIUM[risk.headline];
   const words = table ?? GENERIC[risk.level];
-  return { kind: 'ask', level: risk.level, what: words.what, safe: words.safe, matched: table ? risk.headline : null };
+  return { kind: 'ask', level: risk.level, what: say(words.what), safe: say(words.safe), matched: table ? risk.headline : null };
 }
 
 /** Yes and No only. The broad "always allow" answers are dropped; Yes is the first non-deny answer. */
@@ -143,6 +148,9 @@ export const KNOWN_HEADLINES: string[] = [
   ...Object.keys(LOW),
   ...Object.keys(BLOCKED),
 ];
+
+/** Every phrase a card is made of, for the test that each one has Chinese. */
+export const PHRASES: string[] = [...Object.values(MEDIUM), ...Object.values(LOW), ...Object.values(GENERIC), READ_WORDS].flatMap((w) => [w.what, w.safe]).concat(Object.values(BLOCKED)).filter(Boolean);
 
 /** Words for the language test: every `what` and `safe` phrase, in a card sentence. */
 export const STRINGS: string[] = [

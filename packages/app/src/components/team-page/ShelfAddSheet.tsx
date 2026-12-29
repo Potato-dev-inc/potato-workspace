@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '../../i18n';
+import { riskText } from '../../lib/riskWords';
 import { errorSentence } from '../../lib/sayError';
 import type { ShelfApi, ShelfApplied, ShelfPreview, ShelfTarget } from '../../lib/shelf';
 import { AgentLogo } from '../common/AgentLogo';
@@ -168,7 +169,7 @@ export function ShelfAddSheet({ subject, targets, api, onClose, onChanged }: { s
               {preview.risk.reasons.length > 0 && (
                 <ul className="tpg-shelf-reasons">
                   {preview.risk.reasons.map((r, i) => (
-                    <li key={i}>{r}</li>
+                    <li key={i}>{riskText(r)}</li>
                   ))}
                 </ul>
               )}

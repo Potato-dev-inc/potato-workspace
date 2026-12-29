@@ -6,7 +6,7 @@
 use super::AppState;
 use crate::pty::PaneRegistry;
 use crate::chat_index::{Answer, ChatIndex, ContextLookup, Facets, Filters, PaneContext};
-use crate::session_chat::{ApiEndpoint, ChatItem, ItemObserver, Opening, PaneFacts, PaneLookup, ScreenRead, Sink, Watchers};
+use crate::session_chat::{ChatItem, ItemObserver, Opening, PaneFacts, PaneLookup, ScreenRead, Sink, Watchers};
 use once_cell::sync::OnceCell;
 use parking_lot::Mutex;
 use serde::Serialize;
@@ -66,8 +66,7 @@ impl SessionChatState {
 }
 
 /// Answer of `session_chat_open`. `waiting_for`: while there are no items, what the reader is waiting for.
-/// `source`: where the items come from, `"file"` (the agent's session file), `"api"` (the agent's local session API)
-/// or `"screen"` (read off the terminal).
+/// `source`: where the items come from, `"file"` (the agent's session file) or `"screen"` (read off the terminal).
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionChatOpened {
@@ -183,12 +182,6 @@ impl PaneLookup for RegistryPanes {
         let mut ids = crate::agent_hooks::ledger::pinned_sessions_except(pane_id);
         ids.extend(crate::pty::launch_session::all_except(pane_id));
         ids
-    }
-
-    fn api(&self, pane_id: &str) -> Option<ApiEndpoint> {
-        let registry = self.0.lock();
-        let pane = registry.get(pane_id)?;
-        crate::tui::profile_for(&pane.info.agent_type).session_api_endpoint(pane)
     }
 
     fn screen(&self, pane_id: &str, known: Option<u64>) -> Option<ScreenRead> {

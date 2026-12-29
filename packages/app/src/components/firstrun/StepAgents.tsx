@@ -14,12 +14,14 @@ import { loadAgentView, pickHandoffAgent } from '../../lib/workerUpdate';
 import type { AcpLaneView } from '../../lib/acpChat';
 import { AgentLogo } from '../common/AgentLogo';
 import { SetupStepBlock } from '../common/SetupStepBlock';
-import { useT } from '../../i18n';
+import { tauri } from '../../lib/tauri';
+import { t, useT } from '../../i18n';
 import { T } from './copy';
 import { usableAgents, WATCHED_AGENTS, type ReadyAgent } from './model';
 import {
   asSetupSteps,
   everythingTask,
+  needsNode,
   runSetupEverything,
   type EverythingApis,
   type EverythingRun,
@@ -92,6 +94,8 @@ export function StepAgents({
   useT();
   const [rows, setRows] = useState<AgentHealth[] | null>(null);
   const [help, setHelp] = useState(false);
+  const [checkFailed, setCheckFailed] = useState(false);
+  const [installNow, setInstallNow] = useState<{ id: string } | null>(null);
   const [steps, setSteps] = useState<EverythingStep[] | null>(null);
   const [running, setRunning] = useState(false);
   const [finished, setFinished] = useState<EverythingRun | null>(null);
@@ -110,7 +114,12 @@ export function StepAgents({
   const check = useCallback(() => {
     Promise.all([api.check(), ownLoginApi.states().catch(() => null)])
       .then(([all, logins]) => alive.current && apply(all, logins))
-      .catch(() => alive.current && apply([]));
+      .then(() => alive.current && setCheckFailed(false))
+      .catch(() => {
+        if (!alive.current) return;
+        setCheckFailed(true);
+        apply([]);
+      });
   }, [api, apply]);
 
   useEffect(() => {
@@ -175,6 +184,7 @@ export function StepAgents({
   };
 
   const failed = finished && !finished.ok ? finished.failed : null;
+  const noNode = !!failed && needsNode(steps?.find((s) => s.id === failed)?.output ?? '');
   const allDone = setupDone || finished?.ok === true;
   const blockSteps = steps ? asSetupSteps(steps, labels()) : null;
 
@@ -196,7 +206,10 @@ export function StepAgents({
                 <RowStatus row={r} />
               </span>
               {missing && (
-                <button type="button" className="ck-btn ck-btn--secondary ck-btn--sm" onClick={() => setHelp(true)}>
+                <button type="button" className="ck-btn ck-btn--secondary ck-btn--sm" onClick={() => {
+                  setInstallNow({ id: r.id });
+                  setHelp(true);
+                }}>
                   {T.agentInstall}
                 </button>
               )}
@@ -211,8 +224,14 @@ export function StepAgents({
       </ul>
 
       <p className="fr-status" role="status" data-ready={ready.length > 0 ? 'true' : 'false'}>
-        {rows === null ? T.agentChecking : ready.length > 0 ? T.agentsReady(ready.length) : T.agentsNone}
+        {rows === null ? T.agentChecking : checkFailed ? t('fr.checkFailed') : ready.length > 0 ? (rows.filter((r) => r.state === 'ready').length === ready.length ? T.agentsReady(ready.length) : T.agentsFound(ready.length)) : T.agentsNone}
       </p>
+
+      {checkFailed && (
+        <button type="button" className="ck-btn ck-btn--secondary ck-btn--sm" onClick={check}>
+          {t('fr.checkAgain')}
+        </button>
+      )}
 
       {!allDone && <p className="fr-hint">{T.setUpLead}</p>}
       {!allDone && !failed && (
@@ -227,13 +246,21 @@ export function StepAgents({
           testId="first-run-setup"
           steps={blockSteps}
           failedId={failed}
-          onFix={failed ? fix : undefined}
+          onFix={failed && !noNode ? fix : undefined}
           fixAgent={fixAgent}
           fixing={handoff.kind === 'busy'}
           handed={handoff.kind === 'sent' ? T.handedOver(handoff.agent) : handoff.kind === 'none-found' ? T.noAgentToFix : null}
           onRetry={failed ? () => void start() : undefined}
           done={allDone ? T.setUpDone : null}
         />
+      )}
+      {noNode && (
+        <div className="fr-actions" data-testid="needs-node">
+          <p className="fr-hint">{t('fr.nodeWhy')}</p>
+          <button type="button" className="ck-btn ck-btn--secondary" onClick={() => void tauri.openExternalUrl('https://nodejs.org/en/download')}>
+            {t('fr.nodeGet')}
+          </button>
+        </div>
       )}
       {allDone && !blockSteps && (
         <p className="fr-status" role="status" data-testid="first-run-setup-done">
@@ -242,7 +269,10 @@ export function StepAgents({
       )}
 
       <div className="fr-actions">
-        <button type="button" className="ck-btn ck-btn--plain ck-btn--sm" aria-expanded={help} onClick={() => setHelp((h) => !h)}>
+        <button type="button" className="ck-btn ck-btn--plain ck-btn--sm" aria-expanded={help} onClick={() => {
+          setInstallNow(null);
+          setHelp((h) => !h);
+        }}>
           {T.agentsMore}
         </button>
       </div>
@@ -252,6 +282,7 @@ export function StepAgents({
           embedded
           api={api}
           installApi={installApi}
+          installNow={installNow}
           onRows={apply}
           onNotify={onNotify}
           onOpenAgent={onSignIn}

@@ -63,9 +63,11 @@ export function placeFloating(
   const fitsBelow = size.height <= below;
   const fitsAbove = size.height <= above;
   const up = prefer === 'up' ? fitsAbove || (!fitsBelow && above > below) : !fitsBelow && (fitsAbove || above > below);
-  const room = Math.max(80, up ? above : below);
+  // Opened at a point (no button to keep in view): a tall card uses the whole window instead of being cut at the point.
+  const free = !fitsBelow && !fitsAbove && anchor.left === anchor.right && anchor.top === anchor.bottom;
+  const room = Math.max(80, free ? view.height - 2 * FLOAT_EDGE : up ? above : below);
   const height = Math.min(size.height, room);
-  const top = up ? anchor.top - FLOAT_GAP - height : anchor.bottom + FLOAT_GAP;
+  const top = free ? view.height - FLOAT_EDGE - height : up ? anchor.top - FLOAT_GAP - height : anchor.bottom + FLOAT_GAP;
   const raw = align === 'end' ? anchor.right - size.width : anchor.left;
   const left = Math.max(FLOAT_EDGE, Math.min(raw, view.width - FLOAT_EDGE - size.width));
   return { left: Math.round(left), top: Math.round(Math.max(FLOAT_EDGE, top)), maxHeight: Math.round(room), up, capped: size.height > room };
@@ -150,6 +152,8 @@ export interface FloatProps {
   /** Stops a press inside the layer from reaching a drag or pointer handler of the parent (the React tree still bubbles). */
   onPointerDown?: PointerEventHandler<HTMLElement>;
   onContextMenu?: MouseEventHandler<HTMLElement>;
+  /** Stays open when the person goes to another window: a form keeps what was typed in it. */
+  keepOnBlur?: boolean;
   /** Smallest width and tallest height (px), for lists. */
   minWidth?: number;
   maxHeight?: number;
@@ -205,7 +209,7 @@ function Float({ menu, role, as = 'div', ...p }: FloatProps & { menu: boolean })
     inside: p.anchorRef ? [self, p.anchorRef] : [self],
     extra,
     anchor: p.anchorRef ?? self,
-    ignore: ['escape'],
+    ignore: p.keepOnBlur ? ['escape', 'blur'] : ['escape'],
     onDismiss: () => close.current(false),
   });
 

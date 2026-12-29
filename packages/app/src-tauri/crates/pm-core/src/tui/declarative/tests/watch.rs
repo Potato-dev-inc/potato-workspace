@@ -70,7 +70,7 @@ fn approve_all(tree: &Tree) {
 }
 
 fn ids(registry: &Registry) -> Vec<String> {
-    registry.ordered().iter().skip(9).map(|p| p.id().to_string()).collect()
+    registry.ordered().iter().skip(8).map(|p| p.id().to_string()).collect()
 }
 
 fn start(tree: &Tree, registry: &Arc<Registry>, previous: &Arc<Mutex<Vec<Entry>>>) -> super::WatchHandle {

@@ -117,7 +117,7 @@
 .cockpit .ck-sb-wrap:focus-within .ck-sb-state {
   visibility: hidden;
 }
-/* The orange "standby" tag and a minion's tag sit where the hover buttons (X, "...") appear: while they show, the tag steps aside. */
+/* The "standby" word and a minion's tag sit where the hover buttons (X, "...") appear: while they show, the tag steps aside. */
 .cockpit .ck-sb-tag,
 .cockpit .ck-taskrow .tdr-tag {
   transition: opacity var(--dur-fast, 120ms) var(--ease, ease);
@@ -228,6 +228,21 @@
 .cockpit .ah-text {
   color: var(--label);
 }
+.cockpit .ah-input {
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--label);
+  background: var(--fill);
+  border: 1px solid var(--sep);
+  border-radius: 6px;
+}
+.cockpit .ah-input::placeholder {
+  color: var(--label-2);
+}
 .cockpit .ah-chip {
   display: inline-flex;
   align-items: center;
@@ -253,7 +268,7 @@
   cursor: default;
 }
 
-/* The orange "standby" tag: a standby is a helper kept ready for an agent; a normal helper has none. */
+/* The quiet "standby" word: a standby is a helper kept ready for an agent; a normal helper has none. It gives way before the name. */
 /* The quiet line under a standby row: today's use count and the last reason an agent's task passed it by. */
 .cockpit .ck-sb-meta {
   padding: 0 8px 2px 30px;
@@ -265,15 +280,15 @@
   text-overflow: ellipsis;
 }
 .cockpit .ck-sb-tag {
-  flex: none;
+  flex: 0 100 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   margin-left: 6px;
-  padding: 0 5px;
-  border-radius: 4px;
-  font-size: 10px;
+  font-size: 10.5px;
   line-height: 15px;
-  color: var(--accent);
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-line);
+  color: var(--label-3);
 }
 /* Warm agents: one quiet line at the bottom of the sidebar, folded until it is opened. */
 .cockpit .ck-sb-warm {
@@ -298,4 +313,14 @@
 .cockpit .ck-sb-warm-list {
   display: flex;
   flex-direction: column;
+}
+
+/* Unless the sidebar is wide, the name matters more than the word "standby" (the tooltip still says it). */
+.cockpit .ck-sb-wrap {
+  container-type: inline-size;
+}
+@container (max-width: 200px) {
+  .cockpit .ck-sb-tag {
+    display: none;
+  }
 }

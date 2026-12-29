@@ -75,7 +75,7 @@ describe('Settings Overview in Traditional Chinese', () => {
       agent({ id: 'cursor', label: 'Cursor Agent', state: 'unknown' as never }),
     ]);
     expect(main.textContent).toContain(t('overview.check.agent.needsLogin', { label: 'Claude' }));
-    expect(main.textContent).toContain(t('overview.check.agent.didNotStartWhy', { label: 'Codex', detail: 'exit code 1' }));
+    expect(main.textContent).toContain(t('overview.check.agent.didNotStart', { label: 'Codex' }));
     expect(main.textContent).toContain(t('overview.check.agent.notTested', { label: 'Cursor Agent' }));
     expect(visibleEnglish(host.querySelector('.st-setupcheck')!, [...ALLOW, 'Cursor', 'Agent', 'exit', 'code'])).toEqual([]);
   });

@@ -32,8 +32,16 @@ fn definition_of(text: &str) -> Option<crate::tui::declarative::schema::Definiti
     parse_definition(text).ok()
 }
 
-impl Backends for RealBackends {
-    fn catalog_lookup(&self, name: &str) -> Option<CatalogHit> {
+/// `opencode-v2`, `opencode2` -> `opencode`. `None`: no version behind the name.
+fn without_version(name: &str) -> Option<&str> {
+    let bare = name.trim_end_matches(|c: char| c.is_ascii_digit());
+    let bare = if bare.len() < name.len() { bare.strip_suffix("-v").or_else(|| bare.strip_suffix("_v")).unwrap_or(bare) } else { return None };
+    let bare = bare.trim_end_matches(['-', '_']);
+    (!bare.is_empty()).then_some(bare)
+}
+
+impl RealBackends {
+    fn catalog_named(&self, name: &str) -> Option<CatalogHit> {
         let lower = name.to_ascii_lowercase();
         catalog::all().iter().find_map(|entry| {
             let id = entry.entry.store.id.clone();
@@ -48,6 +56,23 @@ impl Backends for RealBackends {
                 id,
             })
         })
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_version_behind_the_name_is_the_same_agent() {
+    for typed in ["opencode", "opencode2", "opencode-v2", "OpenCode-2"] {
+        assert_eq!(RealBackends.catalog_lookup(typed).map(|c| c.id).as_deref(), Some("opencode"), "{typed}");
+    }
+    assert!(RealBackends.catalog_lookup("nosuchagent2").is_none());
+    assert!(RealBackends.catalog_lookup("2").is_none());
+}
+
+impl Backends for RealBackends {
+    fn catalog_lookup(&self, name: &str) -> Option<CatalogHit> {
+        // "opencode2", "opencode-v2": the same agent with its version typed behind the name.
+        self.catalog_named(name).or_else(|| self.catalog_named(without_version(name)?))
     }
 
     fn registry(&self) -> Registry {
@@ -146,8 +171,8 @@ impl Backends for RealBackends {
 
 /// The npm runner of the install, with one difference from `install::RealRunner`: it looks at the cancel flag every
 /// 50 ms and stops its own child (by handle) when the person cancelled.
-struct CancelRunner<'a> {
-    cancel: &'a AtomicBool,
+pub(super) struct CancelRunner<'a> {
+    pub(super) cancel: &'a AtomicBool,
 }
 
 impl Runner for CancelRunner<'_> {

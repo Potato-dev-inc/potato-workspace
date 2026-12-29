@@ -2,6 +2,7 @@
 // the Settings window reads too: with a page open the window hides "Add an agent" and every other group, and the
 // title reads "Agents › Claude". The page itself is drawn inside the Agents list row.
 import { useSyncExternalStore } from 'react';
+import { requestAgentInstall } from '../../../lib/agentInstallRequest';
 import { openSettingsAt } from '../../../lib/openSettingsAt';
 
 /** The row id of the agent list (Settings > Agents). */
@@ -46,6 +47,11 @@ export function openAgentPage(agentId: string): void {
 
 // "Install" on a page of an agent that is not installed: back to "Add an agent" with the name already typed.
 let prefill: string | null = null;
+
+/** "Install" on an agent that is not here: its install sheet, or "Add an agent" where the main window is not around. */
+export function openInstall(agentId: string, name: string): void {
+  if (!requestAgentInstall(agentId)) openAddAgentWith(name);
+}
 
 /** Go to "Add an agent" with `name` typed in. */
 export function openAddAgentWith(name: string): void {

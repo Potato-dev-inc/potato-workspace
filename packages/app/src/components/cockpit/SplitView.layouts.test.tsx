@@ -12,7 +12,7 @@ import { NO_BELOW, type SplitBelow } from './split-grid';
 
 vi.mock('../chat/SessionChatPanel', () => ({ SessionChatPanel: ({ paneId }: { paneId: string }) => <div data-testid="chat">{paneId}</div> }));
 vi.mock('./rail/SessionRail', () => ({ SessionRail: () => null }));
-vi.mock('../../lib/agentRegistry', () => ({ useAgentRegistry: () => ({ agents: [] }) }));
+vi.mock('../../lib/agentRegistry', () => ({ useAgentRegistry: () => ({ agents: [] }), agentLabel: (_: unknown, id: string) => id }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

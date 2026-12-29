@@ -7,7 +7,7 @@ import * as chatImport from '../../../lib/chatImport';
 import type { RecentProject } from '../../../lib/ship-api';
 import type { NewAgentApi } from './api';
 import { EXAMPLES, EXAMPLE_MS, type HomeCard, type LaneView, type StartRequest } from './model';
-import { NewAgentPage, type NewAgentPageProps } from './NewAgentPage';
+import { forgetKeptPrompt, NewAgentPage, type NewAgentPageProps } from './NewAgentPage';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -48,6 +48,7 @@ function rig(over: Partial<{ name: string; cards: HomeCard[]; recent: RecentProj
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
+  forgetKeptPrompt();
   try {
     localStorage.clear();
   } catch {
@@ -112,6 +113,43 @@ async function key(el: HTMLElement, k: string, init: KeyboardEventInit = {}) {
 const send = () => document.querySelector<HTMLButtonElement>('button[aria-label="Start"]')!;
 /** Run in, Chat | Terminal, the copy switch, Workflow and the shortcut button sit behind "...": open it (once). */
 const openMore = () => act(async () => document.querySelector<HTMLButtonElement>('[data-testid="na-more"][aria-expanded="false"]')?.click());
+
+describe('coming back to the page', () => {
+  const again = async (r: Rig, props: Partial<NewAgentPageProps> = {}) => {
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    return mount(r, props);
+  };
+
+  it('keeps what was typed when the person looks at another chat, and is empty after a start', async () => {
+    await mount(rig());
+    await type(input(), 'half a task');
+    const { onStart } = await again(rig(), { project: { path: '/work/alpha-app', name: 'alpha-app' } });
+    expect(input().value).toBe('half a task');
+    await click(send());
+    expect(onStart).toHaveBeenCalledTimes(1);
+    await again(rig());
+    expect(input().value).toBe('');
+  });
+
+  it('a start that failed keeps the text', async () => {
+    await mount(rig(), { project: { path: '/work/alpha-app', name: 'alpha-app' }, onStart: async () => null });
+    await type(input(), 'half a task');
+    await click(send());
+    await again(rig());
+    expect(input().value).toBe('half a task');
+  });
+
+  it('a second press on the same project "+" brings that project back after another was picked', async () => {
+    const r = rig();
+    await mount(r, { project: { path: '/work/alpha-app', name: 'alpha-app' }, runningFolders: ['/work/other'] });
+    await click(byLabel(/^Project:/));
+    await click(byLabel(/^other/));
+    expect(byLabel(/^Project:/)!.getAttribute('aria-label')).toContain('other');
+    await mount(r, { project: { path: '/work/alpha-app', name: 'alpha-app' }, runningFolders: ['/work/other'] });
+    expect(byLabel(/^Project:/)!.getAttribute('aria-label')).toContain('alpha-app');
+  });
+});
 
 describe('the greeting', () => {
   it('offers "Bring my chats from another agent" and pressing it asks for the Bring panel', async () => {

@@ -2,7 +2,6 @@
 
 use super::scan_global_entries_backwards;
 use crate::events::{EventEntry, PaneId, SystemEvent};
-use crate::opencode::status::LastEventSummary;
 use serde::Serialize;
 
 #[derive(Debug, Clone, Serialize)]
@@ -56,18 +55,6 @@ pub fn read_recent_events(
     })?;
     out.reverse();
     Ok(out)
-}
-
-pub fn last_pane_event_summary(pane_id: &str) -> Option<LastEventSummary> {
-    // Scans from the end of the log: every worker-status call asks this, and the log only grows.
-    let entry = super::find_last_entry(
-        |entry| matches!(event_pane_id(&entry.payload), Some(id) if id.0 == pane_id),
-    )
-    .ok()??;
-    Some(LastEventSummary {
-        event_type: event_type_name(&entry.payload).to_string(),
-        timestamp_ms: entry.timestamp_ms,
-    })
 }
 
 fn summarize_event(entry: &EventEntry) -> RecentEventSummary {

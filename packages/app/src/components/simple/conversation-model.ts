@@ -3,6 +3,7 @@
 import type { PaneTranscript, TurnSummary } from '../../lib/cockpit-api';
 import { F, T } from './copy';
 import { HOUSE_RULES } from './templates';
+import { HOUSE_RULES_ZH } from './zh';
 
 export type ConversationItem =
   | { kind: 'you'; text: string }
@@ -52,9 +53,10 @@ export function stepText(line: string): string | null {
 
 /** Her message without the house rules PM added after it (they are shown in "PM also asks it to"). */
 export function withoutRules(text: string): string {
-  const rules = ` ${HOUSE_RULES.join(' ')}`;
   const trimmed = text.trim();
-  return (trimmed.endsWith(rules) ? trimmed.slice(0, -rules.length) : trimmed).trim();
+  // In the language the project was started in, not the one of today.
+  const rules = [HOUSE_RULES, HOUSE_RULES_ZH].map((r) => ` ${r.join(' ')}`).find((r) => trimmed.endsWith(r));
+  return (rules ? trimmed.slice(0, -rules.length) : trimmed).trim();
 }
 
 function pushText(items: ConversationItem[], raw: string) {

@@ -79,7 +79,7 @@ pub fn lookup_in(paths: &OsStr, extensions: &[String], name: &str) -> Lookup {
     }
 }
 
-/// Folders a package manager links its command shortcuts into, which a person's PATH may lack
+/// Folders a package manager or an agent's own installer puts its commands into, which a person's PATH may lack
 /// (winget adds `Links` to PATH only for sessions that start after its first use). Windows only.
 pub fn well_known_dirs() -> Vec<PathBuf> {
     if !cfg!(windows) {
@@ -91,6 +91,14 @@ pub fn well_known_dirs() -> Vec<PathBuf> {
     }
     if let Some(files) = std::env::var_os("ProgramFiles") {
         dirs.push(Path::new(&files).join("WinGet").join("Links"));
+    }
+    // Where the agents' own installers put them; a running app does not see a PATH they changed.
+    if let Some(home) = std::env::var_os("USERPROFILE") {
+        dirs.push(Path::new(&home).join(".local").join("bin"));
+        dirs.push(Path::new(&home).join(".opencode").join("bin"));
+    }
+    if let Some(roaming) = std::env::var_os("APPDATA") {
+        dirs.push(Path::new(&roaming).join("npm"));
     }
     dirs
 }

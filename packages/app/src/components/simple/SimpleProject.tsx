@@ -210,7 +210,12 @@ export function SimpleProject({
     setQueuedNote(working);
     api.send(item.repo, handle, text).then(
       () => run.refresh(),
-      () => c.notify(T.somethingWrong),
+      () => {
+        // Not sent: the words go back into the box unless something new is there.
+        setDraft((now) => now || text);
+        setQueuedNote(false);
+        c.notify(T.somethingWrong);
+      },
     );
   };
 
@@ -231,7 +236,7 @@ export function SimpleProject({
       setSheet(null);
       const text = errorSentence(err);
       c.notify(
-        /RUN_ACTIVE/.test(text) ? T.keepWorking : /CONFLICT|OVERLAP|DIRTY/.test(text) ? T.keepConflict : action === 'throw' ? T.throwFailed : T.keepFailed,
+        /RUN_ACTIVE/.test(text) ? F.stillWorking(agent) : /CONFLICT|OVERLAP|DIRTY/.test(text) ? F.keepConflict(agent) : action === 'throw' ? T.throwFailed : T.keepFailed,
       );
     } finally {
       setBusy(false);
@@ -252,7 +257,7 @@ export function SimpleProject({
 
   const tellWhy = () => {
     void c.registry.writeInput(paneId, T.blockedTellText, true).then(
-      () => c.notify(T.blockedTold),
+      () => c.notify(F.blockedTold(agent)),
       () => c.notify(T.somethingWrong),
     );
   };
@@ -308,7 +313,12 @@ export function SimpleProject({
         <BlockedCard
           agent={agent}
           what={blocked.what}
-          onOk={() => setBlocked(null)}
+          stopped={blocked.stoppable}
+          onOk={() => {
+            // Not stopped: the question still waits on the agent's screen, so that stays open.
+            if (!blocked.stoppable) setScreenOpen(true);
+            setBlocked(null);
+          }}
           onTell={() => {
             tellWhy();
             setBlocked(null);
@@ -411,7 +421,7 @@ export function SimpleProject({
 
       <footer className="sx-bar">
         <span className="sx-quiet">
-          {end === 'working' ? T.keepWorking : end === 'waiting' ? T.keepWaiting : end === 'empty' ? T.keepNothing : F.changedSummary(agent, files)}
+          {end === 'working' ? F.stillWorking(agent) : end === 'waiting' ? F.waitingForAnswer(agent) : end === 'empty' ? T.keepNothing : F.changedSummary(agent, files)}
         </span>
         <span className="sx-bar-actions">
           {working && (

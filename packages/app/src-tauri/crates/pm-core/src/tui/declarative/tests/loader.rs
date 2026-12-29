@@ -328,7 +328,7 @@ mod approvals_cases {
         let built = reload_into(&registry, &inputs(&dir, &registry.code_ids()), &store_path);
         assert_eq!(built.entries[0].state, DefState::Active);
         assert_eq!(registry.profile_for_arc("kk").id(), "kk");
-        assert_eq!(registry.snapshot().len(), 10);
+        assert_eq!(registry.snapshot().len(), 9);
 
         // an executable edit (argv) invalidates the approval
         fs::write(&path, with_id("kk").replace("args = [\"--auto\"]", "args = [\"--yolo\"]")).unwrap();
@@ -337,7 +337,7 @@ mod approvals_cases {
         assert_eq!(built.entries[0].state.as_str(), "approval_stale");
         assert_eq!(built.entries[0].approval.unwrap().as_str(), "approval_stale");
         assert_eq!(registry.profile_for_arc("kk").id(), "unknown");
-        assert_eq!(registry.snapshot().len(), 9);
+        assert_eq!(registry.snapshot().len(), 8);
 
         // a cosmetic edit keeps the approval
         fs::write(&path, with_id("kk").replace("label = \"Kilo Code\"", "label = \"Other\"")).unwrap();

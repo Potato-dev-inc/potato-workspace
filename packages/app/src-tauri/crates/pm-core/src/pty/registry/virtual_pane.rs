@@ -141,8 +141,6 @@ pub fn insert_virtual_pane(registry: &Mutex<PaneRegistry>, spec: VirtualPaneSpec
         writer: Arc::new(Mutex::new(Box::new(std::io::sink()))),
         child: Box::new(NullChild { on_close, closed: Arc::new(AtomicBool::new(false)) }),
         exited: exited.clone(),
-        opencode: None,
-        opencode_key_event: None,
     };
     registry.lock().panes.insert(spec.pane_id.clone(), pane);
     VirtualPaneHandles { status, last_output, exited }

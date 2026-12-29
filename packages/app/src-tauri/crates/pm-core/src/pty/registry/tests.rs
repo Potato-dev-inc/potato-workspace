@@ -9,21 +9,6 @@ fn write_enter_bytes_sends_cr() {
 
 #[cfg(windows)]
 #[test]
-fn multi_line_prompts_go_through_the_api_but_keys_and_escapes_do_not() {
-    // A task with acceptance criteria is several lines; it used to be classified as terminal
-    // input, typed into the attached TUI and dropped (PROMPT_NOT_SUBMITTED after 45s).
-    assert!(!is_pty_control_input(
-        "Reply PONG.\n\nAcceptance criteria:\n- be brief"
-    ));
-    assert!(!is_pty_control_input("line one\r\nline two\ttabbed"));
-    assert!(is_pty_control_input("\x1b[A"));
-    assert!(is_pty_control_input("\x03"));
-    assert!(is_pty_control_input("text with an escape \x1b inside"));
-    assert!(is_pty_control_input("\x15"));
-}
-
-#[cfg(windows)]
-#[test]
 fn cursor_agent_launches_through_interactive_powershell() {
     assert!(windows_powershell_host_agent(AgentType::CursorAgent));
     let (command, base_args) = resolve_command(AgentType::CursorAgent);
@@ -53,7 +38,7 @@ fn argv_of(cmd: &CommandBuilder) -> Vec<String> {
         .collect()
 }
 
-/// The nine code ids build exactly the command they built before `spawn_command` existed.
+/// The eight code ids build exactly the command they built before `spawn_command` existed.
 #[test]
 fn code_profiles_command_unchanged() {
     // Cursor's launcher depends on what is installed, so the test installs a stub one (the real
@@ -62,7 +47,7 @@ fn code_profiles_command_unchanged() {
     let cwd = std::env::temp_dir().to_string_lossy().into_owned();
     let extra = vec!["--extra".to_string()];
     #[cfg(windows)]
-    let expected: [(&str, Vec<&str>); 9] = [
+    let expected: [(&str, Vec<&str>); 8] = [
         ("claude", vec!["powershell.exe", "-NoLogo", "-NoExit", "-Command", "& 'claude' '--extra'"]),
         (
             "codex",
@@ -75,7 +60,6 @@ fn code_profiles_command_unchanged() {
             ],
         ),
         ("opencode", vec!["powershell.exe", "-NoLogo", "-NoExit", "-Command", "& 'opencode' '--extra'"]),
-        ("opencode_native", vec!["opencode", "--extra"]),
         (
             "cursor_agent",
             vec![
@@ -98,14 +82,13 @@ fn code_profiles_command_unchanged() {
         vec!["bash", "--login", "--extra"]
     };
     #[cfg(not(windows))]
-    let expected: [(&str, Vec<&str>); 9] = [
+    let expected: [(&str, Vec<&str>); 8] = [
         ("claude", vec!["claude", "--extra"]),
         (
             "codex",
             vec!["codex", "--sandbox", "workspace-write", "--ask-for-approval", "never", "--extra"],
         ),
         ("opencode", vec!["opencode", "--extra"]),
-        ("opencode_native", vec!["opencode", "--extra"]),
         ("cursor_agent", vec!["cursor-agent", "--extra"]),
         ("cursor", vec!["cursor", "--extra"]),
         ("cmd", shell_cmd),
@@ -119,7 +102,7 @@ fn code_profiles_command_unchanged() {
         .map(|profile| profile.id())
         .collect();
     let expected_ids: Vec<&str> = expected.iter().map(|(id, _)| *id).collect();
-    assert_eq!(code_ids, expected_ids, "snapshot covers the nine code ids in registry order");
+    assert_eq!(code_ids, expected_ids, "snapshot covers the eight code ids in registry order");
 
     for (id, argv) in expected {
         let cmd = spawn_command_for(id, &cwd, &extra);

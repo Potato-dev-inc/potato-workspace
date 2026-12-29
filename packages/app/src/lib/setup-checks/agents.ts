@@ -8,9 +8,9 @@ import type { CheckRow } from './types';
 import type { TestMemory } from './test-memory';
 import { worded } from './words';
 
-/** "Found it, but it did not start properly: exit code 1" becomes "Codex was found but did not start (exit code 1)". */
+/** "Found it, but it did not start properly: no access" becomes "Codex was found but did not start (no access)"; a bare exit code is left out. */
 function didNotStart(a: AgentHealth): { key?: MessageKey; vars: Record<string, string>; raw?: string } {
-  const detail = /did not start properly:?\s*(.*)$/i.exec(a.reason)?.[1]?.trim().replace(/\.$/, '');
+  const detail = /did not start properly:?\s*(.*)$/i.exec(a.reason)?.[1]?.trim().replace(/\.$/, '').replace(/^exit code -?\d+$/i, '');
   const vars = { label: a.label, detail: detail ?? '' };
   if (detail !== undefined) return { key: detail ? 'overview.check.agent.didNotStartWhy' : 'overview.check.agent.didNotStart', vars };
   return a.reason ? { vars, raw: a.reason } : { key: 'overview.check.agent.problem', vars };

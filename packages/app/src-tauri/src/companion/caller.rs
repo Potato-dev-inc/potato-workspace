@@ -61,10 +61,7 @@ pub fn companion_panes(registry: &Arc<Mutex<PaneRegistry>>) -> Vec<CompanionPane
         .iter()
         .filter(|(id, _)| is_pane_id(id))
         .map(|(id, pane)| {
-            let mut roots = vec![pane.info.pid];
-            if let Some(serve) = pane.opencode.as_ref().and_then(|link| link.serve_pid()) {
-                roots.push(serve);
-            }
+            let roots = vec![pane.info.pid];
             CompanionPane { id: id.clone(), roots, exited: *pane.exited.lock() }
         })
         .collect()
@@ -78,10 +75,7 @@ pub fn live_panes(registry: &Arc<Mutex<PaneRegistry>>) -> Vec<CompanionPane> {
         reg.panes
             .iter()
             .map(|(id, pane)| {
-                let mut roots = vec![pane.info.pid];
-                if let Some(serve) = pane.opencode.as_ref().and_then(|link| link.serve_pid()) {
-                    roots.push(serve);
-                }
+                let roots = vec![pane.info.pid];
                 CompanionPane { id: id.clone(), roots, exited: *pane.exited.lock() }
             })
             .collect()
@@ -102,10 +96,7 @@ pub fn territory_panes(registry: &Arc<Mutex<PaneRegistry>>) -> Vec<CompanionPane
     let mut out = Vec::new();
     for (id, pane) in reg.panes.iter() {
         let Some(top) = companion_above(id, |pane_id| reg.panes.get(pane_id).and_then(|p| p.info.parent_pane_id.clone())) else { continue };
-        let mut roots = vec![pane.info.pid];
-        if let Some(serve) = pane.opencode.as_ref().and_then(|link| link.serve_pid()) {
-            roots.push(serve);
-        }
+        let roots = vec![pane.info.pid];
         out.push(CompanionPane { id: top, roots, exited: *pane.exited.lock() });
     }
     out

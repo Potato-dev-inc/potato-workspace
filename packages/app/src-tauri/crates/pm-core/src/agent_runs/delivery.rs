@@ -1073,7 +1073,7 @@ pub struct PaneIo<'a> {
 
 impl DeliveryIo for PaneIo<'_> {
     fn write(&mut self, origin: WriteOrigin<'_>, text: &str, enter: bool) -> Result<(), String> {
-        crate::pty::registry_write_input(self.registry, self.pane_id, text, enter, false, None, origin)
+        crate::pty::registry_write_input(self.registry, self.pane_id, text, enter, origin)
     }
 
     fn screen(&mut self) -> String {

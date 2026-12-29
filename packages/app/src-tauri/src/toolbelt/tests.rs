@@ -14,6 +14,26 @@ use super::sync::{self, ChangeKind, HostSpec, SyncOptions};
 use super::{host_from_toml, KEY_PREFIX};
 use crate::mcp_install::declarative::HostLaunch;
 
+#[test]
+fn a_chat_gets_the_shared_tools_that_are_on_and_a_project_tool_only_where_it_was_applied() {
+    let dir = std::env::temp_dir().join(format!("pm-belt-chat-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let list = dir.join("toolbelt.json");
+    let one = |id: &str, enabled: bool, scope: &str| json!({ "id": id, "name": id, "transport": "stdio", "command": "x.exe", "env": { "MODE": "a" }, "enabled": enabled, "scope": scope });
+    let web = json!({ "id": "web", "name": "Web", "transport": "http", "url": "https://t.test/mcp", "scope": "global" });
+    fs::write(&list, json!({ "version": 1, "servers": [one("on", true, "global"), one("off", false, "global"), one("here", true, "project"), web] }).to_string()).unwrap();
+    let names = |servers: &[Value]| servers.iter().map(|s| s["name"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    let got = store::for_chat(&list, &dir);
+    assert_eq!(names(&got), ["pm-toolbelt-on", "pm-toolbelt-web"]);
+    assert_eq!(got[0]["env"], json!([{ "name": "MODE", "value": "a" }]));
+    assert_eq!(got[1]["type"], "http");
+    fs::write(dir.join(".mcp.json"), r#"{"mcpServers":{"pm-toolbelt-here":{}}}"#).unwrap();
+    assert_eq!(names(&store::for_chat(&list, &dir)), ["pm-toolbelt-on", "pm-toolbelt-here", "pm-toolbelt-web"]);
+    fs::write(&list, "not json").unwrap();
+    assert!(store::for_chat(&list, &dir).is_empty(), "a broken list never stops a chat");
+    let _ = fs::remove_dir_all(&dir);
+}
+
 const JSON_HOST: &str = r#"
 config_path = "~/.alpha/mcp.json"
 format = "json"
@@ -553,9 +573,13 @@ fn builtin_agents_declare_hosts_and_shells_do_not() {
     }
     assert!(unsupported.iter().all(|u| !u.reason.is_empty()));
     assert!(!ids.contains(&"powershell") && !unsupported.iter().any(|u| u.id == "powershell"), "shells are not agents here");
-    // Shared files collapse into one row: the two OpenCode profiles write the same file.
+    // Shared files collapse into one row: two agents that write the same file.
     let o = SyncOptions { home: home("groups"), project: None, pm_launch: None };
+    let mut hosts = hosts;
+    let mut twin = hosts.iter().find(|h| h.agent_id == "opencode").unwrap().clone();
+    twin.agent_id = "opencode-twin".into();
+    hosts.push(twin);
     let groups = sync::groups(&hosts, &o);
-    assert!(groups.iter().any(|g| g.scope == Scope::Global && g.agents.len() == 2), "opencode and opencode_native share a file");
+    assert!(groups.iter().any(|g| g.scope == Scope::Global && g.agents.len() == 2), "opencode and its twin share a file");
     let _ = KEY_PREFIX;
 }

@@ -6,7 +6,6 @@ import {
   formatPaneListForOrchestrator,
   PaneInfoSchema,
   SpawnPaneRequestSchema,
-  SwitchModelRequestSchema,
   WriteInputRequestSchema,
 } from '@potato-workspace/shared';
 import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js';
@@ -74,22 +73,6 @@ export async function routeToolCall(
       text = JSON.stringify(model, null, 2);
       break;
     }
-    case 'switch_agent_model': {
-      const a = args as { pane_id: string; model_id: string; model_provider?: string };
-      assertWorkerPaneTarget(a.pane_id);
-      const parsed = SwitchModelRequestSchema.parse({
-        model_id: a.model_id,
-        model_provider: a.model_provider,
-      });
-      const result = await callWithRefresh<unknown>(
-        clientRef,
-        'POST',
-        `/panes/${encodeURIComponent(a.pane_id)}/model`,
-        parsed,
-      );
-      text = JSON.stringify(result, null, 2);
-      break;
-    }
     case 'spawn_agent': {
       const parsed = SpawnPaneRequestSchema.parse(args);
       const forceNew = (args as { force_new?: boolean } | undefined)?.force_new === true;
@@ -128,9 +111,6 @@ export async function routeToolCall(
       const result = await callWithRefresh<unknown>(clientRef, 'POST', `/panes/${encodeURIComponent(a.pane_id)}/input`, {
         text: a.text,
         append_newline: parsed.append_newline,
-        via_opencode_api: parsed.via_opencode_api ?? true,
-        ...(parsed.model_provider ? { model_provider: parsed.model_provider } : {}),
-        ...(parsed.model_id ? { model_id: parsed.model_id } : {}),
       });
       text = JSON.stringify(result, null, 2);
       break;

@@ -1,4 +1,4 @@
-//! `POST /panes/wait*` routes: block until panes, a model, a task or a worker reach a state.
+//! `POST /panes/wait*` routes: block until panes, a task or a worker reach a state.
 
 use serde::Deserialize;
 use serde_json::json;
@@ -16,7 +16,6 @@ pub(super) fn handle(cx: &Ctx) -> Option<RouteResult> {
     }
     Some(match cx.segments {
         ["panes", "wait"] => panes(cx),
-        ["panes", "wait", "model"] => model(cx),
         ["panes", "wait", "task"] => task(cx),
         ["panes", "wait", "worker"] => worker(cx),
         _ => return None,
@@ -29,32 +28,6 @@ fn panes(cx: &Ctx) -> RouteResult {
     let req: crate::pane_wait::WaitForPanesRequest = parse_json(body)?;
     let result = crate::pane_wait::wait_for_panes(registry, req)
         .map_err(|err| (400, json!({ "error": err })))?;
-    Ok((200, serde_json::to_value(result).unwrap()))
-}
-
-#[derive(Deserialize)]
-struct WaitModelBody {
-    pane_id: String,
-    #[serde(default)]
-    provider_id: Option<String>,
-    #[serde(default)]
-    model_id: Option<String>,
-    #[serde(default = "default_wait_timeout")]
-    timeout_ms: u64,
-}
-
-fn model(cx: &Ctx) -> RouteResult {
-    let body = cx.body;
-    let registry = cx.registry;
-    let req: WaitModelBody = parse_json(body)?;
-    let result = crate::pane_wait::wait_for_model(
-        registry,
-        &req.pane_id,
-        req.provider_id.as_deref(),
-        req.model_id.as_deref(),
-        req.timeout_ms,
-    )
-    .map_err(|err| (400, json!({ "error": err })))?;
     Ok((200, serde_json::to_value(result).unwrap()))
 }
 

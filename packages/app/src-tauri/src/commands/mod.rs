@@ -48,7 +48,6 @@ pub(crate) mod attachments;
 pub(crate) mod handoff_file;
 mod mcp;
 mod one_brain;
-mod opencode_keys;
 mod pane_close;
 mod pane_outbox;
 pub(crate) mod pane_git;
@@ -122,6 +121,7 @@ mod markup;
 mod tab_windows;
 mod project_guide;
 mod add_agent;
+mod opencode_provider;
 pub(crate) mod agents_detect;
 pub(crate) mod path_kind;
 
@@ -163,7 +163,6 @@ pub use ui_log::*;
 pub use loop_guard::*;
 pub use mcp::*;
 pub use one_brain::*;
-pub use opencode_keys::*;
 pub use pane_close::*;
 pub use pane_git::*;
 pub use panes::*;
@@ -238,6 +237,7 @@ pub use tab_windows::*;
 pub use project_guide::*;
 pub use collision::*;
 pub use add_agent::*;
+pub use opencode_provider::*;
 
 use crate::pty::agents::AgentType;
 use crate::pty::{

@@ -13,7 +13,6 @@ const FEATURES = [
   ['Ask bar', 'A small bar you open from anywhere in Windows to ask an agent a quick question.'],
   ['Simple mode', 'Fewer buttons and plain words, for people who do not write code.'],
   ['Live updates', 'Claude Code and Codex report when they start, ask and finish.'],
-  ['Key switching', 'Move to your spare OpenCode key when one hits its rate limit.'],
   ['Missions', 'Agents work in a separate copy, turn by turn, until your checks pass.'],
   ['Assign an issue', 'Start an agent on a GitHub issue when someone on your list labels it.'],
   ['Night Shift', 'Agents work through your tasks overnight, in separate copies.'],

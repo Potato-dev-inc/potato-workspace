@@ -7,8 +7,6 @@ pub fn write_input(
     pane_id: &str,
     text: &str,
     append_newline: bool,
-    via_opencode_api: bool,
-    opencode_model: Option<crate::opencode::OpenCodeModelRef>,
     origin: crate::pty::WriteOrigin<'_>,
 ) -> Result<(), String> {
     // A chat session over ACP has no terminal: Ctrl+C / Esc stop its turn, a line of text is a message.
@@ -35,21 +33,14 @@ pub fn write_input(
     // The typing permit (`agent_runs::readiness`): a run's input reaches the terminal only with a
     // permit whose screen is still the latest, a gate's keys only with that gate's permit. Checked
     // before anything else looks at the input, so a refused write leaves no trace.
-    let api_path = via_opencode_api
-        && agent == "opencode_native"
-        && ((!text.trim().is_empty() && !is_pty_control_input(text)) || (text.is_empty() && append_newline));
     // The output position the permit was checked against; read again once the writer is held.
-    let mut admitted_at: Option<u64> = None;
-    if !api_path {
-        let emitted = crate::pty::stream_pos::emitted(pane_id);
-        admitted_at = emitted;
-        // Only a typing permit's write looks at the process: the child it types into is the agent.
-        if let Err(refused) = origin.admit_terminal_write(pane_id, text, append_newline, emitted, || {
-            crate::pty::agent_proc::state_at_input(pane_id, pid)
-        }) {
-            debug!(pane_id, origin = origin.tag(), %refused, "pane write refused");
-            return Err(refused);
-        }
+    let admitted_at: Option<u64> = crate::pty::stream_pos::emitted(pane_id);
+    // Only a typing permit's write looks at the process: the child it types into is the agent.
+    if let Err(refused) = origin.admit_terminal_write(pane_id, text, append_newline, admitted_at, || {
+        crate::pty::agent_proc::state_at_input(pane_id, pid)
+    }) {
+        debug!(pane_id, origin = origin.tag(), %refused, "pane write refused");
+        return Err(refused);
     }
 
     // Auto-title: the first submitted line of an agent pane becomes its title (`ambient::title`).
@@ -67,26 +58,6 @@ pub fn write_input(
         return Err(format!(
             "pane {pane_id} has exited — close the worker window and run `npm run worker` again"
         ));
-    }
-
-    if via_opencode_api
-        && agent == "opencode_native"
-        && !text.trim().is_empty()
-        && !is_pty_control_input(text)
-    {
-        announce_title(pane_id, titled);
-        crate::hooks::get().opencode_write_native_input(registry, pane_id, text, opencode_model.as_ref())?;
-        crate::event_log::append_system_event(SystemEvent::PaneInputWritten {
-            pane_id: PaneId(pane_id.to_string()),
-            byte_count: text.len(),
-            append_newline,
-        });
-        return Ok(());
-    }
-
-    if via_opencode_api && agent == "opencode_native" && text.is_empty() && append_newline {
-        // API prompts don't need a trailing PTY Enter on the attach TUI.
-        return Ok(());
     }
 
     // ponytail: ConPTY write_all/flush can block; holding PaneRegistry across
@@ -208,16 +179,6 @@ pub(super) fn write_submit_keys(
         .map_err(|e| format!("write enter: {e}"))?;
     writer.flush().map_err(|e| format!("flush enter: {e}"))?;
     Ok(())
-}
-
-/// True when input should never be routed to OpenCode prompt_async (keys, mouse, escapes).
-/// Line breaks and tabs are ordinary prompt text: a multi-line task (acceptance criteria, a
-/// context packet) must still go through the API, or it is typed into the attached TUI and lost.
-pub(super) fn is_pty_control_input(text: &str) -> bool {
-    text.contains('\x1b')
-        || text
-            .bytes()
-            .any(|byte| byte < 32 && !matches!(byte, b'\t' | b'\n' | b'\r'))
 }
 
 #[cfg(test)]

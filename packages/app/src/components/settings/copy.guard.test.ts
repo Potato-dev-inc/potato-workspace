@@ -44,7 +44,6 @@ const COPY: Record<string, [string, string]> = {
   'ssh-chat-labs': ['SSH agent chat', 'Chat with an agent on another computer over SSH. Experimental.'],
   'pcdoor-labs': ['Device door over my web address', 'A paired PC can make read-only calls through your web address. Experimental.'],
   'opentunnel-labs': ['Fixed phone address', 'A fixed phone address from a third-party relay (OpenTunnel). It may change.'],
-  'opencode-automation': ['Switch OpenCode keys at the limit', "Uses your other key when one is limited. Check your provider's terms."],
 };
 
 /** Words a person should not meet outside the Advanced page. */
@@ -107,7 +106,7 @@ describe('the saved keys of the rows', () => {
 
   it('key fields, sign-ins, pairing, lists and danger rows never declare keys', () => {
     for (const { row } of rows) {
-      if (row.danger || /^(key-|opencode-keys|remove-all-keys|accounts|pairing|paired-devices|shortcut)/.test(row.id)) {
+      if (row.danger || /^(key-|remove-all-keys|accounts|pairing|paired-devices|shortcut)/.test(row.id)) {
         expect(row.keys, row.id).toBeUndefined();
       }
     }

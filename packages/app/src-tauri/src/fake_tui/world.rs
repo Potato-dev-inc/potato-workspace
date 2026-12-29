@@ -383,8 +383,6 @@ impl Session {
             pane_id,
             text,
             enter,
-            false,
-            None,
             crate::pty::WriteOrigin::User,
         )
     }
@@ -612,7 +610,7 @@ impl Session {
     /// What a lead's `press_key` does (the `/panes/{id}/key` route): the named key's bytes, written as the API.
     pub fn press_key(&self, pane_id: &str, key: &str) -> Result<(), String> {
         let seq = crate::pty::keys::sequence(key)?;
-        crate::pty::registry_write_input(&self.world.registry, pane_id, &seq, false, false, None, crate::pty::WriteOrigin::Api)
+        crate::pty::registry_write_input(&self.world.registry, pane_id, &seq, false, crate::pty::WriteOrigin::Api)
     }
 
     /// Waits for the process tree: a test ends (and its folder goes) right after, with no orphans left.

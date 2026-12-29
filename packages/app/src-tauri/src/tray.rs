@@ -604,7 +604,7 @@ mod runtime {
                 format!("MODEL_NOT_SUPPORTED: {agent} cannot take a model when it starts (or {model:?} is not a usable model id).")
             })?),
             // Nobody named a model: the person's default for this agent, where the agent can take one at start.
-            None => default_model_flags(app, agent),
+            None => default_model_flags(app, agent, project),
         };
         emit_stage(app, agent, None, "claiming", false, None);
         let result = open_new_pane(app, agent, origin, account, isolated, project, flags);
@@ -616,10 +616,10 @@ mod runtime {
 
     /// The launch flags of the agent's saved default model (Settings > Agents), or none: no default, an agent that takes
     /// no model flag (its default is for chats only), or a stale default (logged, never a failed start).
-    fn default_model_flags(app: &AppHandle, agent: &str) -> Option<Vec<String>> {
+    fn default_model_flags(app: &AppHandle, agent: &str, project: Option<&str>) -> Option<Vec<String>> {
         let settings = crate::settings_store::read_public_settings(app);
         crate::agent_run_mode::agent_default_for(&settings, agent)?;
-        let listed = crate::tui::profile_for(agent).model_choices();
+        let listed = crate::tui::profile_for(agent).model_choices_in(project.map(std::path::Path::new));
         match crate::agent_run_mode::terminal_default_flags(&settings, agent, &listed, |model| crate::tui::pane_model_args(agent, model)) {
             Ok(flags) => flags,
             Err(warning) => {

@@ -17,9 +17,9 @@ fn catalog_version_moved_when_the_listed_surface_was_introduced() {
     let version = catalog_version();
     assert_ne!(version, CATALOG_VERSION_BEFORE_SURFACE);
     // 68 tools before the Team tools were added (team_roster, team_events, team_wait, team_notify): 72, then 73 with companion_recall.
-    // The five agent browser tools (browser_open, browser_read, browser_click, browser_type, browser_console) are the 77th to 81st (show_artifact is the 76th); the three project guide tools (read_guide_structure, read_guide_page, ask_guide) are the 82nd to 84th; workspace_config (app setup, plan then apply) is the 85th; message_parent (a spin-off writes to the agent that spun it off; listed only inside a spin-off) is the 86th; the four background terminal tools (start_terminal, read_terminal, wait_terminal, stop_terminal; listed by the shim for an agent in a Potato pane) are the 87th to 90th.
-    assert!(version.starts_with("90-"), "{version}");
-    assert_eq!(external_mcp_tool_count(), 90);
+    // The five agent browser tools (browser_open, browser_read, browser_click, browser_type, browser_console) are the 77th to 81st (show_artifact is the 76th); the three project guide tools (read_guide_structure, read_guide_page, ask_guide) are the 82nd to 84th; workspace_config (app setup, plan then apply) is the 85th; message_parent (a spin-off writes to the agent that spun it off; listed only inside a spin-off) is the 86th; the four background terminal tools (start_terminal, read_terminal, wait_terminal, stop_terminal; listed by the shim for an agent in a Potato pane) are the 87th to 90th. Removing the eight tools of the OpenCode 1.x API lane left 82.
+    assert!(version.starts_with("82-"), "{version}");
+    assert_eq!(external_mcp_tool_count(), 82);
 }
 
 #[test]
@@ -40,7 +40,6 @@ fn aliases_are_hidden_from_tools_list_in_every_mode_but_all() {
             "list_workers",
             "send_agent",
             "cancel_agent",
-            "wait_for_model",
             "wait_for_task",
             "wait_for_worker"
         ]
@@ -67,13 +66,13 @@ fn aliases_are_hidden_from_tools_list_in_every_mode_but_all() {
 
 #[test]
 fn aliases_stay_callable_exactly_where_they_were_before() {
-    // Callable sets are untouched: agent mode keeps its three wrappers, shell keeps two waits,
+    // Callable sets are untouched: agent mode keeps its three wrappers, shell keeps one wait,
     // and `both` / `all` can call every alias.
     for alias in ["list_workers", "send_agent", "cancel_agent"] {
         assert!(tool_visible_in_mode(alias, McpMode::Agent), "{alias} agent");
         assert!(!tool_visible_in_mode(alias, McpMode::Shell), "{alias} shell");
     }
-    for alias in ["wait_for_model", "wait_for_worker"] {
+    for alias in ["wait_for_worker"] {
         assert!(tool_visible_in_mode(alias, McpMode::Shell), "{alias} shell");
         assert!(!tool_visible_in_mode(alias, McpMode::Agent), "{alias} agent");
     }
@@ -109,7 +108,7 @@ fn every_alias_really_duplicates_its_canonical_tool() {
     assert_ne!(find("send_agent").path, find("send_message").path);
     assert!(find("send_agent").description.contains("followup_task"));
     // The wait aliases are presets of wait_for_panes on their own sub-routes.
-    for alias in ["wait_for_model", "wait_for_task", "wait_for_worker"] {
+    for alias in ["wait_for_task", "wait_for_worker"] {
         assert!(find(alias).path.starts_with("/panes/wait/"), "{alias}");
         assert!(
             find(alias).description.to_lowercase().contains("alias of wait_for_panes"),
@@ -125,8 +124,8 @@ fn listed_tool_count_per_mode_is_pinned() {
     assert_eq!(names_for(McpMode::Agent).len(), 12, "{:?}", names_for(McpMode::Agent));
     assert_eq!(names_for(McpMode::Shell).len(), 16, "{:?}", names_for(McpMode::Shell));
     assert_eq!(names_for(McpMode::Both).len(), 12, "{:?}", names_for(McpMode::Both));
-    // The full list behind mode `all`: every tool except the six aliases.
-    assert_eq!(names_for(McpMode::All).len(), 90 - ALIASES.len());
+    // The full list behind mode `all`: every tool except the five aliases.
+    assert_eq!(names_for(McpMode::All).len(), 82 - ALIASES.len());
     assert_eq!(names_for(McpMode::All).len() + ALIASES.len(), external_mcp_tool_count());
 }
 
@@ -162,10 +161,6 @@ fn default_surfaces_stay_small_and_inside_the_callable_set() {
 #[test]
 fn unlisted_advanced_tools_are_still_callable_where_they_were() {
     for name in [
-        "reply_opencode_question",
-        "reply_opencode_permission",
-        "read_opencode_messages",
-        "read_opencode_worker_status",
         "session_identity",
         "attach_agents",
         "release_lease",
@@ -190,11 +185,11 @@ fn unlisted_advanced_tools_are_still_callable_where_they_were() {
 fn nothing_became_callable_or_uncallable_in_agent_and_shell_modes() {
     // The callable sets of agent and shell are the pre-change lists (33 and 18 names, with
     // set_mode counted in agent mode only through its always-visible rule), plus the four Team
-    // tools in agent mode only. companion_recall (agent, both, all) is the 73rd; run_agents and review_agent are the 74th and 75th; show_artifact (agent, both, all) is the 76th; the five browser tools (agent, both, all) are the 77th to 81st; the three project guide tools (agent, both, all) are the 82nd to 84th; workspace_config (agent, both, all) is the 85th; message_parent (agent, both, all; listed by the shim only inside a spin-off) is the 86th; the four background terminal tools (agent, both, all) are the 87th to 90th.
-    assert_eq!(callable_tools_for_mode(McpMode::Agent).len(), 55);
-    assert_eq!(callable_tools_for_mode(McpMode::Shell).len(), 19);
-    assert_eq!(callable_tools_for_mode(McpMode::Both).len(), 90);
-    assert_eq!(callable_tools_for_mode(McpMode::All).len(), 90);
+    // tools in agent mode only. companion_recall (agent, both, all) is the 73rd; run_agents and review_agent are the 74th and 75th; show_artifact (agent, both, all) is the 76th; the five browser tools (agent, both, all) are the 77th to 81st; the three project guide tools (agent, both, all) are the 82nd to 84th; workspace_config (agent, both, all) is the 85th; message_parent (agent, both, all; listed by the shim only inside a spin-off) is the 86th; the four background terminal tools (agent, both, all) are the 87th to 90th. Removing the eight tools of the OpenCode 1.x API lane left 82.
+    assert_eq!(callable_tools_for_mode(McpMode::Agent).len(), 51);
+    assert_eq!(callable_tools_for_mode(McpMode::Shell).len(), 17);
+    assert_eq!(callable_tools_for_mode(McpMode::Both).len(), 82);
+    assert_eq!(callable_tools_for_mode(McpMode::All).len(), 82);
 }
 
 #[test]

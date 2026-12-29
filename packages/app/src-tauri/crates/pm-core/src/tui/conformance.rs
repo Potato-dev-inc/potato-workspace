@@ -65,7 +65,7 @@ fn ids_are_unique_and_lowercase() {
 #[test]
 fn every_code_id_resolves_in_registry() {
     let code = registry::Registry::seeded().ordered();
-    assert_eq!(code.len(), 9, "nine code profiles");
+    assert_eq!(code.len(), 8, "eight code profiles");
     for profile in code {
         let id = profile.id();
         for spelling in [id.to_string(), id.to_ascii_uppercase()] {
@@ -85,7 +85,6 @@ fn every_agent_type_has_a_profile() {
         AgentType::Claude,
         AgentType::Codex,
         AgentType::Opencode,
-        AgentType::OpencodeNative,
         AgentType::Cmd,
         AgentType::Powershell,
         AgentType::Bash,
@@ -256,7 +255,6 @@ fn opencode_fixture_replays_scoped_looks_like_menu() {
     let menu =
         "1. Yes\n2. No\n3. Type your own answer\n↑↓ select  enter submit  esc dismiss";
     assert!(looks_like_menu(menu, "opencode"));
-    assert!(looks_like_menu(menu, "opencode_native"));
     assert!(!looks_like_menu(menu, "claude"));
     assert!(!looks_like_menu("just some output", "opencode"));
 }
@@ -274,13 +272,13 @@ fn linux_launches_are_bare_programs() {
     check_all("linux_launch_is_bare", rules::linux_launch_is_bare);
 }
 
-/// The rule is not vacuous: the three TUI agents have a Linux launch and pass it; the protocol backend has none.
+/// The rule is not vacuous: the three TUI agents have a Linux launch and pass it; a shell has none.
 #[test]
 fn the_built_in_tui_agents_have_a_linux_launch() {
     for id in ["claude", "codex", "opencode"] {
         assert!(linux_program(id).is_some(), "{id} has a Linux launch");
     }
-    assert_eq!(linux_program("opencode_native"), None);
+    assert_eq!(linux_program("powershell"), None);
 }
 
 /// The rule is not vacuous: the three built-in agents answer `session_history()` and pass it.

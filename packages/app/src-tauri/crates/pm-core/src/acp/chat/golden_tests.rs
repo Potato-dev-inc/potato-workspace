@@ -471,7 +471,7 @@ fn a_usage_limit_names_the_agent_by_its_label() {
     let mut s = summary(1, StopKind::Failed);
     s.error = Some("Usage limit reached. Resets at 5pm.".into());
     run.event(&SessionEvent::TurnEnded(s));
-    assert_eq!(ending_line(&run), ("ending:usage_limit".to_string(), "Agent hit its usage limit".to_string()));
+    assert_eq!(ending_line(&run), ("ending:usage_limit".to_string(), "Agent hit its usage limit. It said: Usage limit reached. Resets at 5pm".to_string()));
     assert_eq!(run.json().as_array().unwrap().last().unwrap()["outcome"], "failed");
 }
 

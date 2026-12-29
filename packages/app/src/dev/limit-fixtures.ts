@@ -72,7 +72,7 @@ export const LIMIT_REMINDER: Question = {
   ...LIMIT_CARD,
   id: 'limit-reminder',
   question: "Claude's usage limit should have reset by now.",
-  context: 'You asked to be reminded. Open its terminal to carry on.',
+  context: 'You asked to be reminded. Open it to carry on.',
   choices: [{ id: 'ok', label: 'Got it' }],
   urgency: 'normal',
   limit: { kind: 'reset_reminder', agent_label: 'Claude', window: 'session limit' },

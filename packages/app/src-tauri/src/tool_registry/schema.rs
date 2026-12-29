@@ -25,7 +25,7 @@ pub(super) fn agent_type_schema() -> Value {
     json!({
         "type": "string",
         "pattern": "^[a-z][a-z0-9_]{1,31}$",
-        "description": "Agent id, e.g. claude, codex, cursor_agent, opencode_native. list_agents has the ids (agent_type_ids); an unknown one fails with UNKNOWN_AGENT_TYPE.",
+        "description": "Agent id, e.g. claude, codex, cursor_agent, opencode. list_agents has the ids (agent_type_ids); an unknown one fails with UNKNOWN_AGENT_TYPE.",
     })
 }
 
@@ -111,7 +111,7 @@ pub(super) fn agent_run_schema() -> Value {
         "background_note":{"type":["string","null"],"description":"A plain sentence when the adapter does not report background work."},
         "last_prompt":{"type":["object","null"],"description":"The last permission prompt that ended: {prompt_id, ask_id, reason, at_ms}. reason is answered_by_person, answered_by_agent, cancelled, turn_ended or session_ended.","properties":{"prompt_id":{"type":"string"},"ask_id":{"type":"integer"},"reason":{"type":"string"},"at_ms":{"type":"integer"}}},
         "model_mismatch":{"type":"boolean"},
-        "warnings":{"type":"array","description":"Caveats on a finished run (never change status): SHELL_COMMAND_REJECTED, PROVENANCE_INFERRED, MODEL_UNRESOLVED, RESULT_TRUNCATED (result is only the tail of a reply longer than the screen), OPENCODE_SERVER_UNREACHABLE. source=heuristic means a text match, not a fact.","items":{"type":"object","properties":{"code":{"type":"string"},"source":{"type":"string","enum":["capture","heuristic"]},"detail":{"type":"string"}},"required":["code","source","detail"]}},
+        "warnings":{"type":"array","description":"Caveats on a finished run (never change status): SHELL_COMMAND_REJECTED, PROVENANCE_INFERRED, MODEL_UNRESOLVED, RESULT_TRUNCATED (result is only the tail of a reply longer than the screen). source=heuristic means a text match, not a fact.","items":{"type":"object","properties":{"code":{"type":"string"},"source":{"type":"string","enum":["capture","heuristic"]},"detail":{"type":"string"}},"required":["code","source","detail"]}},
         "capabilities":{"type":"object","properties":{
             "session_resume":{"type":"boolean"},"live_messages":{"type":"boolean"},
             "queued_followups":{"type":"boolean"},"structured_results":{"type":"boolean"},

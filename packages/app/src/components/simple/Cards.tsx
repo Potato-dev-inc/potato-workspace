@@ -50,33 +50,38 @@ export function AskCard({ agent, prompt, onAnswer }: { agent: string; prompt: Pa
 export function BlockedCard({
   agent,
   what,
+  stopped,
   onOk,
   onTell,
 }: {
   agent: string;
   what: string;
+  /** `false`: the app's No did not get through, so the question is still on the agent's screen. */
+  stopped: boolean;
   onOk: () => void;
   onTell: () => void;
 }) {
   const [why, setWhy] = useState(false);
   return (
-    <section className="sx-card sx-card--blocked" role="group" aria-label={F.stoppedAgent(agent)} data-testid="blocked-card">
+    <section className="sx-card sx-card--blocked" role="group" aria-label={stopped ? F.stoppedAgent(agent) : F.blockedWants(agent, what)} data-testid="blocked-card">
       <span className="sx-card-glyph" aria-hidden="true">
         <DotSpinner status="error" />
       </span>
       <div className="sx-card-body">
-        <p className="sx-card-text">{F.stoppedAgent(agent)}</p>
-        <p className="sx-card-text">{F.blockedWanted(agent, what)}</p>
-        <p className="sx-card-text">{T.blockedSafe}</p>
+        {stopped && <p className="sx-card-text">{F.stoppedAgent(agent)}</p>}
+        <p className="sx-card-text">{stopped ? F.blockedWanted(agent, what) : F.blockedWants(agent, what)}</p>
+        <p className="sx-card-text">{stopped ? T.blockedSafe : T.blockedNot}</p>
         <button type="button" className="sx-link" aria-expanded={why} onClick={() => setWhy((w) => !w)}>
           {T.blockedWhy}
         </button>
         {why && <p className="sx-quiet">{T.blockedWhyBody}</p>}
       </div>
       <div className="sx-card-actions">
-        <button type="button" className="ck-btn ck-btn--secondary" onClick={onTell}>
-          {T.blockedTell}
-        </button>
+        {stopped && (
+          <button type="button" className="ck-btn ck-btn--secondary" onClick={onTell}>
+            {F.blockedTell(agent)}
+          </button>
+        )}
         <button type="button" className="ck-btn ck-btn--primary" autoFocus onClick={onOk}>
           {T.blockedOk}
         </button>

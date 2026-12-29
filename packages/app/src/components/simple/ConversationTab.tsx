@@ -3,7 +3,7 @@
 import { DotSpinner } from '../cockpit/DotSpinner';
 import type { PaneTranscript, TurnSummary } from '../../lib/cockpit-api';
 import { conversationItems, summarySentence } from './conversation-model';
-import { T } from './copy';
+import { F, T } from './copy';
 
 export function ConversationTab({
   transcript,
@@ -23,7 +23,7 @@ export function ConversationTab({
   const items = conversationItems(transcript);
   const summary = working ? null : summarySentence(lastTurn, agent);
   if (items.length === 0 && !working) {
-    return <p className="sx-quiet sx-pad">{transcript === undefined ? T.thinking : T.conversationEmpty}</p>;
+    return <p className="sx-quiet sx-pad">{transcript === undefined ? T.thinking : F.conversationEmpty(agent)}</p>;
   }
   return (
     <div className="sx-convo" role="log" aria-label={T.tabConversation}>

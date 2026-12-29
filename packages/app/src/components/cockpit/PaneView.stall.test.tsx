@@ -30,7 +30,7 @@ Element.prototype.scrollIntoView = () => {};
 
 const mk = (id: string, status: string, title: string, parent?: string) => ({
   status,
-  info: { id, agent_type: 'opencode_native', status, pid: 1, created_at: 1, last_output_at: null, cwd: 'C:\\work\\shop', cols: 80, rows: 24, title, parent_pane_id: parent },
+  info: { id, agent_type: 'opencode', status, pid: 1, created_at: 1, last_output_at: null, cwd: 'C:\\work\\shop', cols: 80, rows: 24, title, parent_pane_id: parent },
 });
 
 function cockpit(list: ReturnType<typeof mk>[], selected: string): CockpitApi {

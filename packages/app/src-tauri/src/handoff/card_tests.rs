@@ -250,3 +250,19 @@ fn a_reminder_card_still_only_says_got_it() {
     let card = card::reminder_card("Claude", PANE, None);
     assert_eq!(card::decision(&answered(card, "ok"), NOW), Decision::Nothing);
 }
+
+#[test]
+fn a_chats_limit_card_says_when_or_quotes_the_agent_and_starts_nothing() {
+    let profile = crate::tui::profile_for("claude");
+    let card = |words: &str| card::chat_limit_card(words, "Claude", PANE, profile.limits(), &clock());
+    let known = card("Claude hit its usage limit. It said: Claude usage limit reached. Resets at 5pm");
+    assert!(known.question.starts_with("Claude ran out of usage. It can continue at "), "{}", known.question);
+    assert_eq!(choices(&known).iter().map(|c| c.0).collect::<Vec<_>>(), ["remind", "stop"]);
+    assert_eq!(known.context.as_deref(), Some("Open the chat to go on with another agent."));
+    let foreign = card("Claude hit its usage limit. It said: Resets in a while");
+    assert_eq!(foreign.question, "Claude ran out of usage.");
+    assert_eq!(foreign.context.as_deref(), Some("It said: Resets in a while. Open the chat to go on with another agent."));
+    assert_eq!(card("Claude hit its usage limit").question, "Claude ran out of usage. It didn't say when it can continue.");
+    // "Dismiss" ends no run.
+    assert_eq!(card::decision(&answered(known, "stop"), NOW), Decision::Nothing);
+}

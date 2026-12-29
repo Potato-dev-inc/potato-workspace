@@ -233,7 +233,7 @@ export const settingsLend: Partial<Record<EnglishKey, string>> = {
   'lend.offer.atOnce': '立即借出',
   'lend.request.asked': '已向 {name} 申請 {profile} · {agent} · {time}',
   'lend.wantsProfile': '{who} 想借 {profile}（{agent}）{time}',
-  'lend.startChat': '開始聊天',
+  'lend.startChat': '開始對話',
   'lend.showUsage': '在使用量列顯示使用量',
   'lend.showUsageHint': '借用的人也會看到這些數字。',
   'lend.past.lends': '過去借出（{n}）',

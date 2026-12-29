@@ -20,12 +20,6 @@ import type { CompanionView, FeedItem, MemoryView, PendingDecision } from './com
 import type { PlansReport } from './plans-report';
 import type { AcpChatState } from './acpChat';
 
-export interface WriteInputOptions {
-  viaOpencodeApi?: boolean;
-  modelProvider?: string;
-  modelId?: string;
-}
-
 export interface PaneStateProjection {
   pane_id: string;
   agent_type: string | null;
@@ -79,42 +73,10 @@ export interface PaneDigest {
   updated_at_ms: number;
 }
 
-export interface OpenCodeWorkerStatus {
-  pane_id: string;
-  pane_status: string;
-  serve_healthy: boolean;
-  session_id: string;
-  pending_permission_count: number;
-  pending_permission_ids: string[];
-  active_key_profile: string | null;
-  key_swap_pending: boolean;
-  key_swap_kind?: string | null;
-  from_profile?: string | null;
-  to_profile?: string | null;
-}
-
-export interface OpenCodeWaitSnapshot {
-  serve_healthy: boolean;
-  pending_permission_count: number;
-  pending_permission_ids: string[];
-  pending_key_swap?: {
-    kind: string;
-    from_profile: string;
-    to_profile?: string | null;
-  } | null;
-  session_model?: { providerID: string; modelID: string } | null;
-  last_user_model?: { providerID: string; modelID: string } | null;
-  tui_attached?: boolean;
-  reattaching?: boolean;
-}
-
 export interface WaitForPanesResult {
   reason: string;
   pane_id: string;
   status: string | null;
-  opencode: OpenCodeWaitSnapshot | null;
-  from_profile?: string | null;
-  to_profile?: string | null;
   task_id?: string | null;
   task_status?: string | null;
 }
@@ -133,19 +95,6 @@ export interface MutateToolResult {
   task_id?: string | null;
   target_pane_id?: string | null;
   prompt?: string;
-}
-
-export interface OpenCodeWorkerEvent {
-  pane_id: string;
-  event: string;
-  pane_status: string;
-  serve_healthy: boolean;
-  pending_permission_count: number;
-  pending_permission_ids: string[];
-  from_profile?: string | null;
-  to_profile?: string | null;
-  reason?: string | null;
-  auto_rotated?: boolean | null;
 }
 
 export interface SessionTimelineEvent {
@@ -397,11 +346,7 @@ export interface BridgeClient {
   listAgentContexts(): Promise<AgentContextProfile[]>;
   readAgentContext(args: { agent_type?: string; pane_id?: string }): Promise<unknown>;
   inspectAgentModel(paneId: string, lines?: number): Promise<AgentModelInspection>;
-  switchAgentModel(
-    paneId: string,
-    args: { model_id: string; model_provider?: string },
-  ): Promise<{ ok: boolean; provider_id: string; model_id: string; tui_synced?: boolean }>;
-  writeInput(paneId: string, text: string, appendNewline?: boolean, options?: WriteInputOptions): Promise<void>;
+  writeInput(paneId: string, text: string, appendNewline?: boolean): Promise<void>;
   resize(paneId: string, cols: number, rows: number): Promise<void>;
   getWorkspaceState(): Promise<WorkspaceStateProjection>;
   listMcpTools(): Promise<McpRegistryTool[]>;
@@ -443,13 +388,6 @@ export interface BridgeClient {
     timeout_ms?: number;
     task_id?: string;
     output_regex?: string;
-    match?: { provider_id?: string; model_id?: string };
-  }): Promise<WaitForPanesResult>;
-  waitForModel(args: {
-    pane_id: string;
-    provider_id?: string;
-    model_id?: string;
-    timeout_ms?: number;
   }): Promise<WaitForPanesResult>;
   waitForTask(args: {
     pane_id: string;
@@ -463,16 +401,6 @@ export interface BridgeClient {
     types?: string[];
     since_id?: string;
   }): Promise<unknown[]>;
-  readOpencodeWorkerStatus(paneId: string): Promise<OpenCodeWorkerStatus>;
-  readOpencodeMessages(
-    paneId: string,
-    args?: { limit?: number; role?: 'all' | 'user' | 'assistant' },
-  ): Promise<unknown>;
-  replyOpencodePermission(paneId: string, requestId: string, reply: string): Promise<void>;
-  replyOpencodeQuestion(
-    paneId: string,
-    args: { answer: string; request_id?: string },
-  ): Promise<unknown>;
   getSettings(): Promise<PublicSettings>;
   /**
    * `GET /panes/{id}/chat`: the read-only chat of an agent pane (needs `watch`). With `since` (the `rev` of the last
@@ -592,7 +520,6 @@ export type BridgeEvent =
   | { type: 'terminal-snapshot'; pane_id: string; snapshot: string }
   | { type: 'pane-status'; pane_id: string; status: PaneInfo['status'] }
   | { type: 'pane-preview'; pane_id: string; urls: PreviewUrl[] }
-  | { type: 'opencode-worker'; event: OpenCodeWorkerEvent }
   /** `offset`: the stream position the resize falls after (absent from older backends). */
   | { type: 'pane-resize'; pane_id: string; cols: number; rows: number; offset?: number }
   /** A pane looks stuck (`signal`) or the warning cleared (`null`). Sent by the loop guard. */

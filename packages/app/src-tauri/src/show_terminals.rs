@@ -59,11 +59,9 @@ pub fn switch_advice() -> String {
     format!("The person can turn it on in {SWITCH}.")
 }
 
-/// Whether a terminal run of `agent` would start on this PC: its program is there, and it is not OpenCode's native agent on
-/// 2.x (which has no terminal).
+/// Whether a terminal run of `agent` would start on this PC (its program is there).
 pub fn terminal_works(agent: &str) -> bool {
-    let native_gone = agent == "opencode_native" && crate::opencode::edition::installed_major().is_some_and(|major| major >= 2);
-    !native_gone && crate::tui::profile_for(agent).is_installed()
+    crate::tui::profile_for(agent).is_installed()
 }
 
 /// [`refusal`] that suggests the switch only when it would help `agent`.

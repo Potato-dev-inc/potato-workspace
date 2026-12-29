@@ -79,10 +79,7 @@ pub(super) fn enable_all_project_mcp(cwd: &Path) -> Result<bool, String> {
     let dir = cwd.join(".claude");
     let path = dir.join("settings.json");
     fs::create_dir_all(&dir).map_err(|err| format!("could not create {}: {err}", dir.display()))?;
-    let mut settings = read_json_safe(&path).unwrap_or_else(|| json!({}));
-    if !settings.is_object() {
-        settings = json!({});
-    }
+    let mut settings = read_json_to_edit(&path, json!({}))?;
     if settings
         .get("enableAllProjectMcpServers")
         .and_then(Value::as_bool)
@@ -153,7 +150,7 @@ pub(super) fn ensure_claude_mcp(
     let mut changed = false;
 
     let needs_refresh = claude_mcp_needs_refresh(cwd, source);
-    let mut doc = read_json_safe(&mcp_path).unwrap_or_else(|| json!({ "mcpServers": {} }));
+    let mut doc = read_json_to_edit(&mcp_path, json!({ "mcpServers": {} }))?;
     let before = doc.clone();
     merge_mcp_servers(&mut doc, source);
     if doc != before || needs_refresh {

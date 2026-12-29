@@ -298,6 +298,8 @@ pub struct AcpSession {
     key: String,
     /// Marks this session's tool server (`acp::leak`); only used by an agent with `shared_server_images`.
     marker: String,
+    /// The key or provider the running adapter was started with (`config::way_mark`).
+    way: Mutex<Option<u64>>,
     cwd: PathBuf,
     /// The chat runs on this SSH machine (`ssh::acp`), in `cwd` on THAT machine. `None`: on this PC.
     remote: Option<crate::ssh::model::SshHost>,
@@ -336,6 +338,9 @@ impl ConnHandler for Handler {
 fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
+
+/// The chat's project folder was moved or deleted: nothing about the agent is broken.
+pub const FOLDER_GONE: &str = "this folder no longer exists";
 
 impl AcpSession {
     pub fn new(cfg: Arc<AgentConfig>, host: Arc<dyn HostEnv>, params: SessionParams) -> Arc<AcpSession> {
@@ -382,6 +387,7 @@ impl AcpSession {
             host,
             key: params.key,
             marker: super::leak::new_marker(),
+            way: Mutex::new(None),
             cwd: params.cwd,
             remote,
             remote_folder,
@@ -453,6 +459,11 @@ impl AcpSession {
 
     pub fn agent_id(&self) -> &str {
         &self.cfg.id
+    }
+
+    /// What this chat works on when it is not the agent's login (`config::works_on`). Never for a chat on another computer.
+    pub fn works_on(&self) -> Option<&'static str> {
+        if self.remote.is_some() { None } else { config::works_on(&self.cfg, &*self.host) }
     }
 
     pub fn config(&self) -> &AgentConfig {
@@ -759,7 +770,13 @@ impl AcpSession {
         let t0 = Instant::now();
         let spec = match &self.remote {
             Some(ssh) => crate::hooks::get().ssh_chat_spawn(cfg, &*self.host, ssh, &self.remote_folder)?,
-            None => config::resolve_spawn(cfg, &*self.host, &self.cwd)?,
+            None => {
+                if !self.cwd.as_os_str().is_empty() && !self.cwd.exists() {
+                    return Err(AcpError::Spawn(format!("{FOLDER_GONE}: {}", self.cwd.display())));
+                }
+                *self.way.lock() = Some(config::way_mark(cfg, &*self.host));
+                config::resolve_spawn(cfg, &*self.host, &self.cwd)?
+            }
         };
         let resolve_ms = t0.elapsed().as_millis() as u64;
         let handler = Arc::new(Handler { session: self.me.clone(), epoch });
@@ -843,7 +860,11 @@ impl AcpSession {
     /// The tool servers for the session calls. For an agent with a shared server, our own entry carries this
     /// session's marker (`acp::leak`), so what that server leaves behind can be proven ours.
     fn marked_servers(&self) -> Vec<Value> {
-        let servers = config::session_mcp_servers(&self.cfg);
+        let mut servers = config::session_mcp_servers(&self.cfg);
+        // An agent told to start only the servers named here would miss them; the others read them from their own settings.
+        if self.remote.is_none() && self.cfg.mcp_config.mode == config::McpMode::SessionMeta {
+            servers.extend(crate::hooks::get().chat_shared_tools(&self.cwd));
+        }
         if self.cfg.shared_server_images.is_empty() {
             return servers;
         }
@@ -973,6 +994,9 @@ impl AcpSession {
             if current.as_ref() == Some(value) {
                 continue;
             }
+            if let (true, Some(model)) = (id == "model", value.as_str()) {
+                super::chat::choice::wait_for_provider(self, model);
+            }
             let params = json!({ "sessionId": session_id, "configId": id, "value": value });
             match conn.request("session/set_config_option", params, self.cfg.timeouts.request()) {
                 Ok(answer) => {
@@ -1005,6 +1029,10 @@ impl AcpSession {
             if core.turn.is_some() {
                 return Err(AcpError::Busy);
             }
+        }
+        // An API key saved, changed or removed while the chat was open: the agent starts again with it, same conversation.
+        if self.remote.is_none() && self.way.lock().is_some_and(|m| m != config::way_mark(&self.cfg, &*self.host)) {
+            let _ = self.sleep();
         }
         let readiness = self.ensure_running()?;
         if readiness == Readiness::Started(StartKind::HistoryLost) && self.cfg.history_lost == HistoryLostPolicy::Refuse {

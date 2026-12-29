@@ -121,7 +121,7 @@ pub(in crate::agent_runs) fn plan_followup(
     blocked_on_trust: bool,
 ) -> FollowupPlan {
     let pane_lost = previous.pane_id.is_some() && !pane_alive;
-    let not_native = previous.agent_type != "opencode_native";
+    let can_headless = crate::tui::run_modes(&previous.agent_type).headless;
     let policy_for = |default: Option<ContextPolicy>| {
         if blocked_on_trust {
             ContextPolicy::Fresh
@@ -131,10 +131,10 @@ pub(in crate::agent_runs) fn plan_followup(
                 .unwrap_or_else(|| persist::followup_policy(None, previous.worker.context_policy))
         }
     };
-    if pane_lost && previous.worker.resumable {
+    if pane_lost && previous.worker.resumable && can_headless {
         // An interrupted run whose pane died with the app resumes its provider session headless.
         return FollowupPlan {
-            headless: not_native,
+            headless: true,
             pane_id: previous.pane_id.clone(),
             fresh_pane: false,
             policy: policy_for(None),
@@ -161,7 +161,7 @@ pub(in crate::agent_runs) fn plan_followup(
         };
     }
     FollowupPlan {
-        headless: previous.pane_id.is_none() && not_native,
+        headless: previous.pane_id.is_none() && can_headless,
         pane_id: previous.pane_id.clone(),
         fresh_pane: false,
         policy: policy_for(None),

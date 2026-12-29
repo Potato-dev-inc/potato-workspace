@@ -31,7 +31,7 @@ impl PaneHost for AppPanes {
             extra_args: Some(start.extra_args.clone()),
             pane_id: None,
             read_only: false,
-            account: None,
+            account: start.account.clone(),
             guard_env: None,
         };
         let pane = registry_spawn_pane(&self.registry, args)?;

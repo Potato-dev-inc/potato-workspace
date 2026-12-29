@@ -151,7 +151,7 @@ describe('field checks', () => {
 
   it('ready agents: can run delegated work, installed, and open a visible pane', () => {
     const ids = readyAgents(fallbackListing().agents).map((a) => a.id);
-    expect(ids).toEqual(['claude', 'codex', 'opencode', 'opencode_native', 'cursor_agent']);
+    expect(ids).toEqual(['claude', 'codex', 'opencode', 'cursor_agent']);
     expect(ids).not.toContain('cmd');
     expect(ids).not.toContain('cursor');
   });
@@ -178,7 +178,7 @@ describe('the sheet', () => {
   it('the agent list offers ready agents only, with the first one chosen', async () => {
     checkBackend(OK);
     await mountSheet();
-    expect(agentOptions()).toEqual(['claude', 'codex', 'opencode', 'opencode_native', 'cursor_agent']);
+    expect(agentOptions()).toEqual(['claude', 'codex', 'opencode', 'cursor_agent']);
     expect(byLabel<HTMLSelectElement>(host, 'Agent')?.value).toBe('claude');
   });
 

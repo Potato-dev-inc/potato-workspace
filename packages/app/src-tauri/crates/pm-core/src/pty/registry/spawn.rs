@@ -206,18 +206,10 @@ pub fn open_pty_child(cmd: CommandBuilder, rows: u16, cols: u16) -> Result<PtyCh
 /// Returns the new pane id.
 pub fn spawn_pane(
     registry: &Arc<Mutex<PaneRegistry>>,
-    args: SpawnPaneArgs,
+    mut args: SpawnPaneArgs,
 ) -> Result<String, String> {
+    args.agent_type = crate::tui::current_agent_id(&args.agent_type).to_string();
     let borrowed = args.account.as_deref().is_some_and(crate::capacity_proxy::is_borrowed);
-    if args.agent_type == "opencode_native" {
-        // A native pane is not a launched process this spawn can put an env on: a guarded run is
-        // refused instead of running unguarded.
-        if let Some(guard) = args.guard_env.as_deref() {
-            return Err(format!("env guard {guard:?} cannot be applied to a native pane; the launch is refused"));
-        }
-        return crate::hooks::get().opencode_spawn_native(registry, args).inspect(|id| crate::acp::chat::rules::note_terminal(id, borrowed));
-    }
-
     let profile = crate::tui::require_registered(&args.agent_type).map_err(|unknown| {
         crate::operation_error::OperationError::unknown_agent_type(unknown.id, unknown.valid).message
     })?;
@@ -318,8 +310,6 @@ pub fn spawn_pane(
         own_env.extend(crate::model_bridge::launch_env(profile.id()));
     }
     let account_env = compose_pane_env(account_env, own_env, &pane_id, guard_env);
-    // An agent that serves its session over a local API is told where (the chat view reads it from there).
-    let api_args = profile.prepare_session_api(&pane_id, &user_args);
     // An agent that can be told its session id gets one now, so the chat view finds this pane's own file.
     let (session_id, session_args) = match profile.launch_session(&user_args, &Uuid::new_v4().to_string()) {
         crate::tui::LaunchSession::Chosen { id, args } => (Some(id), args),
@@ -327,7 +317,7 @@ pub fn spawn_pane(
         crate::tui::LaunchSession::Unmanaged => (None, Vec::new()),
     };
     let extra_args: Vec<String> =
-        user_args.into_iter().chain(hooks.extra_args).chain(api_args).chain(session_args).chain(pane_mcp.args).collect();
+        user_args.into_iter().chain(hooks.extra_args).chain(session_args).chain(pane_mcp.args).collect();
     let cmd = match &ssh {
         Some(launch) => build_launch_spec_command(
             &crate::tui::LaunchSpec::new(launch.exe.to_string_lossy().into_owned(), launch.argv.clone(), std::path::PathBuf::from(&cwd), false),
@@ -410,8 +400,6 @@ pub fn spawn_pane(
         writer: Arc::new(Mutex::new(writer)),
         child,
         exited: exited.clone(),
-        opencode: None,
-        opencode_key_event: None,
     };
 
     // Spawn the reader thread.

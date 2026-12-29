@@ -179,6 +179,7 @@ fn run_full(user: &Path, http: &dyn UsageHttp, state: &State, now: SystemTime, f
             credential_files: vec![".credentials.json".into()],
             default_home: String::new(),
         }),
+        way: None,
     };
     let env = |_: &str| None;
     let inputs = Inputs {
@@ -244,7 +245,7 @@ fn without_refresh(expires_at: u64) -> PathBuf {
 
 fn own(user: &Path, state: &State) -> crate::usage::OwnSignIn {
     let scheme = crate::tui::AccountScheme { home_env: "CLAUDE_CONFIG_DIR".into(), extra_env: vec![], login_hint: String::new(), credential_files: vec![".credentials.json".into()], default_home: String::new() };
-    let claude = AgentUsage { id: "claude".into(), label: "Claude".into(), source: spec(), scheme: Some(scheme) };
+    let claude = AgentUsage { id: "claude".into(), label: "Claude".into(), source: spec(), scheme: Some(scheme), way: None };
     own_sign_ins(&[claude], &|_| None, Some(user), &NoProbe, &state.lock()).remove(0)
 }
 

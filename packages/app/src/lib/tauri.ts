@@ -36,8 +36,6 @@ import type {
   ProjectBudgetLimits,
   ProjectBudgetStatus,
   RightSizeSuggestion,
-  OpenCodeKeyStatus,
-  RotateOpenCodeKeyResult,
   AppInstallInfo,
   StandbyConfig,
   StandbyStatus,
@@ -112,7 +110,6 @@ export const tauri = {
     paneId: string,
     text: string,
     appendNewline = true,
-    options?: { viaOpencodeApi?: boolean; modelProvider?: string; modelId?: string },
   ) =>
     safeInvoke<void>(
       'write_pane_input',
@@ -121,9 +118,6 @@ export const tauri = {
         args: {
           text,
           append_newline: appendNewline,
-          via_opencode_api: options?.viaOpencodeApi ?? false,
-          model_provider: options?.modelProvider,
-          model_id: options?.modelId,
         },
       },
       undefined,
@@ -141,11 +135,6 @@ export const tauri = {
     safeInvoke<unknown>('read_agent_context', { agentType: args.agent_type, paneId: args.pane_id }),
   inspectAgentModel: (paneId: string, lines?: number) =>
     safeInvoke<AgentModelInspection>('inspect_agent_model', { paneId, lines }),
-  switchAgentModel: (paneId: string, args: { model_id: string; model_provider?: string }) =>
-    safeInvoke<{ ok: boolean; provider_id: string; model_id: string; tui_synced?: boolean }>(
-      'switch_agent_model',
-      { paneId, args },
-    ),
   readScreenReplay: (paneId: string) =>
     safeInvoke<{ data: number[]; cols: number; rows: number; offset?: number } | null>(
       'read_pane_screen_replay',
@@ -434,53 +423,5 @@ export const tauri = {
   /** Turns the sign-in start on or off; resolves with the state the OS reports afterward. */
   autostartSet: (enabled: boolean) => safeInvoke<boolean>('autostart_set', { enabled }),
   getWorkerLaunch: () => safeInvoke<WorkerLaunchConfig | null>('get_worker_launch', undefined, null, true),
-  getOpenCodeKeyStatus: () =>
-    safeInvoke<OpenCodeKeyStatus>(
-      'get_opencode_key_status',
-      undefined,
-      {
-        active_profile: 'a',
-        profiles: [
-          { id: 'a', label: 'Primary', configured: false },
-          { id: 'b', label: 'Secondary', configured: false },
-        ],
-        key_automation_mode: 'notify_only',
-        restart_pane_on_rotate: true,
-      },
-      true,
-    ),
-  setOpenCodeAutomationSettings: (mode: 'auto_if_backup' | 'notify_only', restartPaneOnRotate: boolean) =>
-    safeInvoke<OpenCodeKeyStatus>(
-      'set_opencode_automation_settings',
-      { mode, restartPaneOnRotate },
-      {
-        active_profile: 'a',
-        profiles: [],
-        key_automation_mode: mode,
-        restart_pane_on_rotate: restartPaneOnRotate,
-      },
-      true,
-    ),
-  setOpenCodeKeyProfile: (profileId: string, apiKey: string, label?: string) =>
-    safeInvoke<void>(
-      'set_opencode_key_profile',
-      { profileId, apiKey, label: label ?? null },
-      undefined,
-      true,
-    ),
-  captureOpenCodeKeyProfile: (profileId: string, label?: string) =>
-    safeInvoke<void>(
-      'capture_opencode_key_profile',
-      { profileId, label: label ?? null },
-      undefined,
-      true,
-    ),
-  rotateOpenCodeKey: (profile: 'next' | 'a' | 'b', paneId?: string) =>
-    safeInvoke<RotateOpenCodeKeyResult>(
-      'rotate_opencode_key',
-      { profile, paneId: paneId ?? null },
-      { ok: true, active_profile: 'a', profiles: [], restarted_panes: [] },
-      true,
-    ),
   exitApp: () => safeInvoke<void>('exit_app', undefined, undefined, true),
 };

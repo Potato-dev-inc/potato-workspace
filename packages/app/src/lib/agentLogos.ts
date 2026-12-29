@@ -11,7 +11,6 @@ const LOGO_FOR_AGENT: Record<string, string> = {
   gemini: 'gemini',
   copilot: 'copilot',
   opencode: 'opencode',
-  opencode_native: 'opencode',
   kimi: 'kimi',
   qwen: 'qwen',
   mistral_vibe: 'mistral',

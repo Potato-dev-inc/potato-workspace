@@ -37,6 +37,8 @@ function Sheet({ req, driver, check, lookMs, pollMs, giveUpMs, closeMs }: SignIn
         <SignInFixCard
           plain
           label={req.label}
+          agentId={req.accountId ? undefined : req.agentId}
+          onKey={closeSignInAgain}
           other={null}
           onOpen={() => undefined}
           onUseOther={() => undefined}

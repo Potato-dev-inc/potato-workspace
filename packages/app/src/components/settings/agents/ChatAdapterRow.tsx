@@ -91,6 +91,7 @@ export function ChatAdapterRow({ agent, api = tauriAcpChatApi, onChanged }: { ag
           </Btn>
         )}
       </SettingRow>
+      {current?.own_tools_off && <Note>{t('chatAdapter.ownToolsOff', { label: agent.label })}</Note>}
       {status && <Note role="status">{status}</Note>}
       {error && !removing && <Note role="alert">{error}</Note>}
       {removing && <RemoveChatDialog agent={current ?? agent} busy={busy} error={error} onCancel={() => setRemoving(false)} onRemove={(a) => void remove(a)} />}

@@ -24,7 +24,7 @@ fn the_list_is_fixed_pinned_and_has_no_agy() {
     assert_eq!(command("gh", &t), ["winget install --id GitHub.cli -e --source winget"]);
     assert_eq!(command("node", &t), ["winget install --id OpenJS.NodeJS.LTS -e --source winget"]);
     assert_eq!(command("rust", &t), ["winget install --id Rustlang.Rustup -e --source winget"]);
-    assert_eq!(command("opencode", &t), ["npm install -g opencode-ai"]);
+    assert_eq!(command("opencode", &t), ["npm install -g @opencode/cli"]);
     assert_eq!(command("claude", &t), ["npm install -g @anthropic-ai/claude-code"]);
     assert_eq!(command("codex", &t), ["npm install -g @openai/codex"]);
     for e in ENTRIES {

@@ -231,7 +231,11 @@ pub fn start_plan(
         .find(|p| p.id == pane_id)
         .map(|p| (p.cols, p.rows))
         .unwrap_or((120, 30));
-    crate::cockpit::present_pane(app, &pane_id, pane_type, cols, rows, crate::cockpit::Origin::CockpitUi);
+    // In the main window the page that started this shows how it goes and offers "Show window". Jumping to the pane closed that
+    // page, and with it the steps still to run.
+    if crate::ui_mode::current() != crate::ui_mode::UiMode::Orchestration {
+        crate::cockpit::present_pane(app, &pane_id, pane_type, cols, rows, crate::cockpit::Origin::CockpitUi);
+    }
     let _ = app.emit("pty://panes-changed", ());
     tracing::info!(agent = plan.agent_id.as_str(), step = step_index, command = %step.command, pane = %pane_id, "agent install: started in a visible pane");
     Ok(json!({ "pane_id": pane_id, "command": step.command, "label": step.label }))

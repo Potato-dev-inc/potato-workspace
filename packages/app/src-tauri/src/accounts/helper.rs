@@ -126,7 +126,7 @@ fn slot_key(starting: &Starting) -> String {
 }
 
 fn accounts_of(store: &Store, agent_id: &str) -> Vec<Account> {
-    store.list().into_iter().filter(|a| a.agent_id.eq_ignore_ascii_case(agent_id)).collect()
+    store.list().into_iter().filter(|a| a.agent_id.eq_ignore_ascii_case(agent_id) && !a.lend_only).collect()
 }
 
 fn signature(accounts: &[Account]) -> String {

@@ -94,9 +94,10 @@ export interface CockpitApi {
   /** Opens a new agent pane. Resolves to its pane id, or null when it could not start (the starting view says why). */
   /**
    * Opens an agent. While "Show terminals" is off it starts a chat (the default folder when `projectPath` is absent); an agent
-   * with no chat, or `how: 'terminal'` (a sign-in terminal), opens a terminal as before. Resolves to the pane id, or null.
+   * with no chat, or `how: 'terminal'` (a sign-in terminal), opens a terminal as before. `how: 'chat'` starts a chat whatever
+   * "Show terminals" says. Resolves to the pane id, or null.
    */
-  newAgent: (agentId: string, accountId?: string, isolated?: boolean, projectPath?: string, model?: string, how?: 'terminal') => Promise<string | null>;
+  newAgent: (agentId: string, accountId?: string, isolated?: boolean, projectPath?: string, model?: string, how?: 'terminal' | 'chat') => Promise<string | null>;
   /** A person's answer to a pane prompt; `gesture` is their click (`lib/user-gesture.ts`). */
   answer: (paneId: string, promptId: string, choiceId: string, label: string, gesture: UserGesture) => Promise<void>;
   interrupt: (paneId: string) => Promise<void>;
@@ -493,11 +494,11 @@ export function useCockpit(): CockpitApi {
   }, [theme, notify]);
 
   const newAgent = useCallback(
-    async (agentId: string, accountId?: string, isolated = false, projectPath?: string, model?: string, how?: 'terminal') => {
+    async (agentId: string, accountId?: string, isolated = false, projectPath?: string, model?: string, how?: 'terminal' | 'chat') => {
       // Terminals hidden: start a chat. An agent that has none (or a sign-in terminal) falls through to the terminal below.
       // A plain shell is always a terminal, whatever "Show terminals" says.
       const isShell = launchEntries.some((e) => e.type === agentId && e.shell);
-      if (how !== 'terminal' && !isShell && !showTerminalsRef.current) {
+      if (how !== 'terminal' && !isShell && (how === 'chat' || !showTerminalsRef.current)) {
         const startId = chatStarts.begin(agentId, projectPath ?? '');
         const result = await startChatFirst({ agentId, accountId, folder: projectPath, model }, realChatFirstDeps());
         chatStarts.end(startId);
@@ -542,7 +543,7 @@ export function useCockpit(): CockpitApi {
       try {
         await cockpitApi.answerPanePrompt(paneId, promptId, choiceId, gesture);
         answered.current.set(`${paneId}:${promptId}`, Date.now());
-        notify(`Answered ${names.get(paneId) ?? 'agent'}: ${label}`);
+        notify(t('inbox.answeredToast', { name: names.get(paneId) ?? t('inbox.anAgent'), label }));
         window.setTimeout(() => answering.current.delete(key), ANSWER_SETTLE_MS);
         // The key is sent, not proven: if the same question is still drawn, say so and put the card back for a retry.
         window.setTimeout(() => {

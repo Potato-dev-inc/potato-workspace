@@ -8,10 +8,7 @@ use std::thread;
 use std::time::Duration;
 use tauri::AppHandle;
 
-use super::approvals::{
-    native_status_unavailable, startup_manual_approval_required,
-    wait_for_startup_permission_resolution,
-};
+use super::approvals::{startup_manual_approval_required, wait_for_startup_permission_resolution};
 use super::delegation::cleanup_failed_operation;
 use super::locks::acquire_operation_locks;
 use super::startup_gate::dismiss_for_operation;
@@ -24,7 +21,7 @@ use super::state::PANE_ASSIGNMENT_SERIAL;
 use super::store::{append_operation_event, lease_expires_at};
 use crate::events::{SystemEvent, TaskId};
 use crate::operations::{OperationError, OperationSnapshot};
-use crate::pty::{registry_read_snapshot, registry_write_input, PaneRegistry, SpawnPaneArgs};
+use crate::pty::{registry_read_snapshot, PaneRegistry, SpawnPaneArgs};
 
 type PaneAssignmentGuard = parking_lot::MutexGuard<'static, ()>;
 
@@ -202,21 +199,11 @@ fn assign_pane(
     // refused, and no existing pane or standby is looked at.
     check_guarded_pane_request(operation)?;
     if let Some(requested_id) = operation.pane_id.clone() {
-        if agent_type == "opencode_native" {
-            drop(pane_assignment_guard);
-            let _ = crate::opencode::status::wait_until_native_accepts_prompt(
-                registry,
-                &requested_id,
-                Duration::from_secs(8),
-            );
-            pane_assignment_guard = PANE_ASSIGNMENT_SERIAL.lock();
-        } else {
-            // Pane status trails the last output; give a just-finished turn a moment to
-            // read idle instead of failing the follow-up with PANE_UNAVAILABLE.
-            drop(pane_assignment_guard);
-            wait_for_pane_idle(registry, &requested_id, Duration::from_secs(15));
-            pane_assignment_guard = PANE_ASSIGNMENT_SERIAL.lock();
-        }
+        // Pane status trails the last output; give a just-finished turn a moment to
+        // read idle instead of failing the follow-up with PANE_UNAVAILABLE.
+        drop(pane_assignment_guard);
+        wait_for_pane_idle(registry, &requested_id, Duration::from_secs(15));
+        pane_assignment_guard = PANE_ASSIGNMENT_SERIAL.lock();
     }
     // A chat on another computer is never picked to adopt for a task.
     let existing_panes = crate::acp::chat::external_panes(registry);
@@ -255,7 +242,7 @@ fn assign_pane(
                 .map_or(true, |session| {
                     crate::mcp_sessions::session_controls_pane(session, &pane.id)
                 }))
-            && pane_ready_for_dispatch(pane, agent_type, registry)
+            && pane_ready_for_dispatch(pane, agent_type)
             && crate::project_path::normalize_project_path(std::path::Path::new(&pane.cwd))
                 .ok()
                 .as_deref()
@@ -286,7 +273,7 @@ fn assign_pane(
             .ok_or_else(|| {
                 crate::agent_runs::pane_close::bound_pane_missing_error(&requested_id)
             })?;
-        if !pane_ready_for_dispatch(pane, agent_type, registry) {
+        if !pane_ready_for_dispatch(pane, agent_type) {
             let mut error = crate::operations::OperationError::new(
                 "PANE_UNAVAILABLE",
                 "requested pane is not ready to accept work for this agent type",
@@ -296,11 +283,7 @@ fn assign_pane(
                 "pane_id": pane.id,
                 "pane_status": pane.status,
                 "agent_type": pane.agent_type,
-                "blocked_by": if agent_type == "opencode_native" {
-                    crate::opencode::status::native_prompt_blockers(registry, &pane.id)
-                } else {
-                    Vec::new()
-                },
+                "blocked_by": Vec::<String>::new(),
             });
             return Err(error);
         }
@@ -546,22 +529,8 @@ fn await_pane_ready(
 ) -> Result<(), OperationError> {
     operation.stage = Some("waiting_for_pane_readiness".into());
     *operation = crate::operations::save_operation_snapshot(operation)?;
-    // Native workers take prompts over HTTP: skip the TUI-paint wait when
-    // serve is healthy and attach is live (status reused below).
-    let fast_native = if agent_type == "opencode_native" {
-        crate::pane_wait::native_fast_dispatch_ready(registry, pane_id)
-    } else {
-        None
-    };
-    let (readiness, fast_native_status) = match fast_native {
-        Some((readiness, status)) => (readiness, Some(status)),
-        None => (
-            crate::pane_wait::wait_for_dispatch_ready(registry, pane_id, ready_budget_ms(registry, pane_id)).map_err(
-                |err| crate::operations::OperationError::new("PANE_READINESS_FAILED", err, true),
-            )?,
-            None,
-        ),
-    };
+    let readiness = crate::pane_wait::wait_for_dispatch_ready(registry, pane_id, ready_budget_ms(registry, pane_id))
+        .map_err(|err| crate::operations::OperationError::new("PANE_READINESS_FAILED", err, true))?;
     crate::startup_timing::mark(pane_id, "dispatch_ready");
     if readiness.reason == "timeout"
         || readiness.status.as_deref() == Some("error")
@@ -581,31 +550,14 @@ fn await_pane_ready(
     }
     // An update notice or similar the TUI shows before its input box: close it with the keys the
     // profile declares (never a trust question or login) before any task is typed.
-    if agent_type != "opencode_native" {
-        let _ = dismiss_for_operation(operation, registry, app, pane_id, agent_type);
-    }
+    let _ = dismiss_for_operation(operation, registry, app, pane_id, agent_type);
     let screen = registry_read_snapshot(registry, pane_id).unwrap_or_default();
-    let native_permissions = if agent_type == "opencode_native" {
-        let status = match fast_native_status {
-            Some(status) => status,
-            None => crate::opencode::status::worker_status(registry, pane_id)
-                .map_err(native_status_unavailable)?,
-        };
-        if let Some(model) = status.session_model.or(status.last_user_model) {
-            operation.worker.resolved_model =
-                Some(format!("{}/{}", model.provider_id, model.model_id));
-        }
-        status.pending_permission_ids
-    } else {
-        Vec::new()
-    };
     if startup_manual_approval_required(
         agent_type,
         readiness.status.as_deref(),
         &screen,
-        &native_permissions,
     ) {
-        park_on_startup_dialog(operation, registry, pane_id, agent_type, &screen, &native_permissions)?;
+        park_on_startup_dialog(operation, registry, pane_id, agent_type, &screen)?;
     }
     Ok(())
 }
@@ -620,11 +572,8 @@ pub(super) fn park_on_startup_dialog(
     pane_id: &str,
     agent_type: &str,
     screen: &str,
-    native_permissions: &[String],
 ) -> Result<(), OperationError> {
-    let required_action = if !native_permissions.is_empty() {
-        json!({"kind":"permission_required","pane_id":pane_id,"permission_ids":native_permissions})
-    } else if let Some(classified) = crate::pane_prompt::required_action(registry, pane_id) {
+    let required_action = if let Some(classified) = crate::pane_prompt::required_action(registry, pane_id) {
         // A prompt the TUI profile recognises (Cursor trust / approval) gets its
         // id, kind and options now, so the caller can answer_prompt it.
         classified
@@ -638,11 +587,7 @@ pub(super) fn park_on_startup_dialog(
         &operation.operation_id,
         Some("waiting_input".into()),
         Some(required_action),
-        if agent_type == "opencode_native" {
-            crate::operations::StateSource::Native
-        } else {
-            crate::operations::StateSource::Inferred
-        },
+        crate::operations::StateSource::Inferred,
     )?;
     push_operation_sse(operation);
     let mut ready_state;
@@ -654,9 +599,6 @@ pub(super) fn park_on_startup_dialog(
             pane_id,
             agent_type,
         )?;
-        if agent_type == "opencode_native" {
-            break;
-        }
         // The TUI is still redrawing after a dialog it just had open (Cursor shows
         // "Trusting workspace..." and then a fresh input box). A prompt typed in that
         // window is swallowed, so wait for the pane to read idle and hold still.
@@ -685,7 +627,7 @@ pub(super) fn park_on_startup_dialog(
         // asked again): park on it once more instead of resuming into a screen the task cannot go
         // into (that ended the run PANE_BLOCKED_BY_PROMPT while the person was answering).
         let settled = registry_read_snapshot(registry, pane_id).unwrap_or_default();
-        if !super::approvals::startup_still_blocked(agent_type, &settled, &[]) {
+        if !super::approvals::startup_still_blocked(agent_type, &settled) {
             break;
         }
         let again = crate::pane_prompt::required_action(registry, pane_id).unwrap_or_else(|| {
@@ -704,11 +646,7 @@ pub(super) fn park_on_startup_dialog(
         &operation.project_path,
         &operation.operation_id,
         &ready_state,
-        if agent_type == "opencode_native" {
-            crate::operations::StateSource::Native
-        } else {
-            crate::operations::StateSource::Inferred
-        },
+        crate::operations::StateSource::Inferred,
     )?;
     push_operation_sse(operation);
     Ok(())
@@ -744,9 +682,7 @@ fn send_task_prompt(
     );
     // A startup notice the TUI drew after readiness was judged is closed before the baseline is
     // taken (a dialog is not closed; the delivery below refuses to type over one).
-    if agent_type != "opencode_native" {
-        let _ = dismiss_for_operation(operation, registry, app, pane_id, agent_type);
-    }
+    let _ = dismiss_for_operation(operation, registry, app, pane_id, agent_type);
     // The state of the pane's folder just before the agent gets the task (checkpoint "Before"). A
     // follow-up on a known pane was snapshotted already by `run_operation_dispatch` (this one is
     // then debounced); a pane this run just spawned has not been, and its first turn would have no
@@ -764,21 +700,6 @@ fn send_task_prompt(
     }
     if let Some(session) = operation.owner_session_id.as_deref() {
         crate::mcp_sessions::register_owned_pane(session, pane_id)?;
-    }
-    if agent_type == "opencode_native" {
-        let baseline =
-            crate::opencode::messages::read_pane_messages(registry, pane_id, 10_000, None)
-                .map_err(|error| {
-                    crate::operations::OperationError::new("NATIVE_STATUS_UNAVAILABLE", error, true)
-                })?;
-        if !baseline.session_id.is_empty() {
-            operation.worker.provider_session_id = Some(baseline.session_id.clone());
-        }
-        operation.message_baseline_ids = baseline
-            .messages
-            .into_iter()
-            .filter_map(|message| message.id)
-            .collect();
     }
     take_output_baseline(operation, registry, pane_id);
     crate::agent_runs::record_user_task(&operation.project_path, &operation.operation_id, &prompt);
@@ -820,7 +741,7 @@ fn send_task_prompt(
                     &crate::redact::text(&format!("Parked on a dialog that appeared before the task was typed: {}", error.message)),
                 );
                 let screen = registry_read_snapshot(registry, pane_id).unwrap_or_default();
-                park_on_startup_dialog(operation, registry, pane_id, agent_type, &screen, &[])?;
+                park_on_startup_dialog(operation, registry, pane_id, agent_type, &screen)?;
                 // The screen before the park was the dialog: what the agent draws after the answer
                 // (Codex: its banner and folder line) is not the turn's output (live r16: the result
                 // was the folder path). Measure the turn from the screen as it is now.
@@ -893,7 +814,7 @@ pub(super) fn late_startup_gate(
     registry: &Arc<Mutex<PaneRegistry>>,
     pane_id: &str,
 ) -> Option<serde_json::Value> {
-    if error.code != "PANE_BLOCKED_BY_PROMPT" || agent_type == "opencode_native" {
+    if error.code != "PANE_BLOCKED_BY_PROMPT" {
         return None;
     }
     let screen = registry_read_snapshot(registry, pane_id).unwrap_or_default();
@@ -902,7 +823,7 @@ pub(super) fn late_startup_gate(
 
 /// Types the task into the pane under the typing permit (`agent_runs::readiness`), as the dispatch
 /// closure: a verified delivery for a profile that can read its input box, a plain typed submit for
-/// the others, the agent's own API for a native pane. Nothing is typed into a screen that is not
+/// the others. Nothing is typed into a screen that is not
 /// `Ready`; the refusals say why.
 fn deliver_task(
     active: &OperationSnapshot,
@@ -921,26 +842,6 @@ fn deliver_task(
         ));
     }
     let profile = crate::tui::profile_for(agent_type);
-    if agent_type == "opencode_native" {
-        // The agent's own protocol: the prompt is never typed into the screen.
-        return registry_write_input(
-            registry,
-            pane_id,
-            prompt,
-            true,
-            true,
-            None,
-            crate::pty::WriteOrigin::Structured,
-        )
-        .map_err(|err| {
-            let code = if err.starts_with(crate::opencode::delivery::PROMPT_NOT_DELIVERED) {
-                crate::opencode::delivery::PROMPT_NOT_DELIVERED
-            } else {
-                "DISPATCH_FAILED"
-            };
-            crate::operations::OperationError::new(code, err, true)
-        });
-    }
     // A dialog on screen (trust, command approval) takes hotkeys: typing the task over it would
     // answer it with the task's letters and lose the task. A host shell prompt: the agent is gone.
     let screen = registry_read_snapshot(registry, pane_id).unwrap_or_default();
@@ -1070,9 +971,6 @@ fn not_taken_error(error: &OperationError, registry: &Arc<Mutex<PaneRegistry>>, 
 /// the pane printed nothing for [`SETTLE_QUIET`], at most [`SETTLE_MAX`]. Best effort: delivery
 /// still makes every one of its own checks after it.
 fn settle_before_typing(registry: &Arc<Mutex<PaneRegistry>>, pane_id: &str, agent_type: &str) {
-    if agent_type == "opencode_native" {
-        return;
-    }
     let profile = crate::tui::profile_for(agent_type);
     let start = std::time::Instant::now();
     let outcome = crate::agent_runs::readiness::wait_until_settled(

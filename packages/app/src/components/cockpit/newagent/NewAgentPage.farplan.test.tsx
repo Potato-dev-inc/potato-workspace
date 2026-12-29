@@ -54,7 +54,7 @@ afterEach(async () => {
 async function mount(plan: FarPlan | null, props: Partial<NewAgentPageProps> = {}) {
   await act(async () => {
     root.render(
-      <NewAgentPage agents={agents} panes={[]} needs={[]} api={api()} addonApi={addonApi} onStart={vi.fn(async () => undefined)} onSignIn={vi.fn()} onOpenPane={vi.fn()} remote={{ deviceName: 'pm-sandbox', terminals: false, blocked: null, plan: async () => plan }} {...props} />,
+      <NewAgentPage agents={agents} panes={[]} needs={[]} api={api()} addonApi={addonApi} onStart={vi.fn(async () => undefined)} onOpenPane={vi.fn()} remote={{ deviceName: 'pm-sandbox', terminals: false, blocked: null, plan: async () => plan }} {...props} />,
     );
   });
   await act(async () => {});

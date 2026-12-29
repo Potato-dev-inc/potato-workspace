@@ -123,7 +123,7 @@ fn the_shipped_specs_say_what_the_research_found() {
     assert_eq!(spec("claude").npm.as_deref(), Some("@anthropic-ai/claude-code"));
     assert_eq!(spec("codex").winget.as_deref(), Some("OpenAI.Codex"));
     assert_eq!(spec("codex").npm.as_deref(), Some("@openai/codex"));
-    assert_eq!(spec("opencode").npm.as_deref(), Some("opencode-ai"));
+    assert_eq!(spec("opencode").npm.as_deref(), Some("@opencode/cli"));
     // Cursor Agent has only the vendor script: no package-manager method exists.
     assert_eq!(spec("cursor_agent").ordered_methods(), ["script"]);
 }

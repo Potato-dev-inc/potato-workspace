@@ -134,7 +134,7 @@ pub async fn answer_pane_prompt(
 
 #[tauri::command]
 pub async fn interrupt_pane(_app: AppHandle, state: State<'_, AppState>, pane_id: String) -> Result<(), String> {
-    registry_write_input(&state.registry, &pane_id, "\u{3}", false, false, None, crate::pty::WriteOrigin::User)
+    registry_write_input(&state.registry, &pane_id, "\u{3}", false, crate::pty::WriteOrigin::User)
 }
 
 #[tauri::command]

@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.3.2
+
+This is a beta.
+
+- OpenCode 2 is read correctly: the app sees when it is installed and signed in, finds your own providers, and shows the models your OpenCode plugins add.
+- You can add, update and remove an OpenCode provider inside the app.
+- The old OpenCode 1.x connection, its saved keys screen and its agent tools are gone. Older chats and setups that used it now open as OpenCode 2 chats.
+- Nobody is forced to sign in. An agent that runs on your own API key, gateway or cloud provider is not asked to, and a refused key says so.
+- Adding an agent works again from start to end: the card fits the window, opens for the agent you picked, keeps what you typed, can be cancelled and says when it worked.
+- Every Install button opens that agent's install steps. A missing Node.js is explained, and a new Node.js is seen without a restart.
+- In chat, /login, /clear, /model and commands that only work in a terminal now do the right thing or say why they can't.
+- A deleted folder, a usage limit's reset time and a chat that closed by itself are said in plain words.
+- Remove account asks first, and helpers never use a sign-in you keep for lending.
+- A helper's question that the app answers itself no longer looks like it is waiting for you.
+- Traditional Chinese now covers Simple mode, approvals, package checks, the Agent Store, adding a chat and the agent wizard.
+
 ## 1.3.1
 
 This is a beta.

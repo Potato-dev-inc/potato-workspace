@@ -5,7 +5,6 @@
 // The wizard only writes an UNAPPROVED definition; the person approves it in the normal approval dialog,
 // which the parent opens from `onApprove`. Everything the program printed or drew is shown as React text,
 // never as HTML.
-import { RUN_WAYS } from '../../../lib/glossary';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   agentErrorMessage,
@@ -51,6 +50,8 @@ import {
   type AcpValue,
 } from '../../../lib/agentWizardAcp';
 import { customAiSupport, problemWithService, serviceForPreset, type CustomAiService, type CustomAiSupport } from '../../../lib/custom-ai';
+import { getLanguage, t, useT, type MessageKey } from '../../../i18n';
+import { wizardText } from '../../../lib/wizardWords';
 import { CustomAiFields } from '../CustomAiFields';
 import { buildPrompt, REMOTE_PROMPT_BUDGET, type CaptureFacts } from '../../../lib/agentWizardPrompt';
 import { AcpStep, type AcpDraft } from './AcpStep';
@@ -80,21 +81,9 @@ interface Choice {
 
 const CUSTOM_CHOICE: Choice = { kind: 'custom_ai', id: 'custom' };
 
-const KIND_CHOICES: Array<[Kind, string, string]> = [
-  ['terminal', 'Terminal', 'The agent runs in a pane, like today.'],
-  ['chat', RUN_WAYS.chat, 'The agent runs as a chat. It is not watched or tested.'],
-  ['both', 'Both', 'A terminal agent and a chat for the same agent.'],
-];
+const KINDS: Kind[] = ['terminal', 'chat', 'both'];
 
-const STEP_LABEL: Record<StepId, string> = {
-  help: 'Read the help',
-  capture: 'Watch it work',
-  draft: 'Draft',
-  check: 'Check',
-  fix: 'Fix',
-  visible: 'Visible test',
-  live: 'One-task test',
-};
+const stepLabel = (step: StepId) => t(`wiz.step.${step}` as MessageKey);
 
 /** The latest event of a step, for the progress list. */
 function latest(events: ProgressEvent[], step: StepId): ProgressEvent | undefined {
@@ -102,9 +91,14 @@ function latest(events: ProgressEvent[], step: StepId): ProgressEvent | undefine
   return undefined;
 }
 
-function statusWord(e: ProgressEvent | undefined, waiting = 'Waiting'): string {
+function statusWord(e: ProgressEvent | undefined, waiting = t('wiz.st.waiting')): string {
   if (!e) return waiting;
-  return e.status === 'running' ? 'Working...' : e.status === 'done' ? 'Done' : 'Needs another try';
+  return e.status === 'running' ? t('wiz.st.working') : e.status === 'done' ? t('wiz.st.done') : t('wiz.st.again');
+}
+
+/** "passed", "failed" or why a check was skipped. */
+function resultWord(status: string, note?: string | null): string {
+  return status === 'passed' ? t('wiz.passed') : status === 'skipped' ? t('wiz.skippedWhy', { why: wizardText(note ?? '') }) : t('wiz.failed');
 }
 
 export function AgentWizard({
@@ -125,6 +119,7 @@ export function AgentWizard({
   /** The definition was written (unapproved). The parent opens the approval dialog for it. */
   onApprove: (done: FinishResult) => void;
 }) {
+  const t = useT();
   const [phase, setPhase] = useState<Phase>('command');
   const [command, setCommand] = useState('');
   // Each automatic decision, in plain short English, and the capture pane as the run goes (for the preview).
@@ -246,7 +241,7 @@ export function AgentWizard({
         });
       } catch (e) {
         if (abort.signal.aborted) return;
-        setStopped({ title: 'The wizard could not go on.', text: splitError(e).message, auto: true });
+        setStopped({ title: t('wiz.cannotGoOn'), text: splitError(e).message, auto: true });
         setPhase('stopped');
         return;
       }
@@ -258,7 +253,7 @@ export function AgentWizard({
         return;
       }
       if (outcome.status === 'sign_in') {
-        setStopped({ title: outcome.message, text: 'The wizard stopped and typed nothing more. Sign in to the agent in its pane (use Show the pane) or finish its setup, then press Retry.', auto: true, paneOpen: true });
+        setStopped({ title: outcome.message, text: t('wiz.signInFirst'), auto: true, paneOpen: true });
       } else {
         setStopped({ title: outcome.title, text: outcome.text, agentError: outcome.agentError, auto: true, paneOpen: outcome.paneOpen, resumable: outcome.resumable });
       }
@@ -422,8 +417,8 @@ export function AgentWizard({
           setPhase('review');
         } else if (outcome.status === 'declined') {
           setStopped({
-            title: captures ? 'Stopped before the test.' : 'Stopped before the live test.',
-            text: 'The draft passed the checks, but it was not tested on the real program, so it cannot be saved.',
+            title: t(captures ? 'wiz.stop.beforeTest' : 'wiz.stop.beforeLive'),
+            text: t('wiz.stop.untested'),
             keepable,
           });
           setPhase('stopped');
@@ -432,12 +427,12 @@ export function AgentWizard({
           setStopped({ ...agentErrorMessage(found.start.command, outcome.error.message), agentError: true, keepable });
           setPhase('stopped');
         } else if (outcome.status === 'gave_up') {
-          setStopped({ title: `No working profile after ${MAX_ROUNDS} tries.`, text: outcome.lastText, keepable });
+          setStopped({ title: t('wiz.stop.gaveUp', { max: MAX_ROUNDS }), text: outcome.lastText, keepable });
           setPhase('stopped');
         }
       } catch (e) {
         if (abort.signal.aborted) return;
-        setStopped({ title: 'The writer could not answer.', text: splitError(e).message, keepable: Boolean(oneTask) });
+        setStopped({ title: t('wiz.stop.writer'), text: splitError(e).message, keepable: Boolean(oneTask) });
         setPhase('stopped');
       }
     },
@@ -472,11 +467,11 @@ export function AgentWizard({
         setPhase('stopped');
       } else {
         setHeld(null);
-        setStopped({ title: 'The test failed again.', text: out.text });
+        setStopped({ title: t('wiz.stop.failedAgain'), text: out.text });
         setPhase('stopped');
       }
     } catch (e) {
-      setStopped({ title: 'The test could not run.', text: splitError(e).message });
+      setStopped({ title: t('wiz.stop.noRun'), text: splitError(e).message });
       setPhase('stopped');
     }
   }, [api, found, held]);
@@ -509,7 +504,7 @@ export function AgentWizard({
   const approveAcp = useCallback(async () => {
     if (!acp || !found) return;
     if (!api.acpFinish) {
-      setError('This wizard cannot write a chat agent.');
+      setError(t('wiz.noChatWrite'));
       return;
     }
     setBusy(true);
@@ -536,26 +531,24 @@ export function AgentWizard({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Add an agent with the wizard"
+        aria-label={t('wiz.title')}
         className="max-h-full w-full max-w-xl overflow-auto rounded-xl border border-pm-border bg-pm-panel p-5"
       >
-        <h3 className="text-sm font-semibold">Add an agent with the wizard</h3>
+        <h3 className="text-sm font-semibold">{t('wiz.title')}</h3>
         <p className="mt-1 text-xs text-pm-muted">
-          Type the command you use to start the agent. Potato Workspace runs it in a pane and watches how it looks, writes a
-          profile, tests it on the real program and hands it to you to approve. Everything runs in an isolated temporary
-          folder, never in your project.
+          {t('wiz.intro')}
         </p>
 
         {error && (
           <p role="alert" className="mt-3 text-sm text-pm-text">
-            {error}
+            {wizardText(error)}
           </p>
         )}
 
         {(phase === 'command' || phase === 'finding') && (
           <div className="mt-4">
             <label className="block text-xs font-medium" htmlFor="wizard-command">
-              Which command starts it?
+              {t('wiz.which')}
             </label>
             <div className="mt-1 flex items-center gap-2">
               <input
@@ -567,22 +560,22 @@ export function AgentWizard({
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') void findIt();
                 }}
-                placeholder="for example kiro-cli"
+                placeholder={t('wiz.whichExample')}
                 className={INPUT}
               />
               <button type="button" className={BTN} disabled={phase === 'finding' || !command.trim()} onClick={() => void findIt()}>
-                {phase === 'finding' ? 'Looking...' : 'Find it'}
+                {phase === 'finding' ? t('wiz.looking') : t('wiz.findIt')}
               </button>
             </div>
             <fieldset className="mt-3" disabled={phase === 'finding'}>
-              <legend className="text-xs font-medium">What should it make?</legend>
+              <legend className="text-xs font-medium">{t('wiz.whatToMake')}</legend>
               <div className="mt-1 space-y-1.5">
-                {KIND_CHOICES.map(([id, label, note]) => (
+                {KINDS.map((id) => (
                   <label key={id} className="flex cursor-pointer items-start gap-2 text-xs">
                     <input type="radio" name="wizard-kind" checked={kind === id} onChange={() => setKind(id)} />
                     <span>
-                      <span className="font-medium">{label}</span>
-                      <span className="block text-pm-muted">{note}</span>
+                      <span className="font-medium">{t(`wiz.kind.${id}.label` as MessageKey)}</span>
+                      <span className="block text-pm-muted">{t(`wiz.kind.${id}.note` as MessageKey)}</span>
                     </span>
                   </label>
                 ))}
@@ -590,7 +583,7 @@ export function AgentWizard({
             </fieldset>
             {phase === 'finding' && (
               <p role="status" className="mt-2 text-xs text-pm-muted">
-                Finding the program and reading its help...
+                {t('wiz.finding')}
               </p>
             )}
           </div>
@@ -604,7 +597,7 @@ export function AgentWizard({
             detectKey={found.start.session}
             draft={acpDraft}
             onDraft={setAcpDraft}
-            nextLabel={kind === 'both' ? 'Next' : 'Review'}
+            nextLabel={kind === 'both' ? t('wiz.next') : t('wiz.review')}
             onNext={(value) => {
               setAcp(value);
               setError(null);
@@ -616,23 +609,23 @@ export function AgentWizard({
 
         {phase === 'acpReview' && found && acp && (
           <div className="mt-4" data-testid="acp-review">
-            <p className="text-sm font-semibold">Ready for your approval</p>
-            <div className="mt-2 text-xs font-medium text-pm-muted">The chat table that will be written</div>
+            <p className="text-sm font-semibold">{t('wiz.ready')}</p>
+            <div className="mt-2 text-xs font-medium text-pm-muted">{t('wiz.chatTable')}</div>
             <pre data-testid="acp-table" className="mt-1 overflow-x-auto whitespace-pre-wrap break-all rounded-lg bg-pm-bg p-2 text-xs">
               {acpTableText(acp)}
             </pre>
             <p className="mt-3 text-xs text-pm-muted">
-              The chat was not started or tested. Nothing runs until you approve it. The next screen shows the exact command again.
+              {t('wiz.chatUntestedNext')}
             </p>
             <div className="mt-4 flex flex-wrap justify-end gap-2">
               <button type="button" className={BTN} disabled={busy} onClick={() => setPhase('acp')}>
-                Back
+                {t('wiz.back')}
               </button>
               <button type="button" className={BTN} disabled={busy} onClick={() => void cancelAll()}>
-                Discard
+                {t('wiz.discard')}
               </button>
               <button type="button" className={BTN} disabled={busy} onClick={() => void approveAcp()}>
-                Approve
+                {t('wiz.approve')}
               </button>
             </div>
           </div>
@@ -663,17 +656,15 @@ export function AgentWizard({
           <div className="mt-4">
             {captures ? (
               <p data-testid="captured-note" className="text-xs text-pm-muted">
-                Captured {captures.files.length} screen{captures.files.length === 1 ? '' : 's'} of {found.start.command}. Next, a writer
-                turns them into a profile.
+                {t('wiz.captured', { count: captures.files.length, agent: found.start.command })}
               </p>
             ) : (
               <p data-testid="headless-only-note" className="text-xs text-pm-muted">
-                Without the visible part, only the one-task mode is written. {found.start.command} will not run in a pane until
-                you add that.
+                {t('wiz.oneTaskOnly', { agent: found.start.command })}
               </p>
             )}
             <fieldset className="mt-3">
-              <legend className="text-xs font-medium">Who writes the profile?</legend>
+              <legend className="text-xs font-medium">{t('wiz.who')}</legend>
               <div className="mt-2 space-y-2">
                 {locals.map((d) => (
                   <label key={d.id} className="flex cursor-pointer items-start gap-2 text-xs">
@@ -685,7 +676,7 @@ export function AgentWizard({
                     />
                     <span>
                       <span className="font-medium">{d.label}</span>
-                      <span className="block text-pm-muted">Runs on this computer and uses your own plan.</span>
+                      <span className="block text-pm-muted">{t('wiz.localNote')}</span>
                     </span>
                   </label>
                 ))}
@@ -697,13 +688,13 @@ export function AgentWizard({
                     onChange={() => setChoice(CUSTOM_CHOICE)}
                   />
                   <span>
-                    <span className="font-medium">Custom AI service</span>
-                    <span className="block text-pm-muted">Your own AI service and key. You see exactly what is sent before it goes.</span>
+                    <span className="font-medium">{t('wiz.custom')}</span>
+                    <span className="block text-pm-muted">{t('wiz.customNote')}</span>
                   </span>
                 </label>
                 {locals.length === 0 && (
                   <p className="text-xs text-pm-muted">
-                    No agent on this computer can write it. Install Claude or Codex, or use a custom AI service.
+                    {t('wiz.noLocal')}
                   </p>
                 )}
               </div>
@@ -720,11 +711,9 @@ export function AgentWizard({
                   last4={keyState.last4}
                 />
                 {customProblem && <p className="text-xs text-pm-text">{customProblem}</p>}
-                {!hasKey && <p className="text-xs text-pm-text">Paste the key for your service. It is kept in your computer&apos;s secure store.</p>}
+                {!hasKey && <p className="text-xs text-pm-text">{t('wiz.pasteKey')}</p>}
                 <p className="text-xs text-pm-muted">
-                  This is exactly what will be sent to your AI service ({previewPrompt?.chars.toLocaleString()} characters).
-                  Secrets were removed from the program&apos;s output and screens, and your test words are hidden. Later
-                  tries send the same text plus the checker&apos;s notes and what the program really did in the test.
+                  {t('wiz.willSend', { n: previewPrompt?.chars.toLocaleString() ?? '' })}
                 </p>
                 <pre
                   data-testid="custom-ai-preview"
@@ -734,17 +723,17 @@ export function AgentWizard({
                 </pre>
                 <label className="flex items-start gap-2 text-xs">
                   <input type="checkbox" checked={optIn} onChange={(e) => setOptIn(e.target.checked)} />
-                  <span>I agree to send this text to my custom AI service ({service.model.trim() || 'no model yet'}).</span>
+                  <span>{t('wiz.agree', { model: service.model.trim() || t('wiz.noModel') })}</span>
                 </label>
               </div>
             )}
 
             <div className="mt-4 flex justify-end gap-2">
               <button type="button" className={BTN} onClick={() => void cancelAll()}>
-                Cancel
+                {t('wiz.cancel')}
               </button>
               <button type="button" className={BTN} disabled={!canStart} onClick={() => void startDrafting()}>
-                Start
+                {t('wiz.start')}
               </button>
             </div>
           </div>
@@ -771,41 +760,36 @@ export function AgentWizard({
         )}
 
         {phase === 'running' && confirmingVisible !== null && found && (
-          <div role="group" aria-label="Confirm the visible test" data-testid="visible-confirm" className="mt-3 rounded-lg border border-pm-border p-3">
-            <p className="text-xs font-semibold">Ready for the visible test</p>
+          <div role="group" aria-label={t('wiz.visible.aria')} data-testid="visible-confirm" className="mt-3 rounded-lg border border-pm-border p-3">
+            <p className="text-xs font-semibold">{t('wiz.visible.ready')}</p>
             <p className="mt-1 text-xs text-pm-muted">
-              The wizard starts {found.start.command} in a new pane, in a new isolated folder, and checks that the profile reads it:
-              the empty input box, the work, the reply (also for a task that makes it think and use a tool, and for a reply taller than
-              the pane) and a permission question. It types a few small test messages, about five small messages per try, up to {MAX_ROUNDS} tries, and it uses your own {found.start.command} plan. If a question comes
-              up in the pane, you answer it; the wizard answers nothing. If a fix changes the command, you are asked again.
+              {t('wiz.visible.text', { agent: found.start.command, max: MAX_ROUNDS })}
             </p>
             <PlannedPane planned={confirmingVisible} />
             <div className="mt-3 flex justify-end gap-2">
               <button type="button" className={BTN} onClick={() => confirmVisibleRef.current?.(false)}>
-                Not now
+                {t('wiz.notNow')}
               </button>
               <button type="button" className={BTN} onClick={() => confirmVisibleRef.current?.(true)}>
-                Run the visible test
+                {t('wiz.visible.run')}
               </button>
             </div>
           </div>
         )}
 
         {phase === 'running' && confirming !== null && found && (
-          <div role="group" aria-label="Confirm the live test" data-testid="live-confirm" className="mt-3 rounded-lg border border-pm-border p-3">
-            <p className="text-xs font-semibold">Ready for the live test</p>
+          <div role="group" aria-label={t('wiz.live.aria')} data-testid="live-confirm" className="mt-3 rounded-lg border border-pm-border p-3">
+            <p className="text-xs font-semibold">{t('wiz.live.ready')}</p>
             <p className="mt-1 text-xs text-pm-muted">
-              {found.start.cost_note} It runs only these commands, on your computer, in an isolated temporary folder.
-              <span className="font-mono"> &lt;test message&gt;</span> is replaced by a tiny test message. If a fix
-              changes any of them, you are asked again. Up to {MAX_ROUNDS} tries in all.
+              {t('wiz.live.text', { cost: wizardText(found.start.cost_note), max: MAX_ROUNDS })}
             </p>
             <PlannedCommands planned={confirming} />
             <div className="mt-3 flex justify-end gap-2">
               <button type="button" className={BTN} onClick={() => confirmRef.current?.(false)}>
-                Not now
+                {t('wiz.notNow')}
               </button>
               <button type="button" className={BTN} onClick={() => confirmRef.current?.(true)}>
-                Run the live test
+                {t('wiz.live.run')}
               </button>
             </div>
           </div>
@@ -814,7 +798,7 @@ export function AgentWizard({
         {phase === 'running' && confirming === null && confirmingVisible === null && (
           <div className="mt-4 flex justify-end">
             <button type="button" className={BTN} onClick={() => void cancelAll()}>
-              Cancel
+              {t('wiz.cancel')}
             </button>
           </div>
         )}
@@ -822,10 +806,10 @@ export function AgentWizard({
         {phase === 'stopped' && stopped && (
           <div className="mt-3" data-testid="wizard-stopped">
             <p className="text-sm font-semibold">{stopped.title}</p>
-            <pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-pm-bg p-2 text-[11px]">{stopped.text}</pre>
+            <pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-pm-bg p-2 text-[11px]">{wizardText(stopped.text)}</pre>
             <div className="mt-3 flex justify-end gap-2">
               <button type="button" className={BTN} onClick={() => void cancelAll()}>
-                Close
+                {t('wiz.close')}
               </button>
               {stopped.keepable && visibleOnly && (
                 <button
@@ -837,20 +821,20 @@ export function AgentWizard({
                     setPhase('review');
                   }}
                 >
-                  Keep it without a one-task mode
+                  {t('wiz.keepWithout')}
                 </button>
               )}
               {stopped.auto ? (
                 <button type="button" className={BTN} onClick={() => void retryAuto()}>
-                  Retry
+                  {t('wiz.retry')}
                 </button>
               ) : stopped.agentError && held ? (
                 <button type="button" className={BTN} onClick={() => void retryLive()}>
-                  Retry
+                  {t('wiz.retry')}
                 </button>
               ) : (
                 <button type="button" className={BTN} onClick={() => setPhase('drafter')}>
-                  Try again
+                  {t('wiz.tryAgain')}
                 </button>
               )}
             </div>
@@ -882,12 +866,12 @@ export function AgentWizard({
 /** The exact commands the live test will run, as Rust rendered them. Shown as text, in a monospace block. */
 function PlannedCommands({ planned }: { planned: PlannedRun }) {
   const quote = (a: string) => (/^<[^<>]+>$/.test(a) ? a : /[\s"]/.test(a) || a === '' ? `"${a.replace(/"/g, '\\"')}"` : a);
-  const lines = planned.stages.map((s) => `${s.label}
+  const lines = planned.stages.map((s) => `${wizardText(s.label)}
   ${[planned.program.path, ...s.args].map(quote).join(' ')}`);
   const extra: string[] = [];
-  if (planned.stdin !== null) extra.push(`The test message is sent on standard input: ${planned.stdin}`);
-  for (const e of planned.env) extra.push(`Sets ${e.name}=${e.value}`);
-  for (const name of planned.env_unset) extra.push(`Removes ${name}`);
+  if (planned.stdin !== null) extra.push(t('wiz.stdin', { text: planned.stdin }));
+  for (const e of planned.env) extra.push(t('wiz.sets', { name: e.name, value: e.value }));
+  for (const name of planned.env_unset) extra.push(t('wiz.removes', { name }));
   return (
     <div className="mt-2" data-testid="planned-commands">
       <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-lg bg-pm-bg p-2 font-mono text-[11px]">
@@ -901,12 +885,12 @@ function PlannedCommands({ planned }: { planned: PlannedRun }) {
 function PlannedPane({ planned }: { planned: PlannedVisible }) {
   const quote = (a: string) => (/[\s"]/.test(a) || a === '' ? `"${a.replace(/"/g, '\\"')}"` : a);
   const extra: string[] = [];
-  for (const e of planned.env) extra.push(`Sets ${e.name}=${e.value}`);
-  for (const name of planned.env_unset) extra.push(`Removes ${name}`);
+  for (const e of planned.env) extra.push(t('wiz.sets', { name: e.name, value: e.value }));
+  for (const name of planned.env_unset) extra.push(t('wiz.removes', { name }));
   return (
     <div className="mt-2" data-testid="planned-pane">
       <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-lg bg-pm-bg p-2 font-mono text-[11px]">
-        {[[planned.program.path, ...planned.args].map(quote).join(' '), `In an isolated folder, in a pane ${planned.grid.cols} wide and ${planned.grid.rows} tall.`, ...extra].join('\n')}
+        {[[planned.program.path, ...planned.args].map(quote).join(' '), t('wiz.paneSize', { cols: planned.grid.cols, rows: planned.grid.rows }), ...extra].join('\n')}
       </pre>
     </div>
   );
@@ -940,17 +924,17 @@ function VisibleTestLive({ api, session, command }: { api: WizardApi; session: s
     <div className="mt-3 text-xs" data-testid="visible-live">
       {needs && (
         <div role="status" data-testid="visible-needs-you" className="rounded-lg border border-pm-border p-3">
-          <p className="font-semibold">Your turn</p>
-          <p className="mt-1">{needs.message}</p>
+          <p className="font-semibold">{t('wiz.yourTurn')}</p>
+          <p className="mt-1">{wizardText(needs.message)}</p>
           <div className="mt-2 flex flex-wrap gap-2">
             {api.testShow && (
               <button type="button" className={BTN} onClick={() => void Promise.resolve(api.testShow?.(session)).catch(() => undefined)}>
-                Show the pane
+                {t('wiz.showPane')}
               </button>
             )}
             {api.testAct && (
               <button type="button" className={BTN} onClick={() => void Promise.resolve(api.testAct?.(session, 'stop')).catch(() => undefined)}>
-                Stop the test
+                {t('wiz.stopTest')}
               </button>
             )}
           </div>
@@ -960,7 +944,7 @@ function VisibleTestLive({ api, session, command }: { api: WizardApi; session: s
       {needs && status?.screen ? (
         <pre
           data-testid="visible-screen"
-          aria-label={`What the ${agentName(command)} test pane shows now`}
+          aria-label={t('wiz.testScreen', { agent: agentName(command) })}
           className="mt-2 max-h-48 overflow-auto whitespace-pre rounded-lg bg-pm-bg p-2 font-mono text-[10px] leading-tight"
         >
           {status.screen}
@@ -975,13 +959,13 @@ function FoundSummary({ found }: { found: Found }) {
   return (
     <div data-testid="wizard-found" className="mt-4 rounded-lg border border-pm-border p-3 text-xs">
       <p>
-        Found <span className="font-semibold">{start.command}</span>
-        {start.version.ok && start.version.text ? <> - {start.version.text}</> : <> - version unknown</>}
+        {t('wiz.found')} <span className="font-semibold">{start.command}</span>
+        {start.version.ok && start.version.text ? <> - {start.version.text}</> : <> - {t('wiz.noVersion')}</>}
       </p>
       <p className="mt-1 break-all text-pm-muted">{start.program.display}</p>
       {start.program.kind === 'shim' && (
         <p className="mt-1 text-pm-muted">
-          This is an npm launcher script. The wizard will look for the real program next to it.
+          {t('wiz.shim')}
         </p>
       )}
     </div>
@@ -1015,22 +999,22 @@ function AutoPanel({
   const steps = capture?.steps ?? [];
   return (
     <div className="mt-3 text-xs" data-testid="wizard-auto">
-      <p className="font-semibold">Finishing on its own</p>
+      <p className="font-semibold">{t('wiz.auto.title')}</p>
       {steps.length > 0 && (
-        <ul aria-label="Capture steps" data-testid="auto-capture-steps" className="mt-2 space-y-0.5 text-pm-muted">
+        <ul aria-label={t('wiz.steps')} data-testid="auto-capture-steps" className="mt-2 space-y-0.5 text-pm-muted">
           {steps.map((s) => (
             <li key={s.id} data-step={s.id} data-status={s.status}>
-              <span className="font-medium text-pm-text">{s.label}</span> {s.status === 'running' ? 'Working...' : s.status === 'needs_you' ? 'Looking at it' : s.status}
+              <span className="font-medium text-pm-text">{wizardText(s.label)}</span> {s.status === 'running' ? t('wiz.st.working') : s.status === 'needs_you' ? t('wiz.st.looking') : s.status}
             </li>
           ))}
         </ul>
       )}
       <div className="mt-3" data-testid="auto-decisions">
-        <p className="font-medium">What the wizard decided</p>
+        <p className="font-medium">{t('wiz.auto.decided')}</p>
         {decisions.length === 0 ? (
-          <p className="mt-1 text-pm-muted">Nothing yet.</p>
+          <p className="mt-1 text-pm-muted">{t('wiz.auto.nothing')}</p>
         ) : (
-          <ul className="mt-1 space-y-0.5" aria-label="Decisions">
+          <ul className="mt-1 space-y-0.5" aria-label={t('wiz.auto.list')}>
             {decisions.map((d, i) => (
               <li key={`${i}-${d}`} className={d.startsWith('Will run') ? 'break-all font-mono text-[11px] text-pm-muted' : undefined}>
                 {d}
@@ -1042,14 +1026,14 @@ function AutoPanel({
       {paneOpen && (
         <div className="mt-3 flex flex-wrap gap-2">
           <button type="button" className={BTN} onClick={() => void Promise.resolve(api.captureShow(session)).catch(() => undefined)}>
-            Show the pane
+            {t('wiz.showPane')}
           </button>
         </div>
       )}
       {running && (
         <div className="mt-4 flex justify-end">
           <button type="button" className={BTN} onClick={onCancel}>
-            Cancel
+            {t('wiz.cancel')}
           </button>
         </div>
       )}
@@ -1060,24 +1044,24 @@ function AutoPanel({
 function ProgressList({ events, phase, withCapture }: { events: ProgressEvent[]; phase: Phase; withCapture: boolean }) {
   const fix = latest(events, 'fix');
   const rows: Array<{ id: StepId; label: string; event: ProgressEvent | undefined; hide?: boolean }> = [
-    { id: 'help', label: STEP_LABEL.help, event: latest(events, 'help') },
-    { id: 'capture', label: STEP_LABEL.capture, event: latest(events, 'capture'), hide: !withCapture },
-    { id: 'draft', label: STEP_LABEL.draft, event: latest(events, 'draft') },
-    { id: 'check', label: STEP_LABEL.check, event: latest(events, 'check') },
-    { id: 'fix', label: fix ? `Fix (try ${fix.round} of ${MAX_ROUNDS})` : STEP_LABEL.fix, event: fix, hide: !fix },
-    { id: 'visible', label: STEP_LABEL.visible, event: latest(events, 'visible'), hide: !withCapture },
-    { id: 'live', label: STEP_LABEL.live, event: latest(events, 'live'), hide: withCapture && !latest(events, 'live') },
+    { id: 'help', label: stepLabel('help'), event: latest(events, 'help') },
+    { id: 'capture', label: stepLabel('capture'), event: latest(events, 'capture'), hide: !withCapture },
+    { id: 'draft', label: stepLabel('draft'), event: latest(events, 'draft') },
+    { id: 'check', label: stepLabel('check'), event: latest(events, 'check') },
+    { id: 'fix', label: fix ? t('wiz.step.fixTry', { n: fix.round, max: MAX_ROUNDS }) : stepLabel('fix'), event: fix, hide: !fix },
+    { id: 'visible', label: stepLabel('visible'), event: latest(events, 'visible'), hide: !withCapture },
+    { id: 'live', label: stepLabel('live'), event: latest(events, 'live'), hide: withCapture && !latest(events, 'live') },
   ];
   return (
-    <ul aria-label="Progress" data-testid="wizard-progress" className="mt-4 space-y-1">
+    <ul aria-label={t('wiz.progress')} data-testid="wizard-progress" className="mt-4 space-y-1">
       {rows
         .filter((r) => !r.hide)
         .map((r) => (
           <li key={r.id} data-step={r.id} data-status={r.event?.status ?? 'waiting'} className="flex items-baseline gap-2 text-xs">
             <span className="w-44 shrink-0 font-medium">{r.label}</span>
             <span className={r.event?.status === 'failed' ? 'text-pm-text' : 'text-pm-muted'}>
-              {statusWord(r.event, phase === 'stopped' ? 'Not reached' : 'Waiting')}
-              {r.event?.detail && r.event.status === 'failed' ? ` - ${r.event.detail}` : ''}
+              {statusWord(r.event, phase === 'stopped' ? t('wiz.st.notReached') : t('wiz.st.waiting'))}
+              {r.event?.detail && r.event.status === 'failed' ? ` - ${wizardText(r.event.detail)}` : ''}
             </span>
           </li>
         ))}
@@ -1127,31 +1111,32 @@ function Review({
   const livePassed = live ? live.stages.filter((s) => s.status === 'passed').length : 0;
   const liveRan = live ? live.stages.filter((s) => s.status !== 'skipped').length : 0;
   const version = visible?.version ?? live?.tested_version ?? null;
+  const tested = version ? `${found.start.command} ${version}` : found.start.command;
   return (
     <div className="mt-4" data-testid="wizard-review">
-      <p className="text-sm font-semibold">Ready for your approval</p>
+      <p className="text-sm font-semibold">{t('wiz.ready')}</p>
       <div className="mt-2">
-        <div className="text-xs font-medium text-pm-muted">The command Potato Workspace will run</div>
+        <div className="text-xs font-medium text-pm-muted">{t('wiz.willRun')}</div>
         <pre className="mt-1 overflow-x-auto whitespace-pre-wrap break-all rounded-lg bg-pm-bg p-2 text-xs">{line}</pre>
       </div>
       <div className="mt-3">
-        <div className="text-xs font-medium text-pm-muted">What was tested</div>
+        <div className="text-xs font-medium text-pm-muted">{t('wiz.tested')}</div>
         {visible && (
           <div data-testid="review-visible" className="mt-1 text-xs">
             <p className="font-medium">
-              Visible pane: {visible.passed} of {visible.total} checks passed
+              {t('wiz.visiblePassed', { passed: visible.passed, total: visible.total })}
             </p>
-            <AnsweredList items={answeredForYou} command={found.start.command} heading="Answered for you" />
+            <AnsweredList items={answeredForYou} command={found.start.command} heading={t('wiz.answeredForYou')} />
             {writesWithoutAsking && (
               <p data-testid="review-writes-without-asking" className="mt-1 text-pm-muted">
-                This agent writes files without asking first. Potato Workspace saw it create a file with no question.
+                {t('wiz.writesFreely')}
               </p>
             )}
             <ul className="mt-1 space-y-1">
               {visible.checks.map((c) => (
                 <li key={c.name} data-check={c.name} data-status={c.status}>
-                  <span className="font-medium">{c.label}</span>{' '}
-                  <span className="text-pm-muted">{c.status === 'passed' ? 'passed' : c.status === 'skipped' ? `skipped - ${c.note}` : 'failed'}</span>
+                  <span className="font-medium">{wizardText(c.label)}</span>{' '}
+                  <span className="text-pm-muted">{resultWord(c.status, c.note)}</span>
                 </li>
               ))}
             </ul>
@@ -1161,9 +1146,9 @@ function Review({
           <ul className="mt-1 space-y-1 text-xs">
             {live.stages.map((s) => (
               <li key={s.name} data-stage={s.name} data-status={s.status}>
-                <span className="font-medium">{s.label}</span>{' '}
+                <span className="font-medium">{wizardText(s.label)}</span>{' '}
                 <span className="text-pm-muted">
-                  {s.status === 'passed' ? 'passed' : s.status === 'skipped' ? `skipped - ${s.note ?? ''}` : 'failed'}
+                  {resultWord(s.status, s.note)}
                 </span>
               </li>
             ))}
@@ -1171,14 +1156,14 @@ function Review({
         ) : live ? (
           <div data-testid="review-live" className="mt-2 text-xs">
             <p className="font-medium">
-              One-task mode: {livePassed} of {liveRan} checks passed
+              {t('wiz.oneTaskPassed', { passed: livePassed, ran: liveRan })}
             </p>
             <ul className="mt-1 space-y-1">
               {live.stages.map((s) => (
                 <li key={s.name} data-stage={s.name} data-status={s.status}>
-                  <span className="font-medium">{s.label}</span>{' '}
+                  <span className="font-medium">{wizardText(s.label)}</span>{' '}
                   <span className="text-pm-muted">
-                    {s.status === 'passed' ? 'passed' : s.status === 'skipped' ? `skipped - ${s.note ?? ''}` : 'failed'}
+                    {resultWord(s.status, s.note)}
                   </span>
                 </li>
               ))}
@@ -1186,55 +1171,48 @@ function Review({
           </div>
         ) : visible ? (
           <p data-testid="review-live" className="mt-2 text-xs font-medium">
-            One-task mode: not added
+            {t('wiz.oneTaskNone')}
           </p>
         ) : null}
         {live && !visible ? (
           <p className="mt-2 text-xs text-pm-muted">
-            Tested live on {found.start.command}
-            {version ? ` ${version}` : ''}: {livePassed} of {liveRan} checks passed. {live.fixtures.length} saved sample
-            {live.fixtures.length === 1 ? '' : 's'} will be kept next to the definition. Written after {result.rounds}{' '}
-            {result.rounds === 1 ? 'try' : 'tries'}.
+            {[t('wiz.liveOn', { agent: tested, passed: livePassed, ran: liveRan }), t('wiz.samples', { count: live.fixtures.length }), t('wiz.after', { count: result.rounds })].join(getLanguage() === 'en' ? ' ' : '')}
           </p>
         ) : (
           <p className="mt-2 text-xs text-pm-muted">
-            Tested live on {found.start.command}
-            {version ? ` ${version}` : ''}. The captured screens{live ? ' and the saved samples' : ''} will be kept next to the
-            definition. Written after {result.rounds} {result.rounds === 1 ? 'try' : 'tries'}.
+            {[t(live ? 'wiz.liveOnBoth' : 'wiz.liveOnScreens', { agent: tested }), t('wiz.after', { count: result.rounds })].join(getLanguage() === 'en' ? ' ' : '')}
           </p>
         )}
       </div>
       {acp && (
         <div data-testid="review-acp" className="mt-3">
-          <div className="text-xs font-medium text-pm-muted">Chat table added to the definition</div>
+          <div className="text-xs font-medium text-pm-muted">{t('wiz.chatAdded')}</div>
           <pre className="mt-1 overflow-x-auto whitespace-pre-wrap break-all rounded-lg bg-pm-bg p-2 text-xs">{acpTableText(acp)}</pre>
-          <p className="mt-1 text-xs text-pm-muted">The chat was not started or tested.</p>
+          <p className="mt-1 text-xs text-pm-muted">{t('wiz.chatUntested')}</p>
         </div>
       )}
       {verify.warnings.length > 0 && (
         <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-pm-muted">
           {verify.warnings.map((w) => (
-            <li key={w}>{w}</li>
+            <li key={w}>{wizardText(w)}</li>
           ))}
         </ul>
       )}
       {oneTaskOffer && (
         <div data-testid="one-task-offer" className="mt-3 rounded-lg border border-pm-border p-3 text-xs">
-          <p className="font-semibold">Also add a one-task mode (optional)</p>
+          <p className="font-semibold">{t('wiz.offer.title')}</p>
           <p className="mt-1 text-pm-muted">
-            {found.start.command} can also run one task and print the answer. With it, Potato Workspace can run it without a pane.
-            This writes the extra part and tests it, and runs the visible test again on the new file (about two more small
-            messages). The visible part you have now is kept if it does not work out.
+            {t('wiz.offer.text', { agent: found.start.command })}
           </p>
           <div className="mt-2 flex justify-end">
             <button type="button" className={BTN} disabled={busy} onClick={onAddOneTask}>
-              Add the one-task mode
+              {t('wiz.offer.add')}
             </button>
           </div>
         </div>
       )}
       <p className="mt-3 text-xs text-pm-muted">
-        Nothing runs until you approve it. The next screen shows the exact command again.
+        {t('wiz.nothingRuns')}
       </p>
       {showToml && (
         <pre
@@ -1246,16 +1224,16 @@ function Review({
       )}
       <div className="mt-4 flex flex-wrap justify-end gap-2">
         <button type="button" className={BTN} onClick={onToggleToml}>
-          {showToml ? 'Hide TOML' : 'Show TOML'}
+          {showToml ? t('wiz.hideToml') : t('wiz.showToml')}
         </button>
         <button type="button" className={BTN} disabled={busy} onClick={onRetry}>
-          Retry
+          {t('wiz.retry')}
         </button>
         <button type="button" className={BTN} disabled={busy} onClick={onDiscard}>
-          Discard
+          {t('wiz.discard')}
         </button>
         <button type="button" className={BTN} disabled={busy} onClick={onApprove}>
-          Approve
+          {t('wiz.approve')}
         </button>
       </div>
     </div>

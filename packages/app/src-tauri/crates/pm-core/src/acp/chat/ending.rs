@@ -28,6 +28,8 @@ pub enum EndReason {
     NoAnswer,
     /// The agent refused the request for want of a sign-in.
     SignedOut,
+    /// The person's own API key (or provider) was turned down: signing in would not help.
+    KeyRefused,
     /// The agent said `end_turn` with nothing visible: no text, no tool.
     Empty,
     /// The agent stopped at its length or step limit.
@@ -47,6 +49,7 @@ impl EndReason {
             EndReason::UsageLimit => "usage_limit",
             EndReason::NoAnswer => "no_answer",
             EndReason::SignedOut => "signed_out",
+            EndReason::KeyRefused => "key_refused",
             EndReason::Empty => "empty",
             EndReason::CutShort => "cut_short",
             EndReason::Declined => "declined",
@@ -106,9 +109,15 @@ pub fn ending_of(summary: &TurnSummary, facts: &TurnFacts) -> Ending {
         EndReason::Done => done_line(facts),
         EndReason::Stopped => "You stopped it".to_string(),
         EndReason::SaidNo => "You said no, so the agent stopped".to_string(),
-        EndReason::UsageLimit => format!("{} hit its usage limit", facts.agent.filter(|a| !a.trim().is_empty()).unwrap_or("The agent")),
+        EndReason::UsageLimit => {
+            let line = format!("{} hit its usage limit", facts.agent.filter(|a| !a.trim().is_empty()).unwrap_or("The agent"));
+            // When it comes back is the one thing the person needs: the agent's own words are kept when they say it.
+            let raw = summary.error.as_deref().unwrap_or("");
+            if raw.to_lowercase().contains("reset") { format!("{line}. It said: {}", plain_cause(Some(raw), true)) } else { line }
+        }
         EndReason::NoAnswer => format!("No answer for {} min", facts.quiet_minutes.max(1)),
         EndReason::SignedOut => "Probably signed out".to_string(),
+        EndReason::KeyRefused => format!("Your API key was not accepted: {}", plain_cause(summary.error.as_deref(), true)),
         EndReason::Empty => "The turn ended with no answer".to_string(),
         EndReason::CutShort => match summary.stop {
             StopKind::MaxTurnRequests => "It stopped at its step limit".to_string(),
@@ -197,7 +206,7 @@ fn reason_of(summary: &TurnSummary, facts: &TurnFacts) -> EndReason {
             let text = summary.error.as_deref().unwrap_or("");
             if facts.own_cause {
                 // No sign-in exists for this chat: the code -32000 is only "the request failed", so the real message shows.
-                EndReason::Failed
+                if says_key_refused(text) && !says_usage_limit(text) { EndReason::KeyRefused } else { EndReason::Failed }
             } else if says_usage_limit(text) {
                 EndReason::UsageLimit
             } else if summary.error_code == Some(-32000) || says_signed_out(text) {
@@ -243,6 +252,12 @@ fn says_usage_limit(text: &str) -> bool {
     ["usage limit", "rate limit", "quota", "limit reached", "reached your limit", "hit your limit", "out of credits", "insufficient credit", "too many requests", "resource_exhausted", "429"]
         .iter()
         .any(|needle| t.contains(needle))
+}
+
+/// The service turned the key itself down. Narrower than `says_signed_out`: the person is told to fix their key, so a bare "401" is not enough.
+fn says_key_refused(text: &str) -> bool {
+    let t = text.to_lowercase();
+    ["api key", "api-key", "apikey", "unauthorized", "unauthenticated", "authentication", "logged in", "/login", "token expired", "expired token"].iter().any(|needle| t.contains(needle))
 }
 
 fn says_signed_out(text: &str) -> bool {
@@ -464,9 +479,12 @@ mod tests {
         let mut s = summary(StopKind::Failed);
         s.error = Some("Claude usage limit reached. Resets at 5pm.".into());
         let e = ending_of(&s, &facts());
-        assert_eq!((e.reason, e.text.as_str()), (EndReason::UsageLimit, "Fake A hit its usage limit"));
+        assert_eq!((e.reason, e.text.as_str()), (EndReason::UsageLimit, "Fake A hit its usage limit. It said: Claude usage limit reached. Resets at 5pm"));
         let e = ending_of(&s, &TurnFacts { agent: None, ..facts() });
-        assert_eq!(e.text, "The agent hit its usage limit");
+        assert_eq!(e.text, "The agent hit its usage limit. It said: Claude usage limit reached. Resets at 5pm");
+        s.error = Some("5-hour limit reached, resets 5pm".into());
+        assert!(says_usage_limit("5-hour limit reached, resets 5pm"));
+        assert_eq!(ending_of(&s, &facts()).text, "Fake A hit its usage limit. It said: 5-hour limit reached, resets 5pm");
         s.error = Some("HTTP 429 too many requests".into());
         assert_eq!(ending_of(&s, &facts()).reason, EndReason::UsageLimit);
     }
@@ -565,8 +583,8 @@ mod tests {
         let other = ending_of(&s, &facts());
         assert_eq!((other.reason, other.text.as_str()), (EndReason::SignedOut, "Probably signed out"), "other agents keep the guess");
         let own = ending_of(&s, &TurnFacts { own_cause: true, ..facts() });
-        assert_eq!(own.reason, EndReason::Failed);
-        assert!(own.text.starts_with("Something went wrong: model request failed: AuthenticationError: Missing Authentication header (401)"), "{}", own.text);
+        assert_eq!(own.reason, EndReason::KeyRefused);
+        assert!(own.text.starts_with("Your API key was not accepted: model request failed: AuthenticationError: Missing Authentication header (401)"), "{}", own.text);
         assert!(!own.text.contains("0123456789abcdef0123456789abcdef"), "{}", own.text);
         // a rate limit also shows its own words, not "hit its usage limit"
         s.error = Some("model request failed: RateLimitError: 429 too many requests".into());

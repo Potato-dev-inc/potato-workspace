@@ -16,7 +16,7 @@ const PINNED_IDS = [
   'individual-window-layout', 'jump-out', 'keep-awake', 'language', 'keep-going', 'keep-helpers-open', 'key-anthropic', 'key-openai', 'key-openrouter',
   'lend-labs', 'librarian-indexer', 'linux', 'live-updates', 'loop-guard', 'markup-bar-labs', 'mcp-install', 'mcp-status',
   'mcp-uninstall', 'missions', 'mode-switch-animation',
-  'model-bridge', 'most-helpers-at-once', 'night-shift', 'opencode-automation', 'opencode-keys', 'opencode-model',
+  'model-bridge', 'most-helpers-at-once', 'night-shift', 'opencode-model',
   'opencode-provider', 'opentunnel-labs', 'package-check', 'preload',
   'pc-notifications', 'project-folder', 'quiet-hours', 'red-to-green', 'remove-all-keys', 'rust-mcp', 'security-agents-merge',
   'security-ask-before-control', 'security-ask-before-helpers', 'security-recent-approvals', 'settings-file', 'settings-recovery', 'setup-check', 'shared-memory',
@@ -51,7 +51,6 @@ const PLACEMENT: [string, string, string[]][] = [
   ['look', 'Startup', ['start-at-sign-in']],
   ['look', 'While agents work', ['confirm-close', 'close-to-tray', 'keep-awake', 'jump-out', 'away-minutes', 'quiet-hours', 'pc-notifications', 'discord-alerts']],
   ['keys', 'Provider keys', ['key-anthropic', 'key-openai', 'key-openrouter']],
-  ['keys', 'OpenCode keys', ['opencode-keys']],
   ['advanced', 'Connections to other tools', ['toolbelt', 'helper-tools', 'bridge-endpoint', 'mcp-status', 'rust-mcp', 'mcp-install', 'snippet-claude-desktop', 'snippet-codex']],
   ['advanced', 'Models', ['librarian-indexer', 'opencode-provider', 'opencode-model', 'model-bridge']],
   [

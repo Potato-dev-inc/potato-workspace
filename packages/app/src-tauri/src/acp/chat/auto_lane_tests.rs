@@ -25,8 +25,8 @@ struct Lookup {
     definition: bool,
     installed: bool,
     saved: Option<RunLane>,
-    /// The installed OpenCode's major version; `opencode` then stands for the fake agent.
-    major: Option<u32>,
+    /// `opencode` stands for the fake agent.
+    opencode: bool,
     /// The fake agent's options (`acp::fake_agent`, plus `read_only=` of `workspace_tests::agents`).
     opts: String,
     /// The definition says the terminal is no way out (`chat_only`).
@@ -47,7 +47,7 @@ impl LaneLookup for Lookup {
         self.labs
     }
     fn config_for(&self, agent: &str) -> Option<AgentConfig> {
-        ((agent == "fake" || self.alias() == Some(agent) || (agent == "opencode" && self.major.is_some())) && self.definition).then(|| {
+        ((agent == "fake" || self.alias() == Some(agent) || (agent == "opencode" && self.opencode)) && self.definition).then(|| {
             let mut cfg = agents(&self.opts, &self.dir).0[self.alias().filter(|a| *a == agent).unwrap_or("fake")].as_ref().clone();
             cfg.chat_only = self.chat_only;
             cfg
@@ -58,9 +58,6 @@ impl LaneLookup for Lookup {
     }
     fn adapter_installed(&self, _: &AgentConfig, _: &dyn HostEnv) -> bool {
         self.installed
-    }
-    fn opencode_major(&self) -> Option<u32> {
-        self.major
     }
     fn terminals_shown(&self) -> bool {
         self.terminals
@@ -84,7 +81,7 @@ impl Fx {
         std::fs::create_dir_all(&dir).unwrap();
         let conversations = conversations_in(&dir, opts);
         let deps = deps_for(&dir, &conversations);
-        let lookup = Lookup { dir: dir.clone(), labs: true, definition: true, installed: true, saved: None, major: None, opts: opts.to_string(), chat_only: false, terminals: true };
+        let lookup = Lookup { dir: dir.clone(), labs: true, definition: true, installed: true, saved: None, opencode: false, opts: opts.to_string(), chat_only: false, terminals: true };
         Fx { dir, deps, lookup, _conversations: conversations }
     }
 
@@ -416,45 +413,14 @@ fn the_structured_result_is_built_from_the_reply_and_the_facts() {
 }
 
 #[test]
-fn with_opencode_2_a_native_run_goes_to_the_opencode_chat_and_says_so() {
+fn a_caller_that_still_asks_for_opencode_native_gets_the_opencode_chat() {
     let mut fx = Fx::new();
-    fx.lookup.major = Some(2);
-    let (reply, note) = fx.run(json!({ "agent_type": "opencode_native" }));
-    assert!(note.is_none(), "the terminal is not involved");
+    fx.lookup.opencode = true;
+    let (reply, _) = fx.run(json!({ "agent_type": "opencode_native" }));
     let view = reply.expect("a chat took it").expect("and answered");
     assert_eq!(view["lane_used"], "acp");
-    assert!(view["lane_reason"].as_str().unwrap().contains("OpenCode 2.x has no native terminal agent"), "{view}");
-}
-
-#[test]
-fn with_opencode_2_a_demanded_terminal_for_the_native_agent_is_a_clear_error_when_strict() {
-    let mut fx = Fx::new();
-    fx.lookup.major = Some(2);
-    let (reply, _) = fx.run(json!({ "agent_type": "opencode_native", "lane": "terminal", "strict": true }));
-    let error = reply.expect("answered").unwrap_err();
-    assert_eq!(error.code, "OPENCODE_NATIVE_UNAVAILABLE");
-    assert!(error.message.contains("not available with OpenCode 2.x"), "{}", error.message);
-    assert_eq!(error.context["try"]["args"]["agent_type"], "opencode_native");
-    assert!(error.context["try"]["args"].get("lane").is_none() || error.context["try"]["args"]["lane"] == "acp", "{}", error.context);
-}
-
-#[test]
-fn with_opencode_2_a_demanded_terminal_for_the_native_agent_runs_as_a_chat_and_says_so() {
-    let mut fx = Fx::new();
-    fx.lookup.major = Some(2);
-    let view = answer(fx.run(json!({ "agent_type": "opencode_native", "lane": "terminal" })));
-    assert_eq!(view["lane_used"], "acp");
-    assert_eq!(view["adjusted"][0]["asked"], "terminal");
-    assert_eq!(view["adjusted"][0]["used"], "acp");
-}
-
-#[test]
-fn with_opencode_1_the_native_agent_is_left_to_the_terminal_path() {
-    let mut fx = Fx::new();
-    fx.lookup.major = Some(1);
-    let (reply, note) = fx.run(json!({ "agent_type": "opencode_native" }));
-    assert!(reply.is_none() || note.is_some(), "untouched: no chat was started for opencode_native");
-    assert_eq!(fx.panes(), 0);
+    // The lookup knows `opencode` only, and hands it the fake agent: an unmapped id would find no chat.
+    assert_eq!(view["agent"], "fake");
 }
 
 // ---- read-only chats ------------------------------------------------------------------------------------------
@@ -970,13 +936,13 @@ fn the_agents_yolo_switch_covers_helpers_and_their_helpers_but_not_a_read_only_r
     let (fx, agent) = yolo_fx("modes=1;read_only=ask");
     crate::commands::agent_rules_set_yolo_agent(agent.clone(), true).unwrap();
     let helper = answer(fx.run_as(json!({ "agent_type": agent, "task": RISKY }), Some("session-A")));
-    assert!(helper["result"].as_str().unwrap().contains("option:allow_once"), "{helper}");
+    assert!(helper["result"].as_str().is_some_and(|r| r.contains("option:allow_once")), "{helper}");
     assert_eq!((helper["permission_mode"]["id"].clone(), helper["permission_mode"]["source"].clone(), helper["permission_mode"]["agent_mode"].clone()), (json!("yolo"), json!("agent_setting"), json!("default")));
     let nested = {
         let _caller = RequestCaller::enter(Some(handle_of(&helper)));
         answer(fx.run_as(json!({ "agent_type": agent, "task": RISKY }), Some("session-B")))
     };
-    assert!(nested["result"].as_str().unwrap().contains("option:allow_once"), "{nested}");
+    assert!(nested["result"].as_str().is_some_and(|r| r.contains("option:allow_once")), "{nested}");
 
     let reading = answer(fx.run_as(json!({ "agent_type": agent, "task": "stream 1", "read_only": true }), Some("session-A")));
     assert!(!get(&handle_of(&reading)).unwrap().yolo());

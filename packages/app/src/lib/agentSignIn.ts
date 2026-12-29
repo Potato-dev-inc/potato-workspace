@@ -8,6 +8,7 @@ import { useSyncExternalStore } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { ChatSignIn, SignInStatus } from './chatMore';
 import type { Host } from './host/host';
+import { worksWithoutSignIn } from '../components/settings/agents/ownSignIn';
 import { usageApi, type UsageApi } from './usage';
 
 export interface SignInAgainRequest {
@@ -112,6 +113,8 @@ export async function signedInNow(
     if (rows.some((r) => r.state === 'expired')) throw new Error(SIGNIN_NOT_FINISHED);
     return;
   }
+  // On an API key or a provider of their own there is no sign-in to wait for.
+  if (!accountId && (await worksWithoutSignIn(agentId))) return;
   const mine = await read();
   if (mine.some((r) => r.state === 'ok' || r.state === 'limited')) return;
   // No file can be looked at (proof is null, not false) and the only thing there is an `unknown` row: nothing will ever say "signed in".

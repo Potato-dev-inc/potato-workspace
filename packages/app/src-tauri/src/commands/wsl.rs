@@ -417,7 +417,7 @@ mod tests {
     #[test]
     fn wsl_place_set_rejects_an_agent_without_a_linux_launch() {
         let store = scratch_store("not-capable");
-        for agent in ["opencode_native", "shell", "no-such-agent"] {
+        for agent in ["cursor_agent", "shell", "no-such-agent"] {
             let result = place_set_with(&store, || ready(&[("Ubuntu", 2)]), no_cache, agent, Some("Ubuntu"));
             assert_eq!(code_of(result), WSL_AGENT_NOT_SUPPORTED, "{agent} must be refused");
         }
@@ -448,7 +448,7 @@ mod tests {
         assert_eq!(row.distro, None);
         assert_eq!(row.found, None);
         assert_eq!(store.get("claude"), None);
-        let row = place_set_with(&store, || WslStatus::NotWindows, no_cache, "opencode_native", None).unwrap();
+        let row = place_set_with(&store, || WslStatus::NotWindows, no_cache, "cursor_agent", None).unwrap();
         assert_eq!(row.distro, None);
         assert_eq!((status_reads.get(), cache_reads.get()), (0, 0), "null never reads WSL or the cache");
     }
@@ -525,7 +525,7 @@ mod tests {
         for id in ["claude", "codex", "opencode"] {
             assert!(ids.iter().any(|x| x == id), "{id} should be listed");
         }
-        assert!(!ids.iter().any(|x| x == "opencode_native"));
+        assert!(!ids.iter().any(|x| x == "cursor_agent"));
         assert!(!ids.iter().any(|x| x == "shell"));
     }
 

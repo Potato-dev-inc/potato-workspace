@@ -548,8 +548,10 @@ fn wait_status(chat: &AcpChat, until: &[String], wait_ms: u64) -> &'static str {
     // The person handing the task to another agent ends this wait: the agent that waits is not its owner any more.
     let handed_at = crate::handover::generation(chat.pane_id());
     loop {
-        let status = status_of(&chat.session().snapshot());
-        if until.iter().any(|u| u == status) || chat.is_closed() || crate::handover::generation(chat.pane_id()) != handed_at || Instant::now() >= deadline {
+        let snapshot = chat.session().snapshot();
+        let status = status_of(&snapshot);
+        let asked = status != "waiting_input" || chat.waits_on_somebody(&snapshot);
+        if (asked && until.iter().any(|u| u == status)) || chat.is_closed() || crate::handover::generation(chat.pane_id()) != handed_at || Instant::now() >= deadline {
             return status;
         }
         std::thread::sleep(POLL);
@@ -617,9 +619,6 @@ pub trait LaneLookup {
     /// Its chat add-on is installed.
     fn adapter_installed(&self, cfg: &crate::acp::config::AgentConfig, env: &dyn crate::acp::config::HostEnv) -> bool;
     /// The installed OpenCode's major version, when known (2.x has no native terminal agent).
-    fn opencode_major(&self) -> Option<u32> {
-        None
-    }
     /// The terminal (or a background run) can enforce `read_only` for this agent.
     fn terminal_read_only(&self, agent: &str) -> bool {
         crate::agent_runs::read_only_supported(agent, false)
@@ -653,9 +652,6 @@ impl LaneLookup for Live {
     }
     fn adapter_installed(&self, cfg: &crate::acp::config::AgentConfig, env: &dyn crate::acp::config::HostEnv) -> bool {
         !crate::acp::install::is_missing(cfg, env)
-    }
-    fn opencode_major(&self) -> Option<u32> {
-        crate::opencode::edition::installed_major()
     }
     fn terminals_shown(&self) -> bool {
         crate::show_terminals::shown()
@@ -1378,7 +1374,8 @@ fn wait(body: &[u8], deps: &StartDeps, session: Option<&str>) -> Option<Reply> {
             } else {
                 settle[i] = None;
             }
-            let mut hit = closed || until.iter().any(|u| u == status) || crate::handover::generation(chat.pane_id()) != handed_at[i];
+            let asked = status != "waiting_input" || closed || chat.waits_on_somebody(&snapshot);
+            let mut hit = closed || (asked && until.iter().any(|u| u == status)) || crate::handover::generation(chat.pane_id()) != handed_at[i];
             if hit && !closed && status == "waiting_input" && confirm_ms > 0 {
                 let key = snapshot.permission_waits.first().map(|p| (p.ask_id, p.since_ms));
                 match key {

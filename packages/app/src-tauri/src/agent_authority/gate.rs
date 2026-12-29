@@ -9,7 +9,6 @@
 //! * `bridge/handoff.rs`: the `take_over` tool.
 //! * `agent_runs/headless/bind.rs`: `run_agent(worker_id | pane_id)` adopting a pane that exists.
 //! * `agent_runs/routes/answer.rs`: the `answer_prompt` tool.
-//! * `bridge/routes/opencode.rs`: OpenCode permission and question replies (`check_answer`).
 //! * `bridge/routes/panes.rs`: an agent's raw keys into a pane that shows a dialog
 //!   (`check_raw_keys`).
 

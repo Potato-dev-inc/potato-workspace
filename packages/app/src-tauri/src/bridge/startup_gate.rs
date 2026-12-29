@@ -147,8 +147,6 @@ impl GateIo for PaneGateIo<'_> {
             self.pane_id,
             permit.keys(),
             false,
-            false,
-            None,
             crate::pty::WriteOrigin::Gate(permit),
         )
     }

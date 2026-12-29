@@ -1,5 +1,6 @@
 // Pure rules for the Agent Store grid: which button a card shows, which chips match, search, sort and plain words.
 // No Tauri calls here, so every rule is tested with plain objects.
+import { t, type MessageKey } from '../i18n';
 import type { LicenseKind, StoreCard, StoreState, StoreTier } from './agent-store';
 
 export type PrimaryKind = 'install' | 'add' | 'open' | 'review' | 'howto' | 'none';
@@ -12,12 +13,13 @@ export interface PrimaryButton {
 /** The filter chips above the grid. */
 export type StoreFilter = 'all' | 'ready' | 'open_source' | 'needs_key' | 'tested';
 
-export const STORE_FILTERS: { id: StoreFilter; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'ready', label: 'Ready' },
-  { id: 'open_source', label: 'Open source' },
-  { id: 'needs_key', label: 'Needs a key' },
-  { id: 'tested', label: 'Tested' },
+/** `label` is a message key: the language can change while the app runs. */
+export const STORE_FILTERS: { id: StoreFilter; label: MessageKey }[] = [
+  { id: 'all', label: 'agentStore.filter.all' },
+  { id: 'ready', label: 'agentStore.filter.ready' },
+  { id: 'open_source', label: 'agentStore.filter.openSource' },
+  { id: 'needs_key', label: 'agentStore.filter.needsKey' },
+  { id: 'tested', label: 'agentStore.filter.tested' },
 ];
 
 /**
@@ -28,13 +30,13 @@ export function primaryButton(card: StoreCard): PrimaryButton {
   switch (card.state) {
     case 'available':
     case 'added_no_program':
-      return card.can_install ? { kind: 'install', label: 'Install' } : { kind: 'howto', label: 'How to install' };
+      return card.can_install ? { kind: 'install', label: t('agentStore.button.install') } : { kind: 'howto', label: t('agentStore.button.howto') };
     case 'found_on_pc':
-      return { kind: 'add', label: 'Add' };
+      return { kind: 'add', label: t('agentStore.button.add') };
     case 'ready':
-      return { kind: 'open', label: 'Open' };
+      return { kind: 'open', label: t('agentStore.button.open') };
     case 'needs_review':
-      return { kind: 'review', label: 'Review' };
+      return { kind: 'review', label: t('agentStore.button.review') };
     case 'own_version':
     case 'unsupported':
       return { kind: 'none', label: '' };
@@ -70,25 +72,25 @@ export function searchCards(cards: StoreCard[], text: string): StoreCard[] {
   });
 }
 
-const TIER_WORDS: Record<StoreTier, string> = {
-  verified: 'Tested',
-  starter: 'Basic support',
+const TIER_WORDS: Record<StoreTier, MessageKey> = {
+  verified: 'agentStore.tier.verified',
+  starter: 'agentStore.tier.starter',
 };
 
 /** The tier chip text. */
 export function tierWords(card: StoreCard): string {
-  return TIER_WORDS[card.tier];
+  return t(TIER_WORDS[card.tier]);
 }
 
-const LICENSE_WORDS: Record<LicenseKind, string> = {
-  open_source: 'Open source',
-  source_available: 'Source available',
-  proprietary: 'Paid terms',
+const LICENSE_WORDS: Record<LicenseKind, MessageKey> = {
+  open_source: 'agentStore.license.open',
+  source_available: 'agentStore.license.source',
+  proprietary: 'agentStore.license.paid',
 };
 
 /** The license chip text. The card shows the vendor's wording and a link, never our reading of the license. */
 export function licenseWords(card: StoreCard): string {
-  return LICENSE_WORDS[card.vendor.license_kind];
+  return t(LICENSE_WORDS[card.vendor.license_kind]);
 }
 
 /**
@@ -96,8 +98,7 @@ export function licenseWords(card: StoreCard): string {
  * The card does not say whether a definition declares a session file, so only the starter tier is exact.
  */
 export function chatWords(card: StoreCard): string {
-  if (card.tier === 'starter') return 'Chat is read from the screen.';
-  return "Chat is read from the agent's session file, or from the screen.";
+  return t(card.tier === 'starter' ? 'agentStore.chat.screen' : 'agentStore.chat.file');
 }
 
 const STATE_RANK: Record<StoreState, number> = {

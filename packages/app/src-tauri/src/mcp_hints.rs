@@ -1,12 +1,10 @@
 //! Machine-usable next-step hints for MCP mutating tool responses.
 
-use crate::opencode::OpenCodeModelRef;
 use serde_json::{json, Value};
 
 pub fn suggested_wait_panes(
     pane_ids: &[String],
     until: &[&str],
-    model: Option<&OpenCodeModelRef>,
     task_id: Option<&str>,
     output_regex: Option<&str>,
 ) -> Value {
@@ -14,12 +12,6 @@ pub fn suggested_wait_panes(
         "pane_ids": pane_ids,
         "until": until,
     });
-    if let Some(model) = model {
-        args["match"] = json!({
-            "provider_id": model.provider_id,
-            "model_id": model.model_id,
-        });
-    }
     if let Some(task_id) = task_id {
         args["task_id"] = json!(task_id);
     }
@@ -42,16 +34,6 @@ pub fn suggested_wait_worker(pane_id: &str) -> Value {
     })
 }
 
-pub fn suggested_wait_after_model_switch(pane_id: &str, model: &OpenCodeModelRef) -> Value {
-    suggested_wait_panes(
-        &[pane_id.to_string()],
-        &["model_ready", "tui_ready", "permission", "error"],
-        Some(model),
-        None,
-        None,
-    )
-}
-
 pub fn suggested_wait_after_write(pane_id: &str) -> Value {
     suggested_wait_worker(pane_id)
 }
@@ -59,8 +41,7 @@ pub fn suggested_wait_after_write(pane_id: &str) -> Value {
 pub fn suggested_wait_after_spawn(pane_id: &str) -> Value {
     suggested_wait_panes(
         &[pane_id.to_string()],
-        &["tui_ready", "idle", "waiting_input", "error"],
-        None,
+        &["idle", "waiting_input", "error"],
         None,
         None,
     )

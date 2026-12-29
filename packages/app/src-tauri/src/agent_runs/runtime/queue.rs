@@ -20,7 +20,7 @@ pub(super) fn queue_followup(
     app: tauri::AppHandle,
     opts: FollowupOpts,
 ) -> Result<AgentRunView, OperationError> {
-    let headless = previous.pane_id.is_none() && previous.agent_type != "opencode_native";
+    let headless = previous.pane_id.is_none() && crate::tui::run_modes(&previous.agent_type).headless;
     let (queued, created) =
         enqueue_followup(project, handle, &previous, task, session_id.clone(), opts)?;
     if !created {

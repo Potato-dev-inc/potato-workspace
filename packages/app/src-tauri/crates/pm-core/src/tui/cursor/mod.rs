@@ -47,7 +47,7 @@ const NOTE_INTERRUPT: &str =
 const NOTE_EXTRACT: &str =
     "cursor output extraction is headless JSON (--print) or TUI screen delta; exact parity across versions is not guaranteed";
 const NOTE_HEADLESS_SHELL: &str =
-    "headless cursor_agent runs without --force/--trust, so its shell commands are rejected by Cursor and it cannot run tests; completed only means the process exited. Use a visible pane or opencode_native when the task must execute commands";
+    "headless cursor_agent runs without --force/--trust, so its shell commands are rejected by Cursor and it cannot run tests; completed only means the process exited. Use a visible pane when the task must execute commands";
 const NOTE_HEADLESS_MODEL: &str =
     "headless cursor_agent passes a requested model as --model but never reports which model ran, so resolved_model is the requested value (unconfirmed) or, when none was requested, the CLI configured default (from `cursor-agent about`); neither is a per-run confirmation";
 

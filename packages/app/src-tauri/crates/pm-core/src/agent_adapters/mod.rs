@@ -141,7 +141,6 @@ pub fn adapter_for(agent_type: &str) -> Box<dyn AgentAdapter + Send> {
         "codex" => Box::new(codex::CodexAdapter::default()),
         "cursor_agent" => Box::new(HeuristicAdapter::new("cursor_agent")),
         "opencode" => Box::new(opencode::OpenCodeAdapter::default()),
-        "opencode_native" => Box::new(opencode::OpenCodeNativeAdapter::default()),
         "bash" | "cmd" | "powershell" => Box::new(HeuristicAdapter::new(Box::leak(
             agent_type.to_string().into_boxed_str(),
         ))),

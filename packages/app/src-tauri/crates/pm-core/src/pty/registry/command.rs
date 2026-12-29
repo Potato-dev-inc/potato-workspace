@@ -203,7 +203,7 @@ pub struct SpawnPaneArgs {
     pub rows: Option<u16>,
     pub extra_args: Option<Vec<String>>,
     pub pane_id: Option<String>,
-    /// Start the pane with enforced read-only permissions (opencode_native only).
+    /// Start the pane with enforced read-only permissions (agents with `read_only_spawned_pane` only).
     #[serde(default)]
     pub read_only: bool,
     /// Account (id) to run the agent under; see `crate::accounts`.

@@ -20,7 +20,7 @@ pub(crate) fn call_tool_cancellable(
 fn watches_cancel_itself(name: &str) -> bool {
     matches!(
         name,
-        "ask_user" | "wait_agents" | "wait_for_operation" | "team_wait" | "wait_for_model" | "wait_for_task" | "wait_for_worker"
+        "ask_user" | "wait_agents" | "wait_for_operation" | "team_wait" | "wait_for_task" | "wait_for_worker"
     )
 }
 

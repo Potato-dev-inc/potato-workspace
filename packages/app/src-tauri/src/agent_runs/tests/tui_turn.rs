@@ -371,5 +371,3 @@ fn a_reply_that_repeats_the_prompt_text_is_still_captured() {
     )
     .is_none());
 }
-
-// ---- OpenCode server gone mid-run (live 2026-10-04: port 4100 died, cancel/close failed) ------

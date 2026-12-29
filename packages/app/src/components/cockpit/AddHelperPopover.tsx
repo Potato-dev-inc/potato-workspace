@@ -4,6 +4,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { twoTypesWording, useT, type MessageKey } from '../../i18n';
 import { errorSentence } from '../../lib/sayError';
+import { useAcpLanes } from '../../hooks/useAcpLanes';
+import { chatCapable } from '../../lib/acpChat';
 import { useAgentRegistry } from '../../lib/agentRegistry';
 import { tauriModelOptionsApi, useModelOptions, type ModelOptionsApi } from '../../lib/modelOptions';
 import { NEW_STANDBY_EVENT, tauriStandbyHelpersApi, useStandbyHelpers, type NewStandbyRequest, type StandbyHelpersApi, type StandbyHelpersView, type StandbyKind } from '../../lib/standbyHelpers';
@@ -57,13 +59,19 @@ export function AddHelperPopover({
   modelApi = tauriModelOptionsApi,
   front,
   homeLabel,
+  homeAgent: agentOf,
+  notify,
 }: {
   api?: StandbyHelpersApi;
   modelApi?: ModelOptionsApi;
   /** The agent in front: where `standby.new` (What's new) puts the helper. */
   front?: { id: string; cwd: string | null; agent: string } | null;
-  /** The name an agent row shows (for "under ...") and the type of an agent pane. */
+  /** The name an agent row shows (for "under ..."). */
   homeLabel?: (paneId: string) => string;
+  /** The agent of a row: the one picked first. */
+  homeAgent?: (paneId: string) => string | undefined;
+  /** Says that it was made (its row can be folded away). */
+  notify?: (text: string) => void;
 }) {
   const t = useT();
   const { view, apply } = useStandbyHelpers(api);
@@ -112,11 +120,16 @@ export function AddHelperPopover({
     if (req) addRef.current?.focus();
   }, [req]);
 
-  const agents = useMemo(() => registry.agents.filter((a) => a.installed && a.kind !== 'shell'), [registry.agents]);
-  const homeAgent = req?.home && front?.id === req.home ? front.agent : null;
+  // A standby waits as a chat: an agent with no chat is not offered (an unknown list offers all, and the backend decides).
+  const lanes = useAcpLanes(req !== null);
+  const agents = useMemo(() => {
+    const chat = lanes ? new Set(chatCapable(lanes).map((a) => a.id.toLowerCase())) : null;
+    return registry.agents.filter((a) => a.installed && a.kind !== 'shell' && (!chat || chat.has(a.id.toLowerCase())));
+  }, [registry.agents, lanes]);
+  const homeAgent = req?.home ? (agentOf?.(req.home) ?? (front?.id === req.home ? front.agent : null)) : null;
   const agentId = agent || (homeAgent && agents.some((a) => a.id === homeAgent) ? homeAgent : agents[0]?.id) || '';
   const agentLabel = agents.find((a) => a.id === agentId)?.label ?? agentId;
-  const options = useModelOptions(req ? agentId : null, modelApi);
+  const options = useModelOptions(req ? agentId : null, modelApi, true, req?.project ?? null);
 
   if (!req) return null;
   const atLimit = view.helpers.length >= view.max;
@@ -124,6 +137,9 @@ export function AddHelperPopover({
   const kind: StandbyKind = kindPick ?? view.default_kind ?? 'spin_off';
   const roleName = custom.trim() || (role ? t(`standby.role.${role}` as MessageKey) : '');
   const name = roleName || autoHelperName(agentLabel, model);
+  const under = req.home && homeLabel ? homeLabel(req.home) : null;
+  // Only what can still be made here: an agent that is gone, or has no chat now, is left out.
+  const recentHere = recent.filter((r) => agents.some((a) => a.id === r.agent));
 
   const create = async (input: { name: string; agent: string; model: string | null; remember: RecentHelper }) => {
     if (busy || !req.project) return;
@@ -134,6 +150,7 @@ export function AddHelperPopover({
       apply(next);
       rememberHelper(input.remember);
       setReq(null);
+      notify?.(under ? t('standby.addedUnder', { name: input.name, agent: under }) : t('standby.kept', { name: input.name }));
     } catch (e) {
       setError(errorSentence(e));
       setBusy(false);
@@ -149,7 +166,6 @@ export function AddHelperPopover({
   };
 
   const point = { x: Math.max(8, Math.min(req.anchor?.x ?? 24, window.innerWidth - W - 8)), y: Math.max(8, req.anchor?.y ?? 80) };
-  const under = req.home && homeLabel ? homeLabel(req.home) : null;
   const chip = 'ah-chip';
   const on = 'is-on';
   const off = '';
@@ -165,6 +181,7 @@ export function AddHelperPopover({
       testId="add-helper"
       className="ah-pop grid gap-3 rounded-xl p-3 text-sm shadow-xl"
       style={{ width: W }}
+      keepOnBlur
       onClose={() => setReq(null)}
       onSubmit={(e) => {
         e.preventDefault();
@@ -175,15 +192,15 @@ export function AddHelperPopover({
         <div className="font-semibold">{t('standby.addTitle')}</div>
         {under && <div className="truncate text-xs ah-muted">{t('standby.addUnder', { name: under })}</div>}
       </div>
-      {recent.length > 0 && !atLimit && (
+      {recentHere.length > 0 && !atLimit && (
         <div className="grid gap-1" data-testid="add-helper-again">
           <span className="text-xs ah-muted">{t('standby.again')}</span>
           <div className="flex flex-wrap gap-1">
-            {recent.map((r) => {
+            {recentHere.map((r) => {
               const label = agents.find((a) => a.id === r.agent)?.label ?? r.agent;
               const text = r.name ?? autoHelperName(label, r.model);
               return (
-                <button key={`${r.agent}|${r.model}|${r.name}`} type="button" className={`${chip} ${off} flex items-center gap-1`} onClick={() => again(r)}>
+                <button key={`${r.agent}|${r.model}|${r.name}`} type="button" className={`${chip} ${off} flex items-center gap-1`} disabled={busy} onClick={() => again(r)}>
                   <AgentLogo id={r.agent} name={label} size={12} decorative />
                   <span>{r.name && r.model ? `${r.name} · ${r.model}` : text}</span>
                 </button>
@@ -252,7 +269,7 @@ export function AddHelperPopover({
             </button>
           ))}
         </div>
-        <input className="st-field" aria-label={t('standby.roleOwn')} placeholder={t('standby.roleOwn')} maxLength={40} value={custom} onChange={(e) => setCustom(e.target.value)} />
+        <input className="ah-input" aria-label={t('standby.roleOwn')} placeholder={t('standby.roleOwn')} maxLength={40} value={custom} onChange={(e) => setCustom(e.target.value)} />
       </div>
       {error && (
         <p role="alert" className="text-xs ah-text">
@@ -265,7 +282,7 @@ export function AddHelperPopover({
           {t('standby.cancel')}
         </button>
         <button ref={addRef} type="submit" data-testid="add-helper-add" className={`${chip} ${on}`} disabled={atLimit || busy || !agentId}>
-          {t('standby.add')}
+          {busy ? t('standby.adding') : t('standby.add')}
         </button>
       </div>
     </Popover>

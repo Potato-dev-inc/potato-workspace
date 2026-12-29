@@ -3,6 +3,7 @@
 // restored and not used yet. So the last list the agent sent is kept per agent and adapter version (this computer only),
 // the app's own commands are always there, and a "Loading commands…" row shows while the agent has not answered.
 import { useEffect, useMemo, useState } from 'react';
+import { t, type MessageKey } from '../i18n';
 import type { AcpCommand } from './acpChat';
 
 export const SLASH_CACHE_KEY = 'pm.slash.commands.v1';
@@ -68,7 +69,7 @@ export function rememberCommands(agent: string, version: string | null, commands
 /** The app's commands the agent has no command of the same name for, after the agent's own. */
 export function withAppCommands(agent: readonly AcpCommand[]): AcpCommand[] {
   const taken = new Set(agent.map((c) => c.name.replace(/^\/+/, '').toLowerCase()));
-  return [...agent, ...APP_COMMANDS.filter((c) => !taken.has(c.name))];
+  return [...agent, ...APP_COMMANDS.filter((c) => !taken.has(c.name)).map((c) => ({ ...c, description: t(`chat.cmd.${c.name}` as MessageKey), fill: t(`chat.cmd.${c.name}Fill` as MessageKey) }))];
 }
 
 export interface SlashMenu {
@@ -94,6 +95,9 @@ export function useSlashCommands(agent: string, version: string | null, live: re
   }, [agent, version, live]);
   return useMemo(() => {
     const agentList = live && live.length > 0 ? [...live] : saved;
-    return { commands: withAppCommands(agentList), loading: agentList.length === 0 && waiting };
-  }, [live, saved, waiting]);
+    const commands = withAppCommands(agentList);
+    // Sending it opens the app's own form (`lib/addProvider.ts`); OpenCode's own screen for it is in its terminal only.
+    if (agent === 'opencode' && !commands.some((c) => c.name.replace(/^\/+/, '') === 'add-provider')) commands.push({ name: 'add-provider', description: t('addProvider.command'), hint: null });
+    return { commands, loading: agentList.length === 0 && waiting };
+  }, [agent, live, saved, waiting]);
 }

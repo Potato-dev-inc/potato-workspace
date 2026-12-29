@@ -214,10 +214,10 @@ pub fn resolve_model_choice(
 }
 
 /// What a run in an already running terminal says when the caller named another model than the one it was started with
-/// (the launch flag cannot be changed). OpenCode's native agent takes the model with each prompt.
-pub fn model_not_applied(agent_type: &str, asked: Option<&str>, running: Option<&str>) -> Option<String> {
+/// (the launch flag cannot be changed).
+pub fn model_not_applied(asked: Option<&str>, running: Option<&str>) -> Option<String> {
     let asked = asked.map(str::trim).filter(|m| !m.is_empty())?;
-    if agent_type == "opencode_native" || running.is_some_and(|m| m.eq_ignore_ascii_case(asked)) {
+    if running.is_some_and(|m| m.eq_ignore_ascii_case(asked)) {
         return None;
     }
     Some(format!("model: \"{asked}\" was NOT applied: this terminal was already running and keeps its model. Start a new run to use \"{asked}\"."))
@@ -226,11 +226,10 @@ pub fn model_not_applied(agent_type: &str, asked: Option<&str>, running: Option<
 #[cfg(test)]
 #[test]
 fn a_model_a_running_terminal_cannot_take_is_said_plainly() {
-    assert!(model_not_applied("claude", Some("opus"), Some("sonnet")).is_some_and(|n| n.contains("NOT applied")));
-    assert!(model_not_applied("claude", Some("opus"), None).is_some());
-    assert!(model_not_applied("claude", Some("opus"), Some("Opus")).is_none());
-    assert!(model_not_applied("claude", None, Some("sonnet")).is_none());
-    assert!(model_not_applied("opencode_native", Some("x/y"), None).is_none());
+    assert!(model_not_applied(Some("opus"), Some("sonnet")).is_some_and(|n| n.contains("NOT applied")));
+    assert!(model_not_applied(Some("opus"), None).is_some());
+    assert!(model_not_applied(Some("opus"), Some("Opus")).is_none());
+    assert!(model_not_applied(None, Some("sonnet")).is_none());
 }
 
 pub fn visible_mismatch(
@@ -265,11 +264,9 @@ pub fn snapshot_can_resume(snapshot: &OperationSnapshot) -> bool {
 }
 
 /// A follow-up that goes back into the same live pane continues that pane's own conversation, so
-/// pasting a rebuilt "Prior context" block would repeat what the TUI already shows. Native opencode
-/// resumes through its provider session instead.
+/// pasting a rebuilt "Prior context" block would repeat what the TUI already shows.
 pub fn pane_keeps_context(previous: &OperationSnapshot) -> bool {
     previous.pane_id.is_some()
-        && previous.agent_type != "opencode_native"
         && !previous.worker.session_reset
 }
 
@@ -339,23 +336,17 @@ pub fn build_worker(
 }
 
 /// Single source for the model fields shown in run/list/wait/inspect views.
-/// `requested` is the model argument persisted on the snapshot. `resolved` is the live pane
-/// model when one is known (opencode_native: authoritative), else the last persisted value,
-/// else the live profile/buffer guess.
+/// `requested` is the model argument persisted on the snapshot. `resolved` is the last persisted
+/// value, else the live profile/buffer guess.
 pub fn resolve_model_fields(
     requested: Option<&str>,
     persisted_resolved: Option<&str>,
     live: Option<String>,
-    live_authoritative: bool,
 ) -> (Option<String>, Option<String>) {
     let requested = nonempty(requested);
     let persisted = nonempty(persisted_resolved);
     let live = live.filter(|model| !model.trim().is_empty());
-    let resolved = if live_authoritative {
-        live.or(persisted)
-    } else {
-        persisted.or(live)
-    };
+    let resolved = persisted.or(live);
     (requested, resolved)
 }
 
@@ -373,7 +364,6 @@ pub fn overlay_live_model(
         snapshot.worker.requested_model.as_deref(),
         snapshot.worker.resolved_model.as_deref(),
         live,
-        snapshot.agent_type == "opencode_native",
     );
     object.insert("requested_model".into(), opt_string(requested.as_deref()));
     object.insert("resolved_model".into(), opt_string(resolved.as_deref()));
@@ -398,15 +388,11 @@ pub fn live_resolved_model(
         .ok()
         .flatten()?;
     let buffer = crate::pty::registry_read_snapshot(registry, pane_id).unwrap_or_default();
-    let inspection = crate::agent_contexts::inspect_agent_model_with_registry(
-        Some(registry),
+    let inspection = crate::agent_contexts::inspect_agent_model(
         pane_id,
         agent_type,
         &buffer,
     );
-    if let Some(model) = inspection.last_user_model.or(inspection.session_model) {
-        return Some(format!("{}/{}", model.provider_id, model.model_id));
-    }
     inspection.detected_model
 }
 

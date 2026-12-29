@@ -3,6 +3,8 @@
 // section 7.1), check it locally with plain-English messages, and read the backend's detection candidates. The
 // backend checks the table again; these checks only save a round trip. Nothing here runs a program.
 
+import { t } from '../i18n';
+
 /** What the person typed on the ACP step. Lists are one item per line. */
 export interface AcpFields {
   command: string;
@@ -40,9 +42,9 @@ export interface AcpInitCheck {
 
 /** The one line the wizard shows about the check. Help-only (no check ran) is never called confirmed. */
 export function initCheckLine(check: AcpInitCheck | null | undefined): string {
-  if (!check) return 'Not checked: this comes from the help text only.';
-  if (check.ok) return `ACP check passed (protocol ${check.protocol_version ?? '?'})`;
-  return `ACP check failed: ${check.reason?.trim() || 'no reply'}`;
+  if (!check) return t('addChat.unchecked');
+  if (check.ok) return t('addChat.checkPassed', { version: check.protocol_version ?? '?' });
+  return t('addChat.checkFailed', { reason: check.reason?.trim() || t('addChat.noReply') });
 }
 
 export interface AcpDetectResult {
@@ -81,24 +83,24 @@ export function fieldsFromCandidate(c: AcpCandidate): AcpFields {
 export function validateAcp(f: AcpFields): { ok: true; value: AcpValue; errors: AcpErrors } | { ok: false; errors: AcpErrors; value?: undefined } {
   const errors: AcpErrors = {};
   const command = f.command.trim();
-  if (!command) errors.command = 'Enter the program that speaks the chat protocol.';
-  else if (/[\r\n]/.test(f.command.trim())) errors.command = 'The command must be on one line.';
-  else if (command.length > MAX_COMMAND_CHARS) errors.command = `The command is too long (at most ${MAX_COMMAND_CHARS} characters).`;
+  if (!command) errors.command = t('acpForm.err.command');
+  else if (/[\r\n]/.test(f.command.trim())) errors.command = t('acpForm.err.oneLine');
+  else if (command.length > MAX_COMMAND_CHARS) errors.command = t('acpForm.err.long', { max: MAX_COMMAND_CHARS });
 
   const args = splitLines(f.args);
-  if (args.length > MAX_ARGS) errors.args = `Use at most ${MAX_ARGS} arguments.`;
+  if (args.length > MAX_ARGS) errors.args = t('acpForm.err.args', { max: MAX_ARGS });
 
   const env = splitLines(f.envAllow).map((s) => s.trim());
   const badEnv = env.find((n) => !ENV_NAME.test(n));
   if (badEnv !== undefined) {
-    errors.envAllow = `"${badEnv}" is not a valid name. Use letters, digits and underscores, and do not start with a digit.`;
+    errors.envAllow = t('acpForm.err.env', { name: badEnv });
   }
 
   const resume = splitLines(f.resume);
   if (resume.length > 0 && !resume.some((a) => a.includes('{session}'))) {
-    errors.resume = 'The resume command must contain {session}, the place where the session id goes.';
+    errors.resume = t('acpForm.err.resume', { session: '{session}' });
   } else if (resume.length > MAX_ARGS) {
-    errors.resume = `Use at most ${MAX_ARGS} arguments.`;
+    errors.resume = t('acpForm.err.args', { max: MAX_ARGS });
   }
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
@@ -160,12 +162,12 @@ export function appendAcpBlock(toml: string, v: AcpValue): string {
 
 /** The table as plain text for the review step (rendered as React text, never as HTML). */
 export function acpTableText(v: AcpValue): string {
-  const list = (items: string[]) => (items.length ? items.join('  ') : '(none)');
+  const list = (items: string[]) => (items.length ? items.join('  ') : t('wiz.table.none'));
   return [
-    `Command:        ${v.command}`,
-    `Arguments:      ${list(v.args)}`,
-    `Allowed names:  ${list(v.env_allow)}`,
-    `Resume command: ${v.resume_command && v.resume_command.length ? v.resume_command.join(' ') : '(none)'}`,
+    t('wiz.table.command', { text: v.command }),
+    t('wiz.table.args', { text: list(v.args) }),
+    t('wiz.table.names', { text: list(v.env_allow) }),
+    t('wiz.table.resume', { text: v.resume_command?.length ? v.resume_command.join(' ') : t('wiz.table.none') }),
   ].join('\n');
 }
 
@@ -175,5 +177,5 @@ export function candidateLine(c: AcpCandidate): string {
 }
 
 export function confidenceNote(c: AcpCandidate): string {
-  return c.confidence === 'high' ? 'Looks like a good match.' : 'A possible match. Check it before you go on.';
+  return t(c.confidence === 'high' ? 'acpForm.good' : 'acpForm.maybe');
 }

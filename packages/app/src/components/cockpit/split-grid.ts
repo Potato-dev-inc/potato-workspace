@@ -58,6 +58,13 @@ export function slotIds(left: string, right: string, b: SplitBelow): Record<Spli
   return { left, right, leftDown: b.leftDown, rightDown: b.rightDown };
 }
 
+/** The layout with `id` in `slot` instead of the chat that was there. */
+export function replaceInSlot(slot: SplitSlot, id: string, left: string, right: string, b: SplitBelow): { left: string; right: string; below: SplitBelow } {
+  if (slot === 'left') return { left: id, right, below: b };
+  if (slot === 'right') return { left, right: id, below: b };
+  return { left, right, below: { ...b, [slot]: id } };
+}
+
 /** The chats on screen, top row first. */
 export function shownIds(left: string, right: string, b: SplitBelow): string[] {
   return [left, right, b.leftDown, b.rightDown].filter((id): id is string => id !== null);

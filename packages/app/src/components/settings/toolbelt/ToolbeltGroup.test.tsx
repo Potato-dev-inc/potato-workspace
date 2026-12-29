@@ -161,7 +161,7 @@ describe('Apply preview sheet', () => {
     expect(hosts[0].textContent).toContain('Postgres');
     expect(hosts[1].textContent).toContain('1 to remove');
     expect(hosts[1].textContent).toContain('Old search');
-    expect(hosts[2].textContent).toContain('OpenCode, OpenCode (API)');
+    expect(hosts[2].textContent).toContain('OpenCode');
     expect(hosts[2].textContent).toContain('Already up to date');
     expect(hosts[3].textContent).toContain('Not installed on this computer');
     expect(dialog.querySelector('[data-testid="toolbelt-unsupported"]')?.textContent).toContain('Kilo');

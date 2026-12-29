@@ -7,7 +7,7 @@ import { log } from './util.js';
 export const AGENT_TYPE_SCHEMA = {
   type: 'string',
   pattern: '^[a-z][a-z0-9_]{1,31}$',
-  description: 'Agent id, e.g. claude, codex, cursor_agent, opencode_native. The registered ids and what each supports are listed by GET /agents/types; an unregistered id fails with UNKNOWN_AGENT_TYPE (context.valid lists the accepted ids).',
+  description: 'Agent id, e.g. claude, codex, cursor_agent, opencode. The registered ids and what each supports are listed by GET /agents/types; an unregistered id fails with UNKNOWN_AGENT_TYPE (context.valid lists the accepted ids).',
 } as const;
 
 export const FALLBACK_AGENT_TOOLS: RegistryTool[] = [

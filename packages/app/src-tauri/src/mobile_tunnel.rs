@@ -1335,8 +1335,12 @@ fn spawn_registration(state: Arc<Mutex<TunnelState>>, generation: u64, ctx: Stab
         }
     };
     let spawned = thread::Builder::new().name("stable-link-register".into()).spawn(move || {
+        let mut asked = 0;
         let outcome = stable_link::register_until_done(
-            || stable_link::register_once(&ctx.worker_url, &ctx.secret, &quick_url),
+            || {
+                asked += 1;
+                stable_link::while_new(asked, stable_link::register_once(&ctx.worker_url, &ctx.secret, &quick_url))
+            },
             move |wait| {
                 on_wait(wait);
                 thread::sleep(wait);

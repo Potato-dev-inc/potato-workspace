@@ -47,7 +47,7 @@ fn prompt_region(screen: &str) -> String {
 }
 
 /// Prompt currently shown by `pane_id`, with a stable `prompt_id`, or `None` when the pane has
-/// no supported prompt (shell panes and native OpenCode panes have their own mechanisms).
+/// no supported prompt (shell panes have none).
 pub fn detect(
     registry: &Arc<Mutex<PaneRegistry>>,
     pane_id: &str,
@@ -565,7 +565,7 @@ pub fn answer_with(
     // One key per prompt occurrence: a burst of answers to a dialog that is still drawn (a TUI
     // redraws a moment after the key) presses nothing more (`answers`).
     let slot = answers::answer_once(pane_id, prompt_id, &reply_choice, answers::now_ms(), || {
-        crate::pty::registry::write_input(registry, pane_id, &key, true, false, None, origin)
+        crate::pty::registry::write_input(registry, pane_id, &key, true, origin)
             .map_err(|error| OperationError::new("PROMPT_REPLY_FAILED", error, true))
     })?;
     if let answers::Slot::Duplicate(first) = slot {

@@ -9,6 +9,7 @@ import { t, useT } from '../../i18n';
 import type { PanePrompt, PromptChoice } from '../../lib/cockpit-api';
 import { LEVEL_WORD, cautionText, choiceWords, firstReason, isStartupGate, layoutChoices, ownWords } from '../../lib/approval-risk';
 import { gestureOf, type UserGesture } from '../../lib/user-gesture';
+import { riskText } from '../../lib/riskWords';
 import '../../styles/approval-card.css';
 import { CardButton, InboxCard, InlineCode, KeyHints, RiskGlyph, approvalHints, focusWithRing } from './InboxCard';
 import { PackageFacts } from './PackageFacts';
@@ -100,7 +101,7 @@ export function ApprovalPrompt({
   const hasPackages = (prompt.packages?.items.length ?? 0) > 0 || (prompt.packages?.hidden ?? 0) > 0;
   const hasDetails = command.length > 0 || furtherReasons.length > 0 || hasPackages;
   const small = variant === 'bar';
-  const cardTitle = asksQuestion && prompt.summary ? prompt.summary : risk.headline;
+  const cardTitle = asksQuestion && prompt.summary ? prompt.summary : riskText(risk.headline);
 
   const button = (ch: PromptChoice) => {
     const w = words.get(ch.id) ?? { text: ch.label };
@@ -133,7 +134,7 @@ export function ApprovalPrompt({
       {furtherReasons.length > 0 && (
         <ul>
           {furtherReasons.map((r) => (
-            <li key={r}>{r}</li>
+            <li key={r}>{riskText(r)}</li>
           ))}
         </ul>
       )}
@@ -208,7 +209,7 @@ export function ApprovalPrompt({
         <span className="ck-appr-glyph">
           <RiskGlyph level={risk.level} />
         </span>
-        <span className="ck-appr-headline">{risk.headline}</span>
+        <span className="ck-appr-headline">{riskText(risk.headline)}</span>
         <span className="ck-appr-level">{LEVEL_WORD[risk.level]}</span>
       </div>
       {(noteOf(prompt) || firstReason(risk)) && <p className="ck-appr-reason" role={prompt.failed ? 'alert' : undefined}>{noteOf(prompt) ?? firstReason(risk)}</p>}

@@ -199,35 +199,6 @@ pub fn stop_worker_control(
         .pane_id
         .as_deref()
         .ok_or_else(|| OperationError::new("PANE_NOT_FOUND", "missing pane_id", false))?;
-    if snapshot.agent_type == "opencode_native" {
-        let link = {
-            let guard = registry.lock();
-            guard
-                .panes
-                .get(pane_id)
-                .and_then(|pane| pane.opencode.as_ref())
-                .map(|link| {
-                    (
-                        link.base_url.clone(),
-                        link.session_id.clone(),
-                        link.directory.clone(),
-                    )
-                })
-        }
-        .ok_or_else(|| {
-            OperationError::new(
-                "CANCEL_FAILED",
-                "native session control is unavailable",
-                true,
-            )
-        })?;
-        super::runtime::settle_native_abort(
-            &snapshot.project_path,
-            &snapshot.operation_id,
-            crate::opencode::client::abort_session(&link.0, &link.1, Some(&link.2)),
-        )
-        .map_err(|err| OperationError::new("CANCEL_FAILED", err.message, true))?;
-    }
     if spawned_by_run(snapshot) && allow_kill_spawned_pane {
         if !pane_busy(&snapshot.project_path, pane_id, &snapshot.operation_id)? {
             crate::pty::registry_kill_pane_with_reason(
@@ -237,10 +208,10 @@ pub fn stop_worker_control(
             )
             .map_err(|err| OperationError::new("CANCEL_FAILED", err, true))?;
         }
-    } else if snapshot.agent_type != "opencode_native" {
+    } else {
         let sequence = crate::pty::keys::sequence("ctrl+c")
             .map_err(|err| OperationError::new("CANCEL_FAILED", err, false))?;
-        crate::pty::registry_write_input(registry, pane_id, &sequence, false, false, None, crate::pty::WriteOrigin::Nudge)
+        crate::pty::registry_write_input(registry, pane_id, &sequence, false, crate::pty::WriteOrigin::Nudge)
             .map_err(|err| OperationError::new("CANCEL_FAILED", err, true))?;
     }
     Ok(())
@@ -267,7 +238,7 @@ pub fn pane_closed_after_run_error(pane_id: &str, handle: &str) -> OperationErro
     let mut error = OperationError::new(
         "PANE_CLOSED_AFTER_RUN",
         format!(
-            "pane {pane_id} was closed automatically when run {handle} finished because it was started with keep_pane=false (the default for panes the run created). take_over, switch_agent_model and live pane inspection need a live pane: start the run with keep_pane=true (and call close_agent when done). agent_transcript and inspect_agent still work for handle {handle} from the stored transcript."
+            "pane {pane_id} was closed automatically when run {handle} finished because it was started with keep_pane=false (the default for panes the run created). take_over and live pane inspection need a live pane: start the run with keep_pane=true (and call close_agent when done). agent_transcript and inspect_agent still work for handle {handle} from the stored transcript."
         ),
         false,
     );
@@ -338,7 +309,7 @@ mod tests {
         let req = DelegateWorkRequest {
             project_path: project.to_string(),
             task: "t".into(),
-            agent_type: "opencode_native".into(),
+            agent_type: "opencode".into(),
             pane_id: Some(pane_id.to_string()),
             idempotency_key: "k".into(),
             acceptance_criteria: None,

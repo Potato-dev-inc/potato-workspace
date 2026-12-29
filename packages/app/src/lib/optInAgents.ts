@@ -1,9 +1,9 @@
-// Agents that are not in "Your agents" until the person adds them: Aider, Cursor (agent) and OpenCode (API). An agent
+// Agents that are not in "Your agents" until the person adds them: Aider and Cursor (agent). An agent
 // that is already installed (someone who uses it) always shows, and so does one the person added through "Add an
 // agent". The agents stay registered in the app; this only decides which ones the Settings list offers.
 import { useSyncExternalStore } from 'react';
 
-export const OPT_IN_AGENT_IDS: readonly string[] = ['aider', 'cursor', 'opencode_native'];
+export const OPT_IN_AGENT_IDS: readonly string[] = ['aider', 'cursor'];
 export const LS_ADDED_AGENTS = 'pm.agents.added';
 export const ADDED_AGENTS_EVENT = 'pm:added-agents-changed';
 

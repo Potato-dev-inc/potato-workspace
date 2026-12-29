@@ -10,6 +10,8 @@ import { status } from './en/status';
 import { newAgent } from './en/newAgent';
 import { pane } from './en/pane';
 import { addAgent } from './en/addAgent';
+import { addProvider } from './en/addProvider';
+import { storeWords } from './en/storeWords';
 import { settings } from './en/settings';
 import { firstRun } from './en/firstRun';
 import { inboxCards } from './en/inboxCards';
@@ -83,6 +85,9 @@ import { r21fn } from './en/r21fn';
 import { r23ui } from './en/r23ui';
 import { r24words } from './en/r24words';
 import { r25words } from './en/r25words';
+import { riskWords } from './en/riskWords';
+import { wizard } from './en/wizard';
+import { wizardWords } from './en/wizardWords';
 import { r24pal } from './en/r24pal';
 import { r11ui } from './en/r11ui';
 import { point } from './en/point';
@@ -111,6 +116,8 @@ export const en = {
   ...newAgent,
   ...pane,
   ...addAgent,
+  ...addProvider,
+  ...storeWords,
   ...settings,
   ...firstRun,
   ...inboxCards,
@@ -178,6 +185,9 @@ export const en = {
   ...r23ui,
   ...r24words,
   ...r25words,
+  ...riskWords,
+  ...wizard,
+  ...wizardWords,
   ...r24pal,
   ...r11ui,
   ...flow,

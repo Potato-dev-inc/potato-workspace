@@ -39,13 +39,6 @@ pub struct WriteInputArgs {
     pub text: String,
     #[serde(default = "default_true")]
     pub append_newline: bool,
-    /// MCP/orchestrator: send plain-text prompts via OpenCode prompt_async (opencode_native only).
-    #[serde(default)]
-    pub via_opencode_api: bool,
-    #[serde(default)]
-    pub model_provider: Option<String>,
-    #[serde(default)]
-    pub model_id: Option<String>,
 }
 
 pub(super) fn default_true() -> bool {
@@ -59,19 +52,11 @@ pub async fn write_pane_input(
     pane_id: String,
     args: WriteInputArgs,
 ) -> Result<(), String> {
-    let settings = state.public_settings.lock().clone();
-    let model = crate::opencode::resolve_model(
-        args.model_provider.as_deref(),
-        args.model_id.as_deref(),
-        &settings,
-    );
     registry_write_input(
         &state.registry,
         &pane_id,
         &args.text,
         args.append_newline,
-        args.via_opencode_api,
-        model,
         crate::pty::WriteOrigin::User,
     )
 }

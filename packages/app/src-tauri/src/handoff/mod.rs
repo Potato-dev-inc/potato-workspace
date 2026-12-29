@@ -283,6 +283,24 @@ impl Engine {
         }
     }
 
+    /// A chat stopped at its limit: one card for it. Nothing is parked, and the agent's other chats are not judged by it.
+    pub fn chat_limit(&mut self, env: &dyn Env, pane_id: &str, words: &str) {
+        let Some(ctx) = env.pane(pane_id) else { return };
+        self.chat_clear(env, pane_id);
+        let now = env.clock().now_ms().max(0) as u64;
+        let card = card::chat_limit_card(words, &ctx.agent_label, pane_id, crate::tui::profile_for(&ctx.agent_id).limits(), env.clock());
+        if let Some(created) = card::raise(env.questions(), card, now) {
+            self.cards.insert(pane_id.to_string(), CardRef { card_id: created.id, project: ctx.project, operation_id: None });
+        }
+    }
+
+    /// The chat went on or closed: its card goes.
+    pub fn chat_clear(&mut self, env: &dyn Env, pane_id: &str) {
+        if let Some(card) = self.cards.remove(pane_id) {
+            let _ = env.questions().dismiss(&card.card_id, env.clock().now_ms().max(0) as u64);
+        }
+    }
+
     fn clear(&mut self, env: &dyn Env, pane_id: &str, hit: &LimitHit, why: Cleared) {
         env.mark(pane_id, &format!("limit:cleared {} {why:?}", hit.rule_id));
         env.log_limit(crate::plans_report::limit_log::Entry::End { at_ms: env.clock().now_ms().max(0) as u64, pane: pane_id.to_string() });
@@ -521,6 +539,36 @@ static ENGINE: Lazy<Mutex<Engine>> = Lazy::new(|| {
     #[cfg(not(test))]
     Mutex::new(Engine::with_reminders_file(crate::app_paths::app_data_dir().join("handoff-reminders.json")))
 });
+
+/// The chats that stopped at a limit and have not gone on. Checked under the engine's lock, so a card never outlives its limit.
+static CHATS_AT_LIMIT: Lazy<Mutex<std::collections::HashSet<String>>> = Lazy::new(Default::default);
+
+/// A chat stopped at its agent's usage limit. On a thread: the caller is the chat's own event stream.
+pub fn chat_at_limit(pane_id: &str, words: &str) {
+    CHATS_AT_LIMIT.lock().insert(pane_id.to_string());
+    let (pane_id, words) = (pane_id.to_string(), words.to_string());
+    let _ = std::thread::Builder::new().name("chat-limit".into()).spawn(move || {
+        let mut engine = ENGINE.lock();
+        if CHATS_AT_LIMIT.lock().contains(&pane_id) {
+            engine.chat_limit(&LiveEnv, &pane_id, &words);
+        }
+    });
+}
+
+/// The chat went on, or was closed. Costs nothing for a chat that was not at a limit.
+pub fn chat_past_limit(pane_id: &str) {
+    if !CHATS_AT_LIMIT.lock().remove(pane_id) {
+        return;
+    }
+    let pane_id = pane_id.to_string();
+    let _ = std::thread::Builder::new().name("chat-limit".into()).spawn(move || {
+        ENGINE.lock().chat_clear(&LiveEnv, &pane_id);
+        #[cfg(not(test))]
+        if crate::bridge::live_app().is_some() {
+            crate::questions::routes::publish_changed();
+        }
+    });
+}
 
 /// `pane_activity` calls this for a pane whose screen changed (at most once a second). The result
 /// tells a run supervisor whether the screen is a usage limit: such a screen is never a run's answer.

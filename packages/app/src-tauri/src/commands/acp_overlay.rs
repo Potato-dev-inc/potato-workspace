@@ -12,10 +12,13 @@
 //! 4. bridge: the built-in bridge (`acp::bridge`), the last resort for an agent with a non-interactive mode: no
 //!    download, `acp_overlay_install` with `{kind: "bridge"}` just writes `{source: "bridge"}`.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 
-use crate::acp::install::{self, AddonState, AddonStatus, InstallError, RealRunner};
+use crate::acp::install::{self, AddonState, AddonStatus, InstallError};
 use crate::acp::lane::{LaneStore, RunLane};
 use crate::acp::adapter_catalog;
 use crate::acp::adapter_keys;
@@ -26,6 +29,33 @@ use crate::acp::{self, config};
 
 /// Event of the add-on installer (`commands::acp_install::EVENT`); the registry install reuses its shape.
 const EVENT: &str = "acp-addon-changed";
+
+/// The downloads that run now, by agent: `acp_overlay_cancel` sets the flag.
+static RUNNING: once_cell::sync::Lazy<parking_lot::Mutex<std::collections::HashMap<String, Arc<AtomicBool>>>> = once_cell::sync::Lazy::new(Default::default);
+
+/// "Cancel" while a chat is being added: the download stops and nothing is saved. Nothing running: nothing happens.
+#[tauri::command]
+pub fn acp_overlay_cancel(agent: String) {
+    if let Some(flag) = RUNNING.lock().get(&agent.to_ascii_lowercase()) {
+        flag.store(true, Ordering::SeqCst);
+    }
+}
+
+/// The registry's downloads, refused once the person cancelled.
+/// shortcut: a file on its way is read to its end first; stop mid-file if a big program makes that matter.
+struct CancelHttp<'a> {
+    cancel: &'a AtomicBool,
+}
+
+impl registry::Http for CancelHttp<'_> {
+    fn get(&self, url: &str, max_bytes: u64, timeout: std::time::Duration) -> Result<Vec<u8>, String> {
+        registry::RealHttp.get(url, max_bytes, timeout)
+    }
+    fn download(&self, url: &str, max_bytes: u64, timeout: std::time::Duration, dest: &std::path::Path) -> Result<(), String> {
+        registry::RealHttp.download(url, max_bytes, timeout, dest)?;
+        if self.cancel.load(Ordering::SeqCst) { Err("stopped".into()) } else { Ok(()) }
+    }
+}
 
 /// The approvals on an adapter option: `approved_keys` (names) and `settings` (name -> plain text). Both optional.
 /// Checked against the catalog later (`adapter_overlay::config_with`), so an unknown name is refused on install.
@@ -359,6 +389,9 @@ pub async fn acp_overlay_install(app: AppHandle, agent: String, option: Value, c
     let program = overlay::program_of(&id).ok_or_else(|| format!("INVALID_ARGUMENT: unknown agent {agent}"))?;
     let label = crate::tui::descriptor_for(&id).map(|d| d.label).unwrap_or_else(|| id.clone());
     install::addons().begin(&id).map_err(|e| format!("ACP_ADDON_BUSY: {e}"))?;
+    let cancel = Arc::new(AtomicBool::new(false));
+    RUNNING.lock().insert(id.to_ascii_lowercase(), cancel.clone());
+    let stopped = cancel.clone();
     let (id2, label2) = (id.clone(), label.clone());
     let emitter = app.clone();
     let outcome = tauri::async_runtime::spawn_blocking(move || {
@@ -371,7 +404,7 @@ pub async fn acp_overlay_install(app: AppHandle, agent: String, option: Value, c
             on_line("Reading the registry...");
             let (reg, _) = registry::load_default();
             let (entry, choice) = registry_target(&reg, &id2, &label2, &program, &option).map_err(InstallError::NotInstallable)?;
-            let written = acp::install_registry::install_for_agent(&OverlayStore::in_app_data(), &id2, &label2, &entry, &choice, &config::RealHost, &RealRunner, &registry::RealHttp, on_line)?;
+            let written = acp::install_registry::install_for_agent(&OverlayStore::in_app_data(), &id2, &label2, &entry, &choice, &config::RealHost, &super::add_agent::CancelRunner { cancel: &cancel }, &CancelHttp { cancel: &cancel }, on_line)?;
             Ok(written.version)
         };
         let result = install::addons().run_job(&id2, &changed, &mut job);
@@ -385,7 +418,13 @@ pub async fn acp_overlay_install(app: AppHandle, agent: String, option: Value, c
         result
     })
     .await
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| e.to_string());
+    RUNNING.lock().remove(&id.to_ascii_lowercase());
+    let outcome = outcome?;
+    if outcome.is_err() && stopped.load(Ordering::SeqCst) {
+        install::addons().forget_failure(&id);
+        return Err("ACP_ADDON_STOPPED: Stopped. Nothing was added.".into());
+    }
     match outcome {
         Ok(_) => Ok(super::acp_lane::view()),
         Err(InstallError::Busy) => Err("ACP_ADDON_BUSY: The add-on is already being installed.".into()),

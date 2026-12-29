@@ -1,4 +1,4 @@
-// Every word Simple mode shows, in one place. A test (`language.test.ts`) reads `allSimpleStrings()`
+// Every word Simple mode shows, in one place (Chinese: zh.ts). A test (`language.test.ts`) reads `allSimpleStrings()`
 // and fails any sentence over 15 words, any card over 3 sentences, any word that is not on the list
 // in `word-list.ts`, and any of the words Simple never uses (IDEAS-R8-PLAIN-MODE §6).
 //
@@ -12,12 +12,11 @@
 // Functions take the pieces that change (an agent name, a count, a file name). Each has samples in
 // `SAMPLES` so the test can check what it makes.
 
-import { SIGN_IN } from '../../lib/glossary';
+import { getLanguage } from '../../i18n';
+import { F_ZH, T_ZH } from './zh';
 
-export const T = {
+export const T_EN = {
   // ---- window
-  look: 'Look: Simple',
-  changeLook: 'Change',
   projects: 'Your projects',
   makeSomething: 'Make something',
   noProjects: 'You have no projects yet. Press Make something to start.',
@@ -29,7 +28,6 @@ export const T = {
   stateNeedsYou: 'Needs you',
   stateReady: 'Ready',
   stateStopped: 'Stopped',
-  workingOnCopy: 'Working on a separate copy',
   copyNote: 'Your own files stay as they are until you press Keep.',
   notOnCopy: 'This project is not on a copy. Simple mode cannot show it.',
 
@@ -44,9 +42,7 @@ export const T = {
   throwAway: 'Throw away',
   stop: 'Stop',
   keepTitle: 'Keep these changes?',
-  keepWorking: 'Claude is still working. Wait, or press Stop.',
   keepNothing: 'Nothing changed yet.',
-  keepWaiting: 'Claude is waiting for your answer. Answer first.',
   throwFailed: 'The app could not throw the changes away. Your files are safe.',
   keepConfirm: 'Keep',
   keepDone: 'Kept. Your folder has the new files.',
@@ -56,24 +52,17 @@ export const T = {
   throwDone: 'Thrown away. Your own folder was not changed.',
   cancel: 'Cancel',
   keepFailed: 'The app could not keep the changes. Your work is safe. Nothing was lost.',
-  keepConflict: 'A file changed in your folder while Claude worked. Nothing was kept. Your files are safe.',
 
   // ---- composer
-  composerPlaceholder: 'Tell Claude what to change',
   composerSend: 'Send',
-  composerQueued: 'Your message will be sent when Claude finishes.',
-  composerSent: 'Sent.',
 
   // ---- details
   details: 'Details',
   agentScreen: "Agent's screen",
-  agentScreenNote: "This is what Claude shows. You don't need it.",
   hideScreen: 'Hide the screen',
   showScreen: 'Show the screen',
   cantReadHint: 'Show the screen to answer it.',
-  closeProject: 'Close this project',
   more: 'More',
-  cantRead: 'Claude is asking something the app cannot read.',
   showMe: 'Show me',
 
   // ---- preview
@@ -86,7 +75,6 @@ export const T = {
   // ---- conversation
   you: 'You',
   summary: 'Summary',
-  conversationEmpty: 'Nothing was said yet. Claude starts in a moment.',
   conversationUnavailable: 'The conversation is not ready. Your work is safe.',
   thinking: 'Working',
 
@@ -104,12 +92,9 @@ export const T = {
   goBackHere: 'Go back to here',
   goBackConfirmBody: 'The newer changes are saved too. You can come back.',
   goBackConfirm: 'Go back',
-  goBackWorking: 'Claude is working. Press Stop first, then go back.',
-  goBackEmpty: 'No versions yet. The app saves one when Claude finishes a step.',
   goBackOff: 'Go back is off. Your work is safe, but the app cannot save versions.',
   goBackNeedsHelper: 'Go back needs a small program on this computer. It is not there yet.',
   goBackUnavailable: 'The app cannot show your versions. Your work is safe.',
-  goBackDone: 'You went back.',
   goBackUndo: 'Undo',
   goBackUndone: 'Done. Your files are as they were before.',
 
@@ -121,10 +106,9 @@ export const T = {
   blockedWhy: 'Why did the app stop this?',
   blockedWhyBody: 'This could harm your computer or your files. Simple mode does not let it happen.',
   blockedOk: 'OK',
-  blockedTell: 'Tell Claude why',
-  blockedTold: "Told Claude to stay in this folder.",
   blockedTellText: "Don't do that. Stay inside this folder.",
   checkFirst: 'Check first',
+  blockedNot: 'The app could not stop this. Say No to it on the screen.',
   blockedSafe: 'Your files are safe. Nothing was changed.',
 
   // ---- make something
@@ -143,22 +127,15 @@ export const T = {
   makeNoAgent: 'No agent is ready on this computer. Set up Claude or Codex first.',
   makeAddAgent: 'Set up an agent',
   makeFolder: 'Use a folder I already have',
-  makeFolderChoose: 'Choose a folder',
   makeFolderTooBroad: 'This folder is too big to use. Pick a smaller folder, or make a new one.',
   makeFolderMissing: 'The app cannot find that folder. Pick another one.',
   makeFolderNeedsSetup: 'The app cannot copy this folder yet. Make a new project instead.',
   makeFolderOk: 'The app will work on a copy of this folder.',
   makeNewFolder: 'Make a new project instead',
   makeFailed: 'The app could not start. Your files are safe. Nothing was changed.',
-  makeAnswerFirst: 'Pick an answer to go on.',
 
   // ---- problems
   tryAgain: 'Start again',
-  signInAgain: SIGN_IN.action,
-  askFix: 'Ask Claude to fix it',
-  goBackButton: 'Go back',
-  copyReport: 'Copy report',
-  reportCopied: 'Copied.',
   somethingWrong: 'Something went wrong. Your work is saved.',
 
   // ---- settings row
@@ -168,13 +145,11 @@ export const T = {
   footSimple: 'Simple mode',
   footTurnOff: 'Switch off',
   helpersBack: 'Projects',
-  settingLabel: 'Simple mode: fewer buttons and plain words',
-  settingHint: 'Shows only what you need. You can switch it off at any time.',
 } as const;
 
 // ---- strings with pieces that change
 
-export const F = {
+export const F_EN = {
   agentWants: (agent: string, what: string, safe: string) => `${agent} wants to ${what}. ${safe}`,
   askingAgent: (agent: string) => `Here is what the app will ask ${agent}.`,
   tellAgent: (agent: string) => `Tell ${agent} what to change`,
@@ -185,7 +160,6 @@ export const F = {
   stoppedAgent: (agent: string) => `The app stopped ${agent}.`,
   blockedWanted: (agent: string, what: string) => `${agent} wanted to ${what}.`,
   workingOnCopy: (agent: string) => `Working on a separate copy · ${agent}`,
-  filesCount: (n: number) => (n === 1 ? '1 file' : `${n} files`),
   changedSummary: (agent: string, n: number) =>
     n === 0 ? `${agent} did not change any files.` : `${agent} changed ${n === 1 ? '1 file' : `${n} files`}.`,
   keepBody: (n: number) => `These ${n === 1 ? '1 file goes' : `${n} files go`} to your own folder.`,
@@ -200,21 +174,34 @@ export const F = {
   stepRan: () => 'Ran a step',
   stepSearched: () => 'Looked through your files',
   agentStopped: (agent: string) => `${agent} stopped by itself. Your work is saved. You can start it again.`,
-  agentSignedOut: (agent: string) => `${agent} is signed out. Sign in again in the browser. Your work is saved.`,
   agentLoop: (agent: string) => `${agent} tried the same fix 3 times. Your work is saved. Try saying it another way, or go back.`,
   agentSlow: (agent: string) => `${agent} has not done anything for a while. Your work is saved.`,
-  pageProblem: (agent: string) => `The page has a problem, so it cannot show. ${agent} can look at it.`,
   stepOf: (n: number) => `Question ${n} of 3`,
-  folderMade: (name: string) => `The app made the folder ${name}.`,
   madeChanges: (agent: string) => `${agent} made changes.`,
   agentMissing: (agent: string) => `${agent} is not on this computer. Set it up first. Your work is safe.`,
   messageLost: (agent: string) => `Your message did not reach ${agent}. Your work is safe.`,
+  stillWorking: (agent: string) => `${agent} is still working. Wait, or press Stop.`,
+  waitingForAnswer: (agent: string) => `${agent} is waiting for your answer. Answer first.`,
+  keepConflict: (agent: string) => `A file changed in your folder while ${agent} worked. Nothing was kept. Your files are safe.`,
+  conversationEmpty: (agent: string) => `Nothing was said yet. ${agent} starts in a moment.`,
+  goBackWorking: (agent: string) => `${agent} is working. Press Stop first, then go back.`,
+  goBackEmpty: (agent: string) => `No versions yet. The app saves one when ${agent} finishes a step.`,
+  blockedWants: (agent: string, what: string) => `${agent} wants to ${what}.`,
+  blockedTell: (agent: string) => `Tell ${agent} why`,
+  blockedTold: (agent: string) => `Told ${agent} to stay in this folder.`,
   trustDeclined: (agent: string) => `${agent} closed because you said No to a question. Your work is saved.`,
 };
 
+/** The same words in the app's language, read at the moment they are used (so never keep one in a module constant). */
+function inLanguage<V extends object>(english: V, chinese: Record<keyof V, unknown>): V {
+  return new Proxy(english, { get: (en, key) => Reflect.get(getLanguage() === 'zh-TW' ? chinese : en, key) });
+}
+export const T = inLanguage(T_EN, T_ZH);
+export const F = inLanguage(F_EN, F_ZH);
+
 // ---- samples, so the language test can check what the functions make
 
-export const SAMPLES: string[] = [
+const samples = (): string[] => [
   F.agentWants('Claude', 'look at your files', 'It does not change them.'),
   F.askingAgent('Claude'),
   F.tellAgent('Claude'),
@@ -225,8 +212,6 @@ export const SAMPLES: string[] = [
   F.stoppedAgent('Claude'),
   F.blockedWanted('Claude', 'delete files outside your project'),
   F.workingOnCopy('Claude'),
-  F.filesCount(1),
-  F.filesCount(3),
   F.changedSummary('Claude', 0),
   F.changedSummary('Claude', 1),
   F.changedSummary('Claude', 3),
@@ -247,20 +232,26 @@ export const SAMPLES: string[] = [
   F.stepRan(),
   F.stepSearched(),
   F.agentStopped('Claude'),
-  F.agentSignedOut('Claude'),
   F.agentLoop('Claude'),
   F.agentSlow('Claude'),
-  F.pageProblem('Claude'),
   F.stepOf(1),
-  F.folderMade('Class quiz'),
   F.madeChanges('Claude'),
   F.agentMissing('Claude'),
   F.messageLost('Claude'),
   F.trustDeclined('Claude'),
+  F.stillWorking('Claude'),
+  F.waitingForAnswer('Claude'),
+  F.keepConflict('Claude'),
+  F.conversationEmpty('Claude'),
+  F.goBackWorking('Claude'),
+  F.goBackEmpty('Claude'),
+  F.blockedWants('Claude', 'delete files'),
+  F.blockedTell('Claude'),
+  F.blockedTold('Claude'),
 ];
 
 /** The strings in this file. The other Simple files export their own `STRINGS`; the language test
  *  puts them all together. */
 export function ownStrings(): string[] {
-  return [...Object.values(T), ...SAMPLES];
+  return [...Object.values(T), ...samples()];
 }

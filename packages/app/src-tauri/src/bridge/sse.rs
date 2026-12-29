@@ -128,7 +128,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(value["offset"], 4096);
-        // A producer that does not number its chunks (older build, native OpenCode panes) sends none.
+        // A producer that does not number its chunks (older build) sends none.
         let without = terminal_payload("p1", b"abc", None).unwrap();
         assert!(!without.contains("offset"), "{without}");
     }

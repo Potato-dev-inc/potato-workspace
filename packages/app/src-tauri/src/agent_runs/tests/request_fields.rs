@@ -117,24 +117,23 @@ fn context_fields_every_combination() {
 fn model_fields_resolve_from_request_and_live_pane() {
     use crate::agent_runs::persist::resolve_model_fields as r;
     assert_eq!(
-        r(Some("deepseek-v4.1-flash"), None, None, true),
+        r(Some("deepseek-v4.1-flash"), None, None),
         (Some("deepseek-v4.1-flash".into()), None)
     );
     assert_eq!(
         r(
             None,
-            Some("old/model"),
-            Some("deepseek/deepseek-v4.1-flash".into()),
-            true
+            None,
+            Some("deepseek/deepseek-v4.1-flash".into())
         ),
         (None, Some("deepseek/deepseek-v4.1-flash".into()))
     );
     assert_eq!(
-        r(None, Some("old/model"), None, true).1.as_deref(),
+        r(None, Some("old/model"), None).1.as_deref(),
         Some("old/model")
     );
     assert_eq!(
-        r(Some(" "), Some("persisted"), Some("profile".into()), false),
+        r(Some(" "), Some("persisted"), Some("profile".into())),
         (None, Some("persisted".into()))
     );
 }
@@ -219,12 +218,12 @@ fn a_retried_run_agent_call_gets_the_same_handle_but_different_calls_do_not() {
 }
 
 #[test]
-fn allow_shell_is_a_noop_for_opencode_native_and_rejected_for_read_only_and_unsupported() {
+fn allow_shell_is_a_noop_where_the_shell_is_on_and_rejected_for_read_only_and_unsupported() {
     use crate::agent_runs::headless::allow_shell_applies;
-    let native = crate::tui::profile_for("opencode_native").run_options();
-    // Shell is already on for the native worker: accepted, nothing to apply, even in a pane.
-    assert_eq!(allow_shell_applies(&native, "opencode_native", false, false).unwrap(), false);
-    assert!(allow_shell_applies(&native, "opencode_native", false, true).is_err());
+    // Shell is already on for the agent: accepted, nothing to apply, even in a pane.
+    let on = crate::tui::RunOptionSupport { shell_default_on: true, ..crate::tui::profile_for("cursor_agent").run_options() };
+    assert_eq!(allow_shell_applies(&on, "kilo", false, false).unwrap(), false);
+    assert!(allow_shell_applies(&on, "kilo", false, true).is_err());
     let cursor = crate::tui::profile_for("cursor_agent").run_options();
     assert_eq!(allow_shell_applies(&cursor, "cursor_agent", true, false).unwrap(), true);
     assert!(allow_shell_applies(&cursor, "cursor_agent", false, false).is_err());

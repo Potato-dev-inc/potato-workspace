@@ -73,7 +73,7 @@ export interface AcpChatState {
   /** Why the adapter is not running (phase `exited`): `closed` | `crashed` | `hung` | `write_stalled` | `start_failed`. */
   exit?: { kind: string; code: number | null; reason: string | null } | null;
   /** The agent refused the last message until the person signs in (the sign-in card shows). */
-  signIn?: { needed: boolean; hint: string; /** The kept message (at most 2000 characters), when the backend says it. */ text?: string | null };
+  signIn?: { needed: boolean; hint: string; /** The kept message (at most 2000 characters), when the backend says it. */ text?: string | null; /** The chat runs on the person's own key or provider: that was refused, not a sign-in. */ way?: 'saved_key' | 'key' | 'provider' | null };
   /** The saved conversation's id (== the pane id) when the chat is a saved conversation, else null. */
   conversation?: string | null;
   /** The conversation was handed to a terminal pane: this chat is paused. `paneId` is that terminal, when known. */
@@ -160,6 +160,8 @@ export interface AcpLaneAgent {
   helper_lane?: AcpLane;
   /** The chat add-on is installed. Absent: unknown. */
   addon_installed?: boolean;
+  /** Its chats leave out the tools the person set up in the agent itself. */
+  own_tools_off?: boolean;
   disabled: boolean;
   disabled_note: string | null;
   /** `adapter` health: "Not tested on version X" after a passing check on another version. Absent: none. */
@@ -325,7 +327,7 @@ export type OverlayInstallOption =
 
 /** The confirm text for the built-in bridge. */
 export function bridgeSentence(label: string, hasMemory: boolean): string {
-  return `${label} has no chat support of its own, so Potato Workspace will make one. It talks to ${label} one message at a time: text only, no tool cards, ${hasMemory ? 'it remembers the conversation' : 'it does not remember earlier messages'}.`;
+  return t('addChat.bridge', { agent: label, memory: t(hasMemory ? 'addChat.remembers' : 'addChat.forgets') });
 }
 
 /** Progress of a download, from the `acp-addon-changed` event. */
@@ -352,15 +354,16 @@ export function normalizeOptions(raw: OverlayResolve | null | undefined): Overla
 export function authorsText(authors: readonly string[] | null | undefined): string {
   const names = (authors ?? []).filter((a) => typeof a === 'string' && a.trim() !== '');
   if (names.length === 0) return '';
-  return names.length > 3 ? `${names.slice(0, 3).join(', ')} and others` : names.join(', ');
+  return names.length > 3 ? t('addChat.andOthers', { names: names.slice(0, 3).join(', ') }) : names.join(', ');
 }
 
 /** The sentence on the confirm screen for a download from the registry. */
 export function registrySentence(info: RegistryInfo): string {
   const by = authorsText(info.authors);
   const license = info.license?.trim() ? ` (${info.license.trim()})` : '';
-  const size = info.size_hint?.trim() ? ` About ${info.size_hint.trim()}.` : '';
-  return `Potato Workspace will download ${info.name} ${info.version}${by ? ` by ${by}` : ''}${license} from the ${RUN_WAYS.registryName} and run it for chat.${size}`;
+  const size = info.size_hint?.trim() ? ` ${t('addChat.registrySize', { size: info.size_hint.trim() })}` : '';
+  const what = `${info.name} ${info.version}`;
+  return `${t('addChat.registry', { what: `${by ? t('addChat.registryBy', { what, authors: by }) : what}${license}` })}${size}`;
 }
 
 /** The `[acp]` table the person confirmed. */
@@ -451,6 +454,8 @@ export interface AcpChatApi {
   overlayResolve?: (agent: string) => Promise<OverlayResolve>;
   /** Download and set up the registry's adapter. Refused unless `confirmed`; resolves when it is installed, rejects with the reason. */
   overlayInstall?: (agent: string, option: OverlayInstallOption, confirmed: boolean) => Promise<unknown>;
+  /** Stop a running `overlayInstall` for this agent; that call then rejects and nothing was added. */
+  overlayCancel?: (agent: string) => Promise<void>;
   /** Each key a reviewed adapter asks for: names, labels and whether a value is saved. Never a value. */
   adapterKeyStatus?: (adapterId: string) => Promise<AdapterKeyStatus[]>;
   /** Save one key of a reviewed adapter. The value is sent once and never returned. */
@@ -521,6 +526,9 @@ export function acpChatApi(host: Host): AcpChatApi {
   overlayDetect: (agent) => call<OverlayDetect>('acp_overlay_detect', { agent }),
   overlayResolve: async (agent) => ({ ok: true, options: normalizeOptions(await call<OverlayResolve>('acp_overlay_resolve', { agent })) }),
   overlayInstall: (agent, option, confirmed) => call<unknown>('acp_overlay_install', { agent, option, confirmed }),
+  overlayCancel: async (agent) => {
+    await call<unknown>('acp_overlay_cancel', { agent });
+  },
   adapterKeyStatus: (adapterId) => call<AdapterKeyStatus[]>('acp_adapter_key_status', { adapterId }),
   adapterKeySet: (adapterId, env, value) => call<void>('acp_adapter_key_set', { adapterId, env, value }),
   overlayProgress: async (agent, cb) => {

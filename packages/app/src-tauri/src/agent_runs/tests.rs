@@ -12,8 +12,6 @@ mod fixtures;
 mod guarantees;
 mod followups;
 mod interrupt;
-mod native_completion;
-mod native_stop;
 mod receipts;
 mod request_fields;
 mod steering;

@@ -86,6 +86,18 @@ fn force_yes_is_off_by_default_and_a_question_waits_for_the_person() {
 }
 
 #[test]
+fn only_an_ask_with_a_card_waits_on_somebody() {
+    let rig = Rig::new("", |_| {});
+    rig.chat.send("permwith execute cmd:git status").unwrap();
+    assert!(rig.asked());
+    let mut snapshot = rig.chat.session().snapshot();
+    assert!(rig.chat.waits_on_somebody(&snapshot), "the person has a card for it");
+    // As seen in the moment before the app answers it itself: an ask that never got a card.
+    snapshot.permission_waits[0].ask_id += 1000;
+    assert!(!rig.chat.waits_on_somebody(&snapshot));
+}
+
+#[test]
 fn force_yes_answers_a_low_risk_question_logs_it_and_leaves_a_quiet_line() {
     let rig = Rig::new("", |_| {});
     rig.chat.set_force_yes(true);

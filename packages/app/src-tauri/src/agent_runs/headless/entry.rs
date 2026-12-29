@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 /// Validates `allow_shell` against the backend. Returns whether the flag needs to be applied to
 /// the launch (headless Cursor: `--force`); `false` means shell is already permitted and the flag
-/// is an accepted no-op (OpenCode native runs bash by default).
+/// is an accepted no-op.
 pub(crate) fn allow_shell_applies(
     supported: &RunOptionSupport,
     agent_type: &str,
@@ -26,7 +26,7 @@ pub(crate) fn allow_shell_applies(
     if !supported.allow_shell {
         return Err(OperationError::new(
             "INVALID_ARGUMENT",
-            format!("allow_shell is not supported by {agent_type}: it is only needed for headless cursor_agent; OpenCode native already runs shell commands"),
+            format!("allow_shell is not supported by {agent_type}: it is only needed for headless cursor_agent"),
             false,
         ));
     }
@@ -85,9 +85,6 @@ pub fn run_agent(
     app: tauri::AppHandle,
     session_id: Option<String>,
 ) -> Result<AgentRunView, OperationError> {
-    if request.agent_type == "opencode_native" {
-        request.headless = false;
-    }
     if request.task.trim().is_empty() {
         return Err(crate::agent_runs::task_required_error());
     }
@@ -489,7 +486,7 @@ pub fn run_agent(
     // A model named for a terminal that is already running cannot reach it: say so, never let it read as applied.
     if !request.model_from_helper_default && !request.headless && request.pane_id.is_some() {
         let running = previous.as_ref().and_then(|p| p.worker.requested_model.as_deref());
-        worker.model_note = persist::model_not_applied(&agent_type, request.model.as_deref(), running).or(worker.model_note);
+        worker.model_note = persist::model_not_applied(request.model.as_deref(), running).or(worker.model_note);
     }
     if request.kept_open_by_setting && !request.headless && request.turn_index == 0 {
         worker.kept_open_note = Some(crate::agent_run_mode::KEPT_OPEN_NOTE.to_string());

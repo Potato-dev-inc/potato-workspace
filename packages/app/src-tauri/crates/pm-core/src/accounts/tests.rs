@@ -54,7 +54,7 @@ fn only_agents_whose_profile_declares_a_scheme_get_accounts() {
     assert!(store.add("codex", "a", None).is_ok());
     assert!(store.add("opencode", "a", None).is_ok());
     // no verified env var for these: left out on purpose (docs/features/account-profiles.md)
-    for agent in ["opencode_native", "cursor_agent", "cmd"] {
+    for agent in ["cursor_agent", "cmd"] {
         let err = store.add(agent, "a", None).unwrap_err();
         assert!(err.contains("does not support accounts") || err.contains("unknown agent"), "{agent}: {err}");
     }
@@ -154,7 +154,7 @@ fn a_leading_tilde_in_a_custom_home_is_expanded_first() {
 
 #[test]
 fn a_run_naming_an_unsupported_agent_or_unknown_account_is_refused_before_spawning() {
-    assert!(validate_for_run("opencode_native", "acc_x").unwrap_err().contains("does not support accounts"));
+    assert!(validate_for_run("cursor_agent", "acc_x").unwrap_err().contains("does not support accounts"));
     assert!(validate_for_run("claude", "acc_does_not_exist").unwrap_err().contains("unknown account"));
     assert!(validate_for_run("no_such_agent", "acc_x").unwrap_err().contains("unknown agent"));
 }

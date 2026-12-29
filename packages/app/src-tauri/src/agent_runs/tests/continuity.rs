@@ -174,10 +174,10 @@ fn inspect_reflects_default_context_packet_policy() {
 }
 
 #[test]
-fn native_session_followup_reports_resume_continuity() {
+fn a_resumable_session_followup_reports_resume_continuity() {
     let rendered = crate::agent_runs::persist::render_turn_prompt(
         crate::agent_runs::persist::TurnPromptArgs {
-            agent_type: "opencode_native",
+            agent_type: "opencode",
             policy: ContextPolicy::Packet,
             task: "continue",
             scope: None,
@@ -276,7 +276,7 @@ fn session_reset_is_visible_and_blocks_resume() {
     let native = running_turn(
         &project_path,
         "native",
-        "opencode_native",
+        "opencode",
         Some("pane-native"),
         true,
     );
@@ -330,7 +330,7 @@ fn session_reset_is_visible_and_blocks_resume() {
     assert_eq!(inspected["provider_session_id"], "ses-new");
     let rendered = crate::agent_runs::persist::render_turn_prompt(
         crate::agent_runs::persist::TurnPromptArgs {
-            agent_type: "opencode_native",
+            agent_type: "opencode",
             policy: ContextPolicy::Packet,
             task: "continue",
             scope: None,

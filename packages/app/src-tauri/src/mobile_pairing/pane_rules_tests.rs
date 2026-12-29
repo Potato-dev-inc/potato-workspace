@@ -38,12 +38,10 @@ fn set(pane: &str, remote: bool, level: Level) {
     pane_rules::set(pane, PaneRule { remote, level }).unwrap();
 }
 
-const ANSWER: [&str; 5] = ["opencode", "permissions", "x", "reply", ""];
-
-fn answer_route(pane: &str) -> Vec<&str> {
-    let mut route = vec!["panes", pane];
-    route.extend_from_slice(&ANSWER[..4]);
-    route
+/// An answer route names a card, not a pane: the phone's own caps are checked on the route, the agent's rule where the
+/// card's pane is known (`attention::answer`).
+fn may_answer(headers: &str, pane: &str) -> bool {
+    status(headers, "POST", &["attention", "a1", "answer"]) == 200 && !pane_rules::refuses(pane, Cap::Answer)
 }
 
 #[test]
@@ -52,13 +50,13 @@ fn a_switched_off_agent_refuses_read_answer_and_input_from_a_phone() {
     let pane = "rule-off-1";
     // Before: the phone does all three.
     assert_eq!(status(&headers, "GET", &["panes", pane, "chat"]), 200);
-    assert_eq!(status(&headers, "POST", &answer_route(pane)), 200);
+    assert!(may_answer(&headers, pane));
     assert_eq!(status(&headers, "POST", &["panes", pane, "input"]), 200);
 
     set(pane, false, Level::Full);
     assert_eq!(status(&headers, "GET", &["panes", pane, "chat"]), 403, "read");
     assert_eq!(status(&headers, "GET", &["panes", pane, "messages"]), 403, "read messages");
-    assert_eq!(status(&headers, "POST", &answer_route(pane)), 403, "answer");
+    assert!(!may_answer(&headers, pane));
     assert_eq!(status(&headers, "POST", &["panes", pane, "input"]), 403, "input");
     assert_eq!(status(&headers, "POST", &["panes", pane, "key"]), 403, "keys");
     assert_eq!(status(&headers, "POST", &["panes", pane, "close"]), 403, "control");
@@ -81,14 +79,14 @@ fn the_level_for_an_agent_is_capped_by_the_phones_own_level() {
     let full = phone(Caps::all());
     set(pane, true, Level::Watch);
     assert_eq!(status(&full, "GET", &["panes", pane, "chat"]), 200);
-    assert_eq!(status(&full, "POST", &answer_route(pane)), 403);
+    assert!(!may_answer(&full, pane));
     assert_eq!(status(&full, "POST", &["panes", pane, "input"]), 403);
     let (_, body) = authorize_caller(&full, true, &["panes", pane, "input"], "POST").unwrap_err();
     assert_eq!(body["code"], "PANE_LEVEL");
 
     // Watch and answer: no typing.
     set(pane, true, Level::Answer);
-    assert_eq!(status(&full, "POST", &answer_route(pane)), 200);
+    assert!(may_answer(&full, pane));
     assert_eq!(status(&full, "POST", &["panes", pane, "input"]), 403);
 
     // A watch-only phone is never raised by a Full agent.
@@ -96,7 +94,7 @@ fn the_level_for_an_agent_is_capped_by_the_phones_own_level() {
     set(pane, true, Level::Full);
     assert_eq!(status(&watcher, "GET", &["panes", pane, "chat"]), 200);
     assert_eq!(status(&watcher, "POST", &["panes", pane, "input"]), 403);
-    assert_eq!(status(&watcher, "POST", &answer_route(pane)), 403);
+    assert!(!may_answer(&watcher, pane));
 }
 
 #[test]
@@ -235,7 +233,7 @@ fn a_grant_never_raises_above_the_phones_own_level() {
     let watcher = phone(Caps::none().with(Cap::Watch, true));
     assert_eq!(status(&watcher, "GET", &["panes", pane, "chat"]), 200);
     assert_eq!(status(&watcher, "POST", &["panes", pane, "input"]), 403);
-    assert_eq!(status(&watcher, "POST", &answer_route(pane)), 403);
+    assert!(!may_answer(&watcher, pane));
     // A full phone does get typing while the grant runs.
     let full = phone(Caps::all());
     assert_eq!(status(&full, "POST", &["panes", pane, "input"]), 200);

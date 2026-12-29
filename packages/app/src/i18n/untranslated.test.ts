@@ -26,4 +26,8 @@ describe('zh-TW leftovers', () => {
     // The always-on companion is "助理" on its own, on purpose.
     expect(bad.map(([key]) => key).filter((key) => !key.startsWith('companion.'))).toEqual([]);
   });
+
+  it('says 對話 for a chat with an agent (聊天 only for people: friends and the team chat room)', () => {
+    expect(Object.entries(zhTW).filter(([, text]) => /聊天(?!室)/.test(String(text)) && !String(text).includes('朋友')).map(([key]) => key)).toEqual([]);
+  });
 });

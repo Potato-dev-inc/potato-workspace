@@ -43,6 +43,8 @@ export const T = {
   get agentsMore() { return t('firstRun.agentsMore'); },
   get agentsWarm() { return t('firstRun.agentsWarm'); },
   agentsReady: (n: number) => t('firstRun.agentsReady', { count: n }),
+  /** Some of them were not checked yet, so they are not called ready. */
+  agentsFound: (n: number) => t('firstRun.agentsFoundN', { count: n }),
   get agentsNone() { return t('firstRun.agentsNone'); },
   get howDoYouWork() { return t('firstRun.howDoYouWork'); },
   get howHint() { return t('firstRun.howHint'); },
@@ -213,6 +215,8 @@ export function ownStrings(): string[] {
     T.stepOf(2, 5),
     T.agentsReady(1),
     T.agentsReady(3),
+    T.agentsFound(1),
+    T.agentsFound(3),
     T.gitFiles(1),
     T.gitFiles(12),
     T.taskWorking('Claude'),

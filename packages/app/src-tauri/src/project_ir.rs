@@ -54,11 +54,11 @@ pub fn ir_dir(project_root: &Path) -> PathBuf {
 pub fn indexer_command(custom_path: Option<&str>) -> String {
     let raw = custom_path.map(str::trim).filter(|value| !value.is_empty());
     if raw.is_some_and(|value| LIBRARIAN_OPENCODE_MODES.contains(&value)) {
-        return "read_librarian_prompt → write_terminal_input on opencode_native".into();
+        return "read_librarian_prompt → write_terminal_input on opencode".into();
     }
     let script = raw.unwrap_or("opencode");
     if LIBRARIAN_OPENCODE_MODES.contains(&script) {
-        return "read_librarian_prompt → write_terminal_input on opencode_native".into();
+        return "read_librarian_prompt → write_terminal_input on opencode".into();
     }
     if script == DEFAULT_INDEXER_REL || script.ends_with("project-indexer.py") {
         return format!("python {DEFAULT_INDEXER_REL}");

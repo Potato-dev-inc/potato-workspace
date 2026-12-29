@@ -129,31 +129,6 @@ pub fn context_profile(id: &str) -> Option<AgentContextProfile> {
                 "compare output",
             ],
         },
-        "opencode_native" => Static {
-            label: "OpenCode (API)",
-            default_model: None,
-            model_detection: ModelDetection::Configuration,
-            smartness: 8,
-            strengths: &[
-                AgentCapability::Implementation,
-                AgentCapability::TerminalOps,
-                AgentCapability::Debugging,
-            ],
-            context_notes: &[
-                "Runs opencode serve locally; orchestrator input uses prompt_async instead of PTY typing.",
-                "The attach TUI is for visibility; bridge/MCP writes target the API session.",
-            ],
-            best_for: &[
-                "orchestrated workers",
-                "API-driven prompts",
-                "parallel OpenCode sessions",
-            ],
-            planned_sidebar_actions: &[
-                "delegate via API",
-                "inspect session health",
-                "reply to permission prompts",
-            ],
-        },
         "cmd" => Static {
             label: "Command Prompt",
             default_model: None,

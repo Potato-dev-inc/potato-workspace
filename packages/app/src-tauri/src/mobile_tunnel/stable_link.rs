@@ -138,6 +138,15 @@ pub fn interpret_register_body(http_status: Option<u16>, body: &str, transport_e
     }
 }
 
+/// A relay put online a moment ago answers "not found" until Cloudflare has it everywhere (about a minute). So the first tries take
+/// that as "not yet" and go on; only later is it the last word.
+pub fn while_new(attempt: u32, outcome: Outcome) -> Outcome {
+    match outcome {
+        Outcome::WorkerGone | Outcome::WorkerTooOld if attempt <= 6 => Outcome::Retry("The link does not answer yet. A new one can need a minute.".into()),
+        outcome => outcome,
+    }
+}
+
 /// Seconds to wait after the `attempt`-th failed try (0 = the first): 2, 4, 8 ... 60.
 pub fn backoff(attempt: u32) -> Duration {
     let secs = FIRST_WAIT_SECS.saturating_mul(1u64 << attempt.min(6));
@@ -521,6 +530,16 @@ mod tests {
         let secs: Vec<u64> = (0..9).map(|n| backoff(n).as_secs()).collect();
         assert_eq!(secs, [2, 4, 8, 16, 32, 60, 60, 60, 60]);
         assert_eq!(backoff(u32::MAX).as_secs(), 60);
+    }
+
+    #[test]
+    fn a_new_relay_that_is_not_found_yet_is_asked_again() {
+        for not_found in [Outcome::WorkerGone, Outcome::WorkerTooOld] {
+            assert!(!while_new(1, not_found.clone()).is_final());
+            assert_eq!(while_new(7, not_found.clone()), not_found);
+        }
+        assert_eq!(while_new(1, Outcome::SecretMismatch), Outcome::SecretMismatch);
+        assert_eq!(while_new(1, Outcome::Linked), Outcome::Linked);
     }
 
     #[test]

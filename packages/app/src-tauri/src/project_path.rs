@@ -132,7 +132,8 @@ pub fn workspace_covers(supplied: &Path, worker: &Path) -> bool {
     supplied == worker || worker.starts_with(&(supplied.clone() + "/"))
 }
 
-pub use pm_core::project_path::resolve_spawn_cwd;
+#[cfg(test)]
+pub(crate) use pm_core::project_path::resolve_spawn_cwd;
 
 /// The folder `set_project_path` accepts: a full path to a folder that exists. Plain words for each way it can fail.
 pub fn checked_project_folder(raw: &str) -> Result<PathBuf, String> {

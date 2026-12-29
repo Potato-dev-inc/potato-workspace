@@ -23,16 +23,6 @@ export type RunStoreCheck = (
 
 const STEP_ORDER: StepId[] = ['help', 'capture', 'draft', 'check', 'fix', 'visible', 'live'];
 
-const STEP_LABEL: Record<StepId, string> = {
-  help: 'Read the help',
-  capture: 'Watch it work',
-  draft: 'Draft',
-  check: 'Check',
-  fix: 'Fix',
-  visible: 'Visible test',
-  live: 'One-task test',
-};
-
 type View =
   | { phase: 'ready' }
   | { phase: 'running' }
@@ -59,23 +49,23 @@ function latest(events: ProgressEvent[], step: StepId): ProgressEvent | undefine
 }
 
 function statusWord(e: ProgressEvent): string {
-  return e.status === 'running' ? 'Working...' : e.status === 'done' ? 'Done' : 'Needs another try';
+  return t(e.status === 'running' ? 'storeCheck.working' : e.status === 'done' ? 'storeCheck.done' : 'storeCheck.again');
 }
 
 function errorText(e: unknown): string {
   if (typeof e === 'string' && e) return e;
   if (e instanceof Error && e.message) return e.message;
-  return 'The check could not finish.';
+  return t('storeCheck.failed');
 }
 
 function ProgressRows({ events }: { events: ProgressEvent[] }) {
   const rows = STEP_ORDER.map((step) => ({ step, event: latest(events, step) })).filter((r) => r.event);
   if (rows.length === 0) return null;
   return (
-    <ul aria-label="Progress" data-testid="store-check-progress" className="ck-sub">
+    <ul aria-label={t('storeCheck.progress')} data-testid="store-check-progress" className="ck-sub">
       {rows.map(({ step, event }) => (
         <li key={step} data-step={step} data-status={event!.status}>
-          {STEP_LABEL[step]}: {statusWord(event!)}
+          {t(`storeCheck.step.${step}`)}: {statusWord(event!)}
           {event!.detail && event!.status === 'failed' ? ` - ${event!.detail}` : ''}
         </li>
       ))}
@@ -135,34 +125,33 @@ export function StoreCheck({ id, label, installedVersion, runCheck, onOpenAgent,
   return (
     <Sheet labelledBy="ck-store-check-t" onClose={busy ? undefined : onClose}>
       <h2 className="ck-section" id="ck-store-check-t">
-        Check {label}
+        {t('storeCheck.title', { name: label })}
       </h2>
 
       {view.phase === 'ready' && (
         <>
           <p className="ck-sub">
-            Potato Workspace starts {label} in its own pane, in a new temporary folder kept apart from your projects. It reads
-            the answers from the screen.
+            {t('storeCheck.about', { name: label })}
           </p>
           <p className="ck-sub">{t('r21.sw.whatWillRun')}</p>
           <ul className="ck-sub" data-testid="store-check-runs">
             <li>
-              {label}, {installedVersion ? `version ${installedVersion}` : 'the program found on this PC'}.
+              {installedVersion ? t('storeCheck.version', { name: label, version: installedVersion }) : t('storeCheck.found', { name: label })}
             </li>
             <li>{t('r21.sw.aFewShortTest')}</li>
             <li>{t('r21.sw.onlyTrustAndAllow')}</li>
             <li>{t('r21.sw.noFileIsKept')}</li>
           </ul>
           <p className="ck-sub" data-testid="store-check-cost">
-            A check uses real agent turns from your own plan. It uses about 4 small messages on your own account.
+            {t('storeCheck.cost')}
           </p>
-          <p className="ck-sub">A sign-in screen stops the check. Sign in in the agent's own pane, then press Retry.</p>
+          <p className="ck-sub">{t('storeCheck.signInStops')}</p>
         </>
       )}
 
       {busy && (
         <p className="ck-sub">
-          <DotSpinner status="running" label={`Checking ${label}`} /> Checking {label}. Potato Workspace works in its own pane.
+          <DotSpinner status="running" label={t('storeCheck.checking', { name: label })} /> {t('storeCheck.checkingIn', { name: label })}
         </p>
       )}
 
@@ -171,7 +160,7 @@ export function StoreCheck({ id, label, installedVersion, runCheck, onOpenAgent,
       {result?.status === 'done' && (
         <>
           <p className="ck-section" data-testid="store-check-result">
-            {result.passed} of {result.total} checks passed on version {result.version}.
+            {t('storeCheck.result', { passed: result.passed, total: result.total, version: result.version })}
           </p>
           {result.note && <p className="ck-sub">{result.note}</p>}
           <p className="ck-sub">{t('r21.sw.nothingWasAddedOr')}</p>
@@ -179,7 +168,7 @@ export function StoreCheck({ id, label, installedVersion, runCheck, onOpenAgent,
       )}
       {result?.status === 'sign_in' && (
         <p className="ck-sub" data-testid="store-check-sign-in">
-          {result.message || `Sign in to ${label} in its own pane, then press Retry.`}
+          {result.message || t('storeCheck.signIn', { name: label })}
         </p>
       )}
       {result?.status === 'stopped' && <p className="ck-sub">{result.message}</p>}
@@ -190,43 +179,43 @@ export function StoreCheck({ id, label, installedVersion, runCheck, onOpenAgent,
         {view.phase === 'ready' && (
           <>
             <button type="button" className="ck-btn ck-btn--secondary" autoFocus onClick={onClose}>
-              Cancel
+              {t('agentDetail.cancel')}
             </button>
             <button type="button" className="ck-btn ck-btn--primary" onClick={start}>
-              Start
+              {t('storeCheck.start')}
             </button>
           </>
         )}
         {view.phase === 'running' && (
           <button type="button" className="ck-btn ck-btn--secondary" onClick={stop}>
-            Stop
+            {t('storeCheck.stop')}
           </button>
         )}
         {view.phase === 'stopping' && (
           <button type="button" className="ck-btn ck-btn--secondary" disabled>
-            Stopping...
+            {t('storeCheck.stopping')}
           </button>
         )}
         {result?.status === 'sign_in' && (
           <>
             <button type="button" className="ck-btn ck-btn--secondary" onClick={onClose}>
-              Close
+              {t('agentDetail.close')}
             </button>
             <button type="button" className="ck-btn ck-btn--secondary" onClick={start}>
-              Retry
+              {t('storeCheck.retry')}
             </button>
             <button type="button" className="ck-btn ck-btn--primary" onClick={() => onOpenAgent(id)}>
-              Open agent
+              {t('storeCheck.openAgent')}
             </button>
           </>
         )}
         {(view.phase === 'result' && result?.status !== 'sign_in') || view.phase === 'error' || view.phase === 'cancelled' ? (
           <>
             <button type="button" className="ck-btn ck-btn--secondary" onClick={onClose}>
-              Close
+              {t('agentDetail.close')}
             </button>
             <button type="button" className="ck-btn ck-btn--primary" onClick={start}>
-              {result?.status === 'done' ? 'Check again' : 'Retry'}
+              {t(result?.status === 'done' ? 'storeCheck.checkAgain' : 'storeCheck.retry')}
             </button>
           </>
         ) : null}

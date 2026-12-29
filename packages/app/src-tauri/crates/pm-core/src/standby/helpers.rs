@@ -37,6 +37,7 @@ pub enum AfterTask {
 pub struct StandbyHelper {
     pub id: String,
     pub name: String,
+    #[serde(deserialize_with = "crate::tui::de_agent_id")]
     pub agent: String,
     #[serde(default)]
     pub model: Option<String>,
@@ -61,6 +62,7 @@ pub struct StandbyHelper {
 #[serde(default)]
 pub struct NewHelper {
     pub name: String,
+    #[serde(deserialize_with = "crate::tui::de_agent_id")]
     pub agent: String,
     pub model: Option<String>,
     pub project: String,

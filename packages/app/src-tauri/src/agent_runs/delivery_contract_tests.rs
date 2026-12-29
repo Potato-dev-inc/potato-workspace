@@ -72,36 +72,6 @@ fn running_pane_turn(
 }
 
 #[test]
-fn opencode_live_steering_receipt_says_applied() {
-    let project = TempProject::new("oc-live");
-    let running = running_pane_turn(&project.0, "oc", "opencode_native", Some("ses-live"));
-    let receipt = messaging::send_message(
-        &project.0,
-        "oc",
-        "use the other file",
-        &running,
-        DeliveryMode::LiveOrQueue,
-        Some("oc-1"),
-    )
-    .unwrap();
-    assert_eq!(receipt.disposition, Disposition::Accepted);
-    let value = messaging::receipt_value(&receipt);
-    assert_eq!(value["applied"], true);
-    assert_eq!(value["disposition"], "accepted");
-    // A strict live request is applied just the same.
-    let strict = messaging::send_message(
-        &project.0,
-        "oc",
-        "and rename it",
-        &running,
-        DeliveryMode::Live,
-        Some("oc-2"),
-    )
-    .unwrap();
-    assert_eq!(messaging::receipt_value(&strict)["applied"], true);
-}
-
-#[test]
 fn cursor_pane_send_message_is_not_applied_and_cannot_change_the_running_turn() {
     let project = TempProject::new("cursor-pane");
     let running = running_pane_turn(&project.0, "cur", "cursor_agent", Some("chat-1"));

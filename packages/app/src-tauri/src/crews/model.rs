@@ -113,7 +113,7 @@ pub struct Role {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub id: String,
     pub name: String,
-    #[serde(alias = "agent")]
+    #[serde(alias = "agent", deserialize_with = "crate::tui::de_agent_id")]
     pub agent_type: String,
     /// The job text (`job` is accepted too).
     #[serde(alias = "job")]

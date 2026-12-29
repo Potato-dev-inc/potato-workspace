@@ -204,7 +204,7 @@ fn the_model_list_needs_control_not_just_watch() {
 
 #[test]
 fn the_model_list_is_the_desktop_answer_for_a_known_agent_and_a_404_for_an_unknown_one() {
-    let (code, body) = super::models_reply("claude", crate::commands::model_options_for).expect("known agent");
+    let (code, body) = super::models_reply("claude", |id| crate::commands::model_options_for(id, None)).expect("known agent");
     assert_eq!(code, 200);
     assert!(body["models"].as_array().unwrap().iter().any(|m| m == "sonnet"));
     assert_eq!(body["live_failed"], json!(false));

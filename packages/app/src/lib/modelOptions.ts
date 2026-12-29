@@ -38,7 +38,8 @@ export interface LiveModel {
 export type ModelListState = { status: 'loading' } | { status: 'ready'; options: ModelOptions } | { status: 'failed' };
 
 export interface ModelOptionsApi {
-  get: (agentId: string) => Promise<ModelOptions>;
+  /** `folder`: the project the agent would start in (a project can add models of its own). */
+  get: (agentId: string, folder?: string | null) => Promise<ModelOptions>;
 }
 
 interface Wire {
@@ -126,11 +127,11 @@ export function clearModelOptionsCache(): void {
 }
 
 export const tauriModelOptionsApi: ModelOptionsApi = {
-  get: (agentId) => {
-    const key = agentId.toLowerCase();
+  get: (agentId, folder) => {
+    const key = `${agentId.toLowerCase()}|${folder ?? ''}`;
     let entry = cache.get(key);
     if (!entry || Date.now() - entry.at > FRESH_MS) {
-      const hit = invoke<Wire>('agent_model_options', { agentId }).then(optionsFromWire).then((o) => {
+      const hit = invoke<Wire>('agent_model_options', { agentId, ...(folder ? { folder } : {}) }).then(optionsFromWire).then((o) => {
         writeCachedOptions(agentId, o);
         return o;
       });
@@ -152,7 +153,7 @@ const askedAgain = new Set<string>();
 const AGAIN_MS = 6_000;
 
 /** The list for one agent: loading, then ready or failed. A new agent starts loading again. */
-export function useModelOptions(agentId: string | null, api: ModelOptionsApi = tauriModelOptionsApi, useCache = true): ModelListState {
+export function useModelOptions(agentId: string | null, api: ModelOptionsApi = tauriModelOptionsApi, useCache = true, folder: string | null = null): ModelListState {
   const [state, setState] = useState<{ agentId: string | null; value: ModelListState }>({ agentId: null, value: { status: 'loading' } });
   // While the answer loads, the last list this agent sent (kept on this computer) is shown.
   // (Another PC's list never falls back to this PC's saved one: `useCache` is false there.)
@@ -163,7 +164,7 @@ export function useModelOptions(agentId: string | null, api: ModelOptionsApi = t
     let timer: ReturnType<typeof setTimeout> | undefined;
     const ask = (again: boolean) =>
       api
-        .get(agentId)
+        .get(agentId, folder)
         .then((options) => {
           if (!live) return;
           setState({ agentId, value: { status: 'ready', options } });
@@ -181,7 +182,7 @@ export function useModelOptions(agentId: string | null, api: ModelOptionsApi = t
       live = false;
       if (timer) clearTimeout(timer);
     };
-  }, [agentId, api]);
+  }, [agentId, api, folder]);
   if (agentId && state.agentId === agentId) return state.value.status === 'failed' && cached ? { status: 'ready', options: cached } : state.value;
   return cached ? { status: 'ready', options: cached } : { status: 'loading' };
 }

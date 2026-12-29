@@ -192,7 +192,7 @@ mod tests {
     #[test]
     fn picks_first_installed_read_only_backend_and_never_opencode() {
         let order = crate::tui::read_only_backends();
-        assert!(!order.contains(&"opencode") && !order.contains(&"opencode_native"));
+        assert!(!order.contains(&"opencode"));
         assert_eq!(select_backend(None, &|_| true).unwrap(), order[0]);
         // Only the last one is installed.
         let last = *order.last().unwrap();

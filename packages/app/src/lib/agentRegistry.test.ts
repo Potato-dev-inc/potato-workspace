@@ -24,7 +24,6 @@ const NINE = [
   'claude',
   'codex',
   'opencode',
-  'opencode_native',
   'cursor_agent',
   'cursor',
   'cmd',
@@ -50,7 +49,7 @@ describe('agentRegistry', () => {
     const listing = fallbackListing();
     expect(listing.source).toBe('fallback');
     expect(listing.agents.map((agent) => agent.id)).toEqual(NINE);
-    expect(listing.dispatchable_ids).toEqual(['claude', 'codex', 'opencode', 'opencode_native', 'cursor_agent']);
+    expect(listing.dispatchable_ids).toEqual(['claude', 'codex', 'opencode', 'cursor_agent']);
     expect(listing.agents.find((agent) => agent.id === 'claude')?.label).toBe('Claude');
   });
 
@@ -67,7 +66,7 @@ describe('agentRegistry', () => {
     const listing = await listAgentRegistry();
     expect(invoke).not.toHaveBeenCalled();
     expect(listing.source).toBe('fallback');
-    expect(listing.agents).toHaveLength(9);
+    expect(listing.agents).toHaveLength(8);
   });
 
   it('uses the registry listing when the command answers, and caches it', async () => {
@@ -93,12 +92,12 @@ describe('agentRegistry', () => {
 describe('spawn menu entries (launchMenuEntries)', () => {
   beforeEach(() => resetAgentRegistryCache());
 
-  it('renders the unchanged launch entries from the compiled fallback (nine agents registered)', async () => {
+  it('renders the unchanged launch entries from the compiled fallback (eight agents registered)', async () => {
     const listing = fallbackListing();
-    expect(listing.agents).toHaveLength(9);
+    expect(listing.agents).toHaveLength(8);
     const entries = launchMenuEntries(listing);
-    expect(entries.map((e) => e.type)).toEqual(['opencode_native', 'powershell']);
-    expect(entries.map((e) => e.label)).toEqual(['OpenCode (API)', 'PowerShell']);
+    expect(entries.map((e) => e.type)).toEqual(['opencode', 'powershell']);
+    expect(entries.map((e) => e.label)).toEqual(['OpenCode', 'PowerShell']);
   });
 
   it('lists visible agents clickable and headless-only agents disabled with a reason; marks experimental', () => {
@@ -107,12 +106,12 @@ describe('spawn menu entries (launchMenuEntries)', () => {
     const kiro = { ...base.agents[0], id: 'kiro', label: 'Kiro', source: 'user', modes: { headless: true, visible: false } };
     const gen = { ...base.agents[0], id: 'mycoder', label: 'mycoder', source: 'user', experimental: true };
     const entries = launchMenuEntries({ ...base, agents: [...base.agents, kilo, kiro, gen], source: 'registry' });
-    expect(entries.map((e) => e.type)).toEqual(['opencode_native', 'powershell', 'kilo', 'kiro', 'mycoder']);
+    expect(entries.map((e) => e.type)).toEqual(['opencode', 'powershell', 'kilo', 'kiro', 'mycoder']);
     expect(entries[2].disabled).toBeUndefined();
     expect(entries[3]).toMatchObject({ label: 'Kiro', disabled: true, disabledReason: HEADLESS_ONLY_REASON });
     expect(HEADLESS_ONLY_REASON).toMatch(/Headless only/);
     expect(entries[4].experimental).toBe(true);
-    expect(openableLaunchEntries(entries).map((e) => e.type)).toEqual(['opencode_native', 'powershell', 'kilo', 'mycoder']);
+    expect(openableLaunchEntries(entries).map((e) => e.type)).toEqual(['opencode', 'powershell', 'kilo', 'mycoder']);
   });
 
   it('paneMenuEntries lists every built-in code agent like the tray, headless-only ones disabled', () => {

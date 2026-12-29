@@ -14,7 +14,9 @@ import { useAcpAddons } from '../../../hooks/useAcpAddons';
 import { useDismissable } from '../../../hooks/useDismissable';
 import { Menu as SharedMenu, Popover, useLayerHost } from '../../common/Floating';
 import { AddonPrompt } from '../../acp/AddonPrompt';
-import { SignInCard } from '../../acp/SignInCard';
+import { SignInFixCard } from '../../acp/SignInFixCard';
+import { desktopAgentSignIn, signedInNow } from '../../../lib/agentSignIn';
+import type { ChatSignIn } from '../../../lib/chatMore';
 import { useFarPlan, type FarPlanOf } from './useFarPlan';
 import { useCopyOffered } from '../../../lib/copyOffer';
 import { lastRealFolder, projectOfCwd, readStoredCopyPreference, supportsCopies, supportsChatCopy, isPlainCopyFolder, writeCopyPreference, copyDefault } from '../../../lib/ship-model';
@@ -108,35 +110,12 @@ function rememberRunAs(mode: RunAs): void {
   }
 }
 
-// The page leaves for the sign-in terminal and comes back: what was typed and chosen is kept for that one trip.
-const SIGNIN_KEY = 'pm.newagent.signin';
-
-interface SignInTrip {
-  pickKey: string;
-  folder?: { path: string; name: string };
-  prompt: string;
-}
-
-function saveTrip(trip: SignInTrip): void {
-  try {
-    sessionStorage.setItem(SIGNIN_KEY, JSON.stringify(trip));
-  } catch {
-    /* storage can be blocked: the text is just not kept */
-  }
-}
-function takeTrip(): SignInTrip | null {
-  try {
-    const raw = sessionStorage.getItem(SIGNIN_KEY);
-    if (!raw) return null;
-    sessionStorage.removeItem(SIGNIN_KEY);
-    const trip = JSON.parse(raw) as Partial<SignInTrip>;
-    if (typeof trip.pickKey !== 'string' || typeof trip.prompt !== 'string') return null;
-    const folder = trip.folder && typeof trip.folder.path === 'string' && typeof trip.folder.name === 'string' ? trip.folder : undefined;
-    return { pickKey: trip.pickKey, prompt: trip.prompt, folder };
-  } catch {
-    return null;
-  }
-}
+// What was typed and not started yet: kept while the app runs, so a look at another chat does not throw it away.
+let keptPrompt = '';
+/** Tests only: a fresh app. */
+export const forgetKeptPrompt = (): void => {
+  keptPrompt = '';
+};
 
 export interface PaneBrief {
   id: string;
@@ -234,8 +213,9 @@ export interface NewAgentPageProps {
   defaultsApi?: AgentDefaultsApi;
   /** The pins (Settings > Agents > Rules for agents): shown under the box, and a pinned model starts the agent. */
   rulesApi?: Pick<AgentRulesApi, 'effective'>;
-  /** Opens the agent's own terminal pane in `folder`, where the person signs in. Absent: the card only explains. */
-  onSignIn?: (agentId: string, folder?: string) => Promise<unknown> | void;
+  /** The agent's own sign-in in a hidden pane, and whether it is done (tests give fakes). */
+  signIn?: (agentId: string) => ChatSignIn;
+  checkSignIn?: (agentId: string) => Promise<void>;
   /** Hand the request to whoever starts agents. May resolve later; the page is busy until then. */
   onStart: (request: StartRequest) => Promise<unknown> | void;
   onOpenPane: (paneId: string) => void;
@@ -261,7 +241,7 @@ export interface NewAgentPageProps {
 
 type Menu = 'plus' | 'folder' | 'agent' | 'more' | null;
 
-export function NewAgentPage({ agents: agentsGiven, panes, needs, selectedCwd = null, project = null, runningFolders = [], api: apiGiven, closedChatsApi = tauriClosedChatsApi, addonApi: addonGiven, modelApi: modelGiven, defaultsApi: defaultsGiven, rulesApi: rulesGiven, onSignIn, onStart, onOpenPane, onSetUp, continueYesterday, leading = null, remote = null, devices = null, startFolder = null, place = null }: NewAgentPageProps) {
+export function NewAgentPage({ agents: agentsGiven, panes, needs, selectedCwd = null, project = null, runningFolders = [], api: apiGiven, closedChatsApi = tauriClosedChatsApi, addonApi: addonGiven, modelApi: modelGiven, defaultsApi: defaultsGiven, rulesApi: rulesGiven, signIn: makeSignIn = desktopAgentSignIn, checkSignIn = signedInNow, onStart, onOpenPane, onSetUp, continueYesterday, leading = null, remote = null, devices = null, startFolder = null, place = null }: NewAgentPageProps) {
   const t = useT();
   // What this page reads comes from the PC it is shown on (`useHost()`): this PC's own commands, or another PC's far call rows.
   const host = useHost();
@@ -273,7 +253,7 @@ export function NewAgentPage({ agents: agentsGiven, panes, needs, selectedCwd = 
   const modelApi = modelGiven ?? own?.modelApi ?? tauriModelOptionsApi;
   const defaultsApi = defaultsGiven ?? own?.defaultsApi ?? tauriAgentDefaultsApi;
   const rulesApi = rulesGiven ?? own?.rulesApi ?? tauriAgentRulesApi;
-  const [prompt, setPrompt] = useState('');
+  const [prompt, setPrompt] = useState(() => (remote ? '' : keptPrompt));
   const [pasteNote, setPasteNote] = useState<string | null>(null);
   const [exampleIdx, setExampleIdx] = useState(0);
   const [menu, setMenu] = useState<Menu>(null);
@@ -321,20 +301,11 @@ export function NewAgentPage({ agents: agentsGiven, panes, needs, selectedCwd = 
     };
   }, []);
 
-  // Back from the sign-in terminal: the message, agent and folder are as they were, and the card asks to try again.
-  useEffect(() => {
-    if (remote) return; // a sign-in trip back belongs to this PC's page
-    const trip = takeTrip();
-    if (!trip) return;
-    setPrompt(trip.prompt);
-    setPickKey(trip.pickKey);
-    setRunPick('chat');
-    if (trip.folder) setChosenFolder({ path: trip.folder.path, name: trip.folder.name });
-    setSignInFor(trip.pickKey.split(':')[0]);
-  }, []);
-
   // A task a teammate passed: "Start…" leaves its words here. They go in the box only. The person reads and presses Send.
   const [fromTask, setFromTask] = useState<string | null>(null);
+  useEffect(() => {
+    if (!remote && !fromTask) keptPrompt = prompt; // a teammate's task is taken once, never kept
+  }, [prompt, remote, fromTask]);
   useEffect(() => {
     if (remote) return; // a task a teammate passed is for this PC's page
     const d = takeNewAgentDraft();
@@ -403,10 +374,10 @@ export function NewAgentPage({ agents: agentsGiven, panes, needs, selectedCwd = 
     },
   });
 
-  // The sidebar's "+" on a project opens the page with that project: take it again when it changes.
+  // The sidebar's "+" on a project opens the page with that project: each press is a new object, so a second press on the same project counts too.
   useEffect(() => {
     if (project) setChosenFolder({ path: project.path, name: project.name });
-  }, [project?.path]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [project]);
 
   // ----- the folder: the person's pick, else the project passed in (same thing), else the last-used project, else the selected pane's project, else the newest recent one, else the default -----
   const usableLast = lastProject && lastProject.path !== goneFolder ? lastProject : null;
@@ -486,7 +457,7 @@ export function NewAgentPage({ agents: agentsGiven, panes, needs, selectedCwd = 
   const isolated = copyOffered && copyDefault(storedCopy) && canCopy;
 
   // ----- the model: the last pick per agent and sign-in (this page only), else the agent's Default model from Settings -----
-  const liveList = useModelOptions(choice?.agentId ?? null, modelApi, !remote);
+  const liveList = useModelOptions(choice?.agentId ?? null, modelApi, !remote, remote ? null : (folder?.path ?? null));
   // A terminal pane takes the launch flag's own names; only a chat is told the agent's live ids.
   const modelList: typeof liveList = runAs === 'terminal' && liveList.status === 'ready' ? { status: 'ready', options: presetOnly(liveList.options) } : liveList;
   const modelSlot = choice ? `${choice.agentId}|${choice.accountId ?? ''}` : '';
@@ -557,10 +528,17 @@ export function NewAgentPage({ agents: agentsGiven, panes, needs, selectedCwd = 
       </button>
   );
 
+  const signInDriver = useMemo(() => makeSignIn(signInFor ?? ''), [makeSignIn, signInFor]);
+
   const send = async () => {
     if (block || !choice) return;
     setError(null);
     setBusy(true);
+    // Started: the next New agent page is empty. Put back below when nothing started, also when the person left meanwhile.
+    if (!remote) keptPrompt = '';
+    const keepText = () => {
+      if (!remote) keptPrompt = prompt;
+    };
     if (!wf && !remote) remember(choice.key);
     try {
       // A workflow starts its front with the brief first, then what the person asked.
@@ -592,15 +570,19 @@ export function NewAgentPage({ agents: agentsGiven, panes, needs, selectedCwd = 
         if (why && alive.current) setError(t('newAgent.wf.hordeFailed', { why }));
       }
       // Chat could not start for a reason a card answers: the add-on is gone, or a sign-in is needed.
+      if (result === null || isStartBlock(result)) keepText();
       if (isStartBlock(result)) {
         if (alive.current) {
-          if (result.blocked === 'signin') setSignInFor(choice.agentId);
+          // Another PC's sign-in is not this PC's to do: say it in words there.
+          if (result.blocked === 'signin' && (remote || place)) setError(errorSentence(result.message));
+          else if (result.blocked === 'signin') setSignInFor(choice.agentId);
           else void addons.refresh();
         }
       } else if (alive.current) {
         setSignInFor(null);
       }
     } catch (e) {
+      keepText();
       if (alive.current) setError(errorSentence(e, t('newAgent.errStart')));
     } finally {
       if (alive.current) setBusy(false);
@@ -1071,17 +1053,20 @@ export function NewAgentPage({ agents: agentsGiven, panes, needs, selectedCwd = 
 
           {signInCard && choice ? (
             <div className="ck-na-card">
-              <SignInCard
-                label={addon?.label ?? choice.label}
-                hint={addon?.signin_hint ?? ''}
-                onOpen={async () => {
-                  // The page is replaced by the terminal: keep what was typed for the trip back.
-                  saveTrip({ pickKey: choice.key, prompt, folder: folder ? { path: folder.path, name: folder.name } : undefined });
-                  await onSignIn?.(choice.agentId, folder?.path);
-                }}
-                onRetry={async () => {
+              <SignInFixCard
+                key={choice.agentId}
+                label={choice.label}
+                agentId={choice.agentId}
+                title={t('flow.signin.first', { agent: choice.label })}
+                kept={prompt}
+                other={null}
+                onOpen={() => undefined}
+                onUseOther={() => undefined}
+                signIn={signInDriver}
+                onRetry={() => checkSignIn(choice.agentId)}
+                onSent={() => {
                   setSignInFor(null);
-                  await send();
+                  void send();
                 }}
               />
             </div>

@@ -128,7 +128,6 @@ impl Rig {
         let tuning = Tuning {
             poll: Duration::from_millis(10),
             screen_poll: Duration::from_millis(10),
-            api_poll: Duration::from_millis(10),
             relocate: Duration::from_millis(10),
             ..Tuning::default()
         };

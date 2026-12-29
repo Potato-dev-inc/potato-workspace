@@ -12,7 +12,7 @@ pub const MAX_ARGV_ELEMENTS: usize = 64;
 pub const MAX_STRING_BYTES: usize = 4 * 1024;
 pub const REGEX_SIZE_LIMIT: usize = 256 * 1024;
 
-const RESERVED_IDS: &[&str] = &["unknown", "all", "any", "auto", "default", "none", "shell"];
+const RESERVED_IDS: &[&str] = &["unknown", "all", "any", "auto", "default", "none", "shell", "opencode_native"];
 const INTERPRETERS: &[&str] = &[
     "sh", "bash", "zsh", "fish", "dash", "cmd", "powershell", "pwsh", "python", "python3", "node",
     "deno", "bun", "ruby", "perl", "php", "osascript", "wscript", "cscript", "mshta", "env",

@@ -38,8 +38,8 @@ const SCENARIOS = {
   claude_visible: { agent_type: 'claude', headless: false, keep_pane: true },
   claude_headless: { agent_type: 'claude', headless: true },
   codex_headless: { agent_type: 'codex', headless: true },
-  opencode_visible: { agent_type: 'opencode_native', headless: false, keep_pane: true },
-  opencode_background: { agent_type: 'opencode_native', headless: true, background: true, keep_pane: true },
+  opencode_visible: { agent_type: 'opencode', headless: false, keep_pane: true },
+  opencode_background: { agent_type: 'opencode', headless: true, background: true, keep_pane: true },
 };
 const wanted = opt('scenarios') ? opt('scenarios').split(',') : Object.keys(SCENARIOS);
 

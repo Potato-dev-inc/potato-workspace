@@ -5,12 +5,18 @@ import { useEffect, useState } from 'react';
 import type { Host } from '../../../lib/host/host';
 import { usageApi, USAGE_REFRESH_EVENT } from '../../../lib/usage';
 
+export type AgentWay = 'saved_key' | 'key' | 'provider';
+
 export interface OwnLogin {
   agent_id: string;
   state: 'signed_in' | 'signed_out' | 'unknown';
   why: string | null;
+  /** The agent works without a sign-in and none is saved. */
+  optional?: boolean;
   /** The app can run this agent's own sign-out. */
   can_sign_out?: boolean;
+  /** It works on the person's own setup, not on a sign-in: the key saved in Settings > Keys, an API key or a provider of their own. */
+  way?: AgentWay;
   /** The login is there but no longer works (the Usage bar's "Sign-in expired"). */
   expired?: boolean;
 }
@@ -26,6 +32,15 @@ export const ownLoginApi = {
   /** `fresh`: ask again even if the agent's status was asked a few minutes ago (right after a sign-in). */
   states: (fresh = false) => invoke<OwnLogin[]>('agent_login_states', { fresh }),
 };
+
+/** This PC's own setup for the agent runs on an API key or a provider of their own. False when it cannot be told. */
+export async function worksWithoutSignIn(agentId: string): Promise<boolean> {
+  try {
+    return (await ownLoginApi.states(true)).some((l) => l.agent_id === agentId && !!l.way);
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Calls `again` when this PC's login read may answer differently: a usage read found a sign-in that ran out (or that one

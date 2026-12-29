@@ -68,6 +68,7 @@ describe('AccountsGroup failures', () => {
     await render(api);
     const remove = Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Remove')!;
     await act(async () => remove.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid^="remove-yes-"]')!.click());
     expect(host.querySelector('input[aria-label="Name of Work"]')).not.toBeNull();
     expect(host.querySelector('[role="alert"]')!.textContent).toContain('backend busy');
   });

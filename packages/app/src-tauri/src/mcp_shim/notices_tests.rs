@@ -85,7 +85,7 @@ fn tools_list_size_per_mode_over_json_rpc() {
     assert_eq!(listed("agent").len(), 12);
     assert_eq!(listed("shell").len(), 16);
     assert_eq!(listed("both").len(), 12);
-    assert_eq!(listed("all").len(), 90 - tool_registry::ALIASES.len());
+    assert_eq!(listed("all").len(), 82 - tool_registry::ALIASES.len());
 }
 
 #[test]
@@ -123,12 +123,12 @@ fn hidden_aliases_pass_the_mode_gate_exactly_where_they_always_did() {
         assert_ne!(error_code(&result), "MODE_MISMATCH", "{alias}: {result}");
     }
     // Agent mode still refuses a shell-only alias, as before.
-    let refused = call("wait_for_model", json!({}));
+    let refused = call("wait_for_worker", json!({}));
     assert_eq!(error_code(&refused), "MODE_MISMATCH");
     end_session();
-    // Shell mode: the two wait presets get past the gate.
+    // Shell mode: the wait preset gets past the gate.
     start_session("shell");
-    for alias in ["wait_for_model", "wait_for_worker"] {
+    for alias in ["wait_for_worker"] {
         let result = call(alias, json!({}));
         assert_ne!(error_code(&result), "MODE_MISMATCH", "{alias}: {result}");
     }
@@ -149,7 +149,7 @@ fn set_mode_all_makes_the_full_list_appear_for_the_same_connection() {
     assert!(rpc("tools/list", json!({}))["result"]["tools"].as_array().unwrap().len() < 40);
     let session = current_mcp_session_id().unwrap();
     mcp_sessions::set_mode(&session, "all").unwrap();
-    assert_eq!(rpc("tools/list", json!({}))["result"]["tools"].as_array().unwrap().len(), 90 - tool_registry::ALIASES.len());
+    assert_eq!(rpc("tools/list", json!({}))["result"]["tools"].as_array().unwrap().len(), 82 - tool_registry::ALIASES.len());
     end_session();
 }
 

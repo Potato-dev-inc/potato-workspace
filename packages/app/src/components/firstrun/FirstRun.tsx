@@ -191,7 +191,7 @@ export function FirstRun({ c, seed, onFinish, deps }: { c: CockpitApi; seed: See
             </button>
           )}
           <span className="fr-foot-gap" />
-          <button type="button" className="ck-btn ck-btn--primary" data-testid="first-run-next" onClick={() => dispatch({ type: 'next' })}>
+          <button type="button" className={`ck-btn ${step === 'agents' && !setupDone && flow.ready.length > 0 ? 'ck-btn--secondary' : 'ck-btn--primary'}`} data-testid="first-run-next" onClick={() => dispatch({ type: 'next' })}>
             {primaryLabel}
           </button>
         </footer>

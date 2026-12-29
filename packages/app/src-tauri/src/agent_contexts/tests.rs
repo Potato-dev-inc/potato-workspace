@@ -6,7 +6,7 @@ use crate::pty::registry::PaneInfo;
 fn lists_all_agent_profiles() {
     let _serial = crate::tui::registry::test_serial();
     let profiles = list_agent_context_profiles();
-    assert_eq!(profiles.len(), 9);
+    assert_eq!(profiles.len(), 8);
     assert!(profiles.iter().any(|profile| profile.agent_type == "codex"));
     assert!(profiles.iter().all(|profile| !profile.best_for.is_empty()));
 }
@@ -70,19 +70,18 @@ origin: None,
         standby_seat: None,
         started_as: None,
     };
-    let context = build_pane_agent_context(None, pane, "line 1\nmodel: o3\nline 3").unwrap();
+    let context = build_pane_agent_context(pane, "line 1\nmodel: o3\nline 3").unwrap();
     assert_eq!(context.context.agent_type, "codex");
     assert_eq!(context.model.detected_model.as_deref(), Some("o3"));
     assert_eq!(context.model.source, "buffer");
     assert!(context.recent_buffer_preview.contains("line 3"));
 }
 
-/// The nine code profiles, in registry order.
-const CODE_IDS: [&str; 9] = [
+/// The eight code profiles, in registry order.
+const CODE_IDS: [&str; 8] = [
     "claude",
     "codex",
     "opencode",
-    "opencode_native",
     "cursor_agent",
     "cursor",
     "cmd",
@@ -90,11 +89,8 @@ const CODE_IDS: [&str; 9] = [
     "bash",
 ];
 
-/// Exact JSON of the nine code context profiles as of T09 (before the move to owned strings),
-/// with one deliberate fix: `AgentType`'s `rename_all = "lowercase"` serialised OpenCode (API) as
-/// `"opencodenative"`; the id string is `"opencode_native"` everywhere else (and is what callers
-/// look contexts up by), so the owned id serialises that.
-const NINE_PROFILES_JSON: &str = r#"[
+/// Exact JSON of the code context profiles as of T09 (before the move to owned strings).
+const CODE_PROFILES_JSON: &str = r#"[
   {
     "agent_type": "claude",
     "label": "Claude",
@@ -177,32 +173,6 @@ const NINE_PROFILES_JSON: &str = r#"[
       "delegate parallel attempt",
       "ask for alternative",
       "compare output"
-    ]
-  },
-  {
-    "agent_type": "opencode_native",
-    "label": "OpenCode (API)",
-    "default_model": null,
-    "model_detection": "configuration",
-    "smartness": 8,
-    "strengths": [
-      "implementation",
-      "terminal-ops",
-      "debugging"
-    ],
-    "context_notes": [
-      "Runs opencode serve locally; orchestrator input uses prompt_async instead of PTY typing.",
-      "The attach TUI is for visibility; bridge/MCP writes target the API session."
-    ],
-    "best_for": [
-      "orchestrated workers",
-      "API-driven prompts",
-      "parallel OpenCode sessions"
-    ],
-    "planned_sidebar_actions": [
-      "delegate via API",
-      "inspect session health",
-      "reply to permission prompts"
     ]
   },
   {
@@ -323,11 +293,11 @@ const NINE_PROFILES_JSON: &str = r#"[
 ]"#;
 
 #[test]
-fn json_snapshot_unchanged_for_nine_profiles() {
+fn json_snapshot_unchanged_for_the_code_profiles() {
     let all: Vec<_> = CODE_IDS
         .iter()
         .map(|id| context_profile(id).unwrap())
         .collect();
     let actual = serde_json::to_string_pretty(&all).unwrap();
-    assert_eq!(actual, NINE_PROFILES_JSON);
+    assert_eq!(actual, CODE_PROFILES_JSON);
 }

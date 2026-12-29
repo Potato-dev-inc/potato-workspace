@@ -11,6 +11,7 @@ import {
   moveSlot,
   nudgeRows,
   parseBelow,
+  replaceInSlot,
   rowsFromTopPx,
   sanitizeBelow,
   shownIds,
@@ -165,4 +166,11 @@ describe('stacked and wide layouts', () => {
     expect(w).toMatchObject({ left: 'a', right: 'b' });
     expect(w.below.wide).toBeUndefined();
   });
+});
+
+it('a new chat takes the place of the one it was started from, wherever that is', () => {
+  const below: SplitBelow = { ...NO_BELOW, leftDown: 'c' };
+  expect(replaceInSlot('left', 'n', 'a', 'b', below)).toEqual({ left: 'n', right: 'b', below });
+  expect(replaceInSlot('right', 'n', 'a', 'b', below)).toEqual({ left: 'a', right: 'n', below });
+  expect(replaceInSlot('leftDown', 'n', 'a', 'b', below)).toEqual({ left: 'a', right: 'b', below: { ...below, leftDown: 'n' } });
 });

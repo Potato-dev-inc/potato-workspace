@@ -6,6 +6,7 @@
 
 pub mod activity;
 pub mod faint;
+pub mod own_way;
 mod profile;
 pub mod program;
 mod types;
@@ -110,9 +111,22 @@ pub fn agent_types_listing() -> Value {
         .filter(|agent| agent.dispatchable)
         .map(|agent| agent.id)
         .collect();
-    let listing = serde_json::json!({ "agents": agents, "dispatchable_ids": dispatchable_ids });
-    // OpenCode 2.x has no native terminal agent: it is listed, but not offered.
-    crate::opencode::edition::mark_listing(listing, crate::opencode::edition::installed_major())
+    serde_json::json!({ "agents": agents, "dispatchable_ids": dispatchable_ids })
+}
+
+/// The id an agent goes by now. `opencode_native` was the OpenCode 1.x API agent: a saved pane, run, setting or MCP
+/// caller that still says it means `opencode`.
+pub fn current_agent_id(id: &str) -> &str {
+    if id.eq_ignore_ascii_case("opencode_native") {
+        "opencode"
+    } else {
+        id
+    }
+}
+
+/// `current_agent_id` for a saved or received field: `#[serde(deserialize_with = "...::de_agent_id")]`.
+pub fn de_agent_id<'de, D: serde::Deserializer<'de>>(from: D) -> Result<String, D::Error> {
+    <String as serde::Deserialize>::deserialize(from).map(|id| current_agent_id(&id).to_string())
 }
 
 /// Every registered profile, in registry order (a copy of the current snapshot).
@@ -386,14 +400,25 @@ mod scoping {
     }
 
     #[test]
-    fn require_registered_lists_nine_valid_ids() {
+    fn the_retired_opencode_native_id_is_opencode() {
+        for id in ["opencode_native", "OpenCode_Native", "opencode"] {
+            assert_eq!(current_agent_id(id), "opencode");
+            assert_eq!(profile_for(id).id(), "opencode");
+            assert_eq!(crate::pty::agents::AgentType::parse(id), Some(crate::pty::agents::AgentType::Opencode));
+        }
+        assert_eq!(current_agent_id("claude"), "claude");
+        assert!(!registered_agent_ids().contains(&"opencode_native".to_string()));
+    }
+
+    #[test]
+    fn require_registered_lists_eight_valid_ids() {
         let _serial = registry::test_serial();
         let err = match require_registered("not-a-real-agent") {
             Err(err) => err,
             Ok(_) => panic!("expected unknown agent type"),
         };
         assert_eq!(err.id, "not-a-real-agent");
-        assert_eq!(err.valid.len(), 9);
+        assert_eq!(err.valid.len(), 8);
         assert_eq!(
             err.valid,
             registered_agent_ids(),
@@ -442,10 +467,10 @@ mod descriptor {
     use super::*;
 
     #[test]
-    fn descriptor_builds_all_nine() {
+    fn descriptor_builds_all_eight() {
         let _serial = registry::test_serial();
         let all = descriptors();
-        assert_eq!(all.len(), 9);
+        assert_eq!(all.len(), 8);
         let ids: Vec<&str> = all.iter().map(|d| d.id).collect();
         let expected: Vec<&str> = profiles().iter().map(|p| p.id()).collect();
         assert_eq!(ids, expected);

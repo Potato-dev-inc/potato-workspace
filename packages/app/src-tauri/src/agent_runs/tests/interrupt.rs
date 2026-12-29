@@ -148,21 +148,10 @@ fn interrupt_action_never_kills_process_close_is_dispose() {
     let project = std::env::temp_dir().join(format!("pm-msg-dispose-{}", Uuid::new_v4()));
     let project_path = project.to_string_lossy().into_owned();
     let tui = running_turn(&project_path, "tui", "claude", Some("pane-tui"), true);
-    let native = running_turn(
-        &project_path,
-        "native",
-        "opencode_native",
-        Some("pane-native"),
-        true,
-    );
     let headless = running_turn(&project_path, "headless", "codex", None, false);
     assert_eq!(
         crate::agent_runs::messaging::interrupt_action(&tui),
         Some(crate::agent_runs::messaging::InterruptAction::SignalTui)
-    );
-    assert_eq!(
-        crate::agent_runs::messaging::interrupt_action(&native),
-        Some(crate::agent_runs::messaging::InterruptAction::AbortNative)
     );
     assert_eq!(
         crate::agent_runs::messaging::interrupt_action(&headless),

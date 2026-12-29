@@ -1,4 +1,4 @@
-//! Stopping runs: interrupt, cancel and close, including the native OpenCode abort and the
+//! Stopping runs: interrupt, cancel and close, including the
 //! per-turn bookkeeping that records an interrupted turn.
 
 use super::{
@@ -12,7 +12,6 @@ use crate::agent_runs::transcript;
 use crate::operations::{self, OperationError, OperationSnapshot};
 use parking_lot::Mutex;
 use std::sync::Arc;
-use std::time::Duration;
 
 pub fn cancel_agent(
     project: &str,
@@ -94,71 +93,12 @@ pub(in crate::agent_runs) fn interrupt_active_turns(
     Ok(final_snapshot.into())
 }
 
-/// Warning code recorded when a stop could not reach the OpenCode server.
-const OPENCODE_SERVER_UNREACHABLE: &str = "OPENCODE_SERVER_UNREACHABLE";
-
-/// Outcome of asking OpenCode to abort a session. A server that cannot be reached has nothing
-/// left to abort, so the stop still goes ahead (the operation is finalised, locks and pane are
-/// released) and the unconfirmed abort is recorded as a warning. Any other failure is an error.
-pub(in crate::agent_runs) fn settle_native_abort(
-    project: &str,
-    operation_id: &str,
-    abort: Result<(), String>,
-) -> Result<(), OperationError> {
-    match abort {
-        Ok(()) => Ok(()),
-        Err(error) if crate::opencode::client::is_unreachable_error(&error) => {
-            let _ = operations::add_warning(
-                project,
-                operation_id,
-                OPENCODE_SERVER_UNREACHABLE,
-                &format!(
-                    "the OpenCode server could not be reached, so the abort was not delivered; the run was stopped on the Potato Workspace side only ({error})"
-                ),
-            );
-            Ok(())
-        }
-        Err(error) => Err(OperationError::new("INTERRUPT_FAILED", error, true)),
-    }
-}
-
 fn request_interrupt(
     snapshot: &OperationSnapshot,
     registry: &Arc<Mutex<crate::pty::PaneRegistry>>,
     _app: &tauri::AppHandle,
 ) -> Result<(), OperationError> {
     match messaging::interrupt_action(snapshot) {
-        Some(messaging::InterruptAction::AbortNative) => {
-            let Some(pane_id) = snapshot.pane_id.as_deref() else {
-                return Ok(());
-            };
-            let link = {
-                let guard = registry.lock();
-                guard.panes.get(pane_id).and_then(|pane| {
-                    pane.opencode.as_ref().map(|link| {
-                        (
-                            link.base_url.clone(),
-                            link.session_id.clone(),
-                            link.directory.clone(),
-                        )
-                    })
-                })
-            };
-            if let Some((base, session, directory)) = link {
-                let abort =
-                    crate::opencode::client::abort_session(&base, &session, Some(&directory));
-                let reached = abort.is_ok();
-                settle_native_abort(&snapshot.project_path, &snapshot.operation_id, abort)?;
-                if reached {
-                    let _ = crate::opencode::status::wait_until_native_accepts_prompt(
-                        registry,
-                        pane_id,
-                        Duration::from_secs(5),
-                    );
-                }
-            }
-            Ok(())
-        }
         Some(messaging::InterruptAction::StopHeadless) => {
             match crate::agent_runs::headless::cancel_headless(snapshot) {
                 Ok(()) => Ok(()),
@@ -172,7 +112,7 @@ fn request_interrupt(
             };
             let sequence = crate::pty::keys::sequence("ctrl+c")
                 .map_err(|error| OperationError::new("INTERRUPT_FAILED", error, false))?;
-            crate::pty::registry_write_input(registry, pane_id, &sequence, false, false, None, crate::pty::WriteOrigin::Nudge)
+            crate::pty::registry_write_input(registry, pane_id, &sequence, false, crate::pty::WriteOrigin::Nudge)
                 .map_err(|error| OperationError::new("INTERRUPT_FAILED", error, true))?;
             Ok(())
         }

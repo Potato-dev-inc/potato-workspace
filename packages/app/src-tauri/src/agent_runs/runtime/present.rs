@@ -18,7 +18,6 @@ impl AgentRunView {
             snapshot.worker.requested_model.as_deref(),
             snapshot.worker.resolved_model.as_deref(),
             live,
-            snapshot.agent_type == "opencode_native",
         );
         view.requested_model = requested;
         view.resolved_model = resolved;

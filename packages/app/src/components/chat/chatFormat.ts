@@ -42,7 +42,8 @@ export function endingText(text: string): string {
   if ((hit = /^(.+)'s own service had a problem, so the answer did not finish\. Try again\.$/.exec(text))) return t('pending.endService', { agent: hit[1] });
   if ((hit = /^Something went wrong: (.+)$/s.exec(text))) return t('pending.endWrong', { cause: hit[1] });
   if ((hit = /^No answer for (\d+) min$/.exec(text))) return t('r9.end.noAnswer', { n: hit[1] });
-  if ((hit = /^(.+) hit its usage limit$/.exec(text))) return t('r9.end.usage', { agent: hit[1] });
+  if ((hit = /^Your API key was not accepted: (.+)$/s.exec(text))) return t('r9.end.keyRefused', { cause: hit[1] });
+  if ((hit = /^(.+?) hit its usage limit(?:\. It said: (.+))?$/s.exec(text))) return t('r9.end.usage', { agent: hit[1] }) + (hit[2] ? t('r9.end.said', { words: hit[2] }) : '');
   const parts = text.split(' · ');
   if (parts[0] !== 'Done') return text;
   const word = (p: string): string | null => {

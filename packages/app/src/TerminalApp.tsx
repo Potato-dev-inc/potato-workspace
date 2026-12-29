@@ -20,7 +20,6 @@ import { ClosePaneConfirm } from './components/ClosePaneConfirm';
 import { TerminalViewport } from './components/TerminalViewport';
 import { AcpPaneWindow } from './components/acp/AcpPaneWindow';
 import { ACP_LANE } from './lib/acpChat';
-import { WorkerOpenCodeAuthPanel } from './components/WorkerOpenCodeAuthPanel';
 
 function apiSnippet(baseUrl: string, paneId: string | null, draft: string, appendNewline: boolean): string {
   const safePaneId = paneId ?? '<pane-id>';
@@ -55,7 +54,6 @@ export default function TerminalApp() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [detachedLayoutReady, setDetachedLayoutReady] = useState(!detached);
-  const [workerTrayOpen, setWorkerTrayOpen] = useState(false);
   const sizedDetachedPaneRef = useRef<string | null>(null);
 
   const panes = registry.paneList;
@@ -204,7 +202,7 @@ export default function TerminalApp() {
     void tauri.onPtyExit((event) => {
       if (event.pane_id !== selectedPaneId) return;
       setError(
-        'Worker exited (Ctrl+C or process ended). Close this window, then run `npm run worker opencode_native` again.',
+        'Worker exited (Ctrl+C or process ended). Close this window, then run `npm run worker opencode` again.',
       );
     }).then((next) => {
       if (disposed) next();
@@ -346,24 +344,14 @@ export default function TerminalApp() {
             <AcpPaneWindow paneId={selectedPane.info.id} />
           ) : selectedPane && detached ? (
             detachedLayoutReady ? (
-              <>
-                {workerHost && workerTrayOpen && selectedPane.info.agent_type === 'opencode_native' && (
-                  <WorkerOpenCodeAuthPanel
-                    paneId={selectedPane.info.id}
-                    onClose={() => setWorkerTrayOpen(false)}
-                  />
-                )}
-                <TerminalViewport
-                  pane={selectedPane}
-                  registry={registry}
-                  chrome={false}
-                  disableMobileInput
-                  workerHost={workerHost}
-                  workerTrayOpen={workerTrayOpen}
-                  onToggleWorkerTray={() => setWorkerTrayOpen((open) => !open)}
-                  reflowKey={`detached:${selectedPane.info.id}:${selectedPane.info.cols}:${selectedPane.info.rows}`}
-                />
-              </>
+              <TerminalViewport
+                pane={selectedPane}
+                registry={registry}
+                chrome={false}
+                disableMobileInput
+                workerHost={workerHost}
+                reflowKey={`detached:${selectedPane.info.id}:${selectedPane.info.cols}:${selectedPane.info.rows}`}
+              />
             ) : (
               <div className="pm-terminal-detached-preflight" aria-hidden />
             )

@@ -306,6 +306,15 @@ describe('the Used bar at the bottom of the cockpit', () => {
     expect(invoke.mock.calls.some(([cmd]) => cmd === 'usage_snapshot')).toBe(false);
   });
 
+  it('with no usage to show, still says how many agents work and wait for you', async () => {
+    invoke.mockResolvedValue({ rows: [] });
+    await act(async () => root.render(<UsageBar working={2} needsYou={1} />));
+    await act(async () => {});
+    expect(host.querySelector('.ck-statusbar')).toBeNull();
+    expect(host.querySelector('.ck-problems-float')?.textContent).toContain('2 working');
+    expect(host.querySelector('.ck-problems-float .is-needs')).not.toBeNull();
+  });
+
   it('chips that do not fit collapse into "+N", which opens the popover', async () => {
     // jsdom has no layout: give the chip row 300px and each chip 120px.
     const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');

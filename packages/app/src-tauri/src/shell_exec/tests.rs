@@ -213,8 +213,6 @@ origin: None,
             writer: Arc::new(Mutex::new(writer)),
             child,
             exited: exited.clone(),
-            opencode: None,
-            opencode_key_event: None,
         },
     );
 

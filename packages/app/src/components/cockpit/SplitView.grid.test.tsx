@@ -18,7 +18,7 @@ vi.mock('../chat/SessionChatPanel', () => ({
   ),
 }));
 vi.mock('./rail/SessionRail', () => ({ SessionRail: () => null }));
-vi.mock('../../lib/agentRegistry', () => ({ useAgentRegistry: () => ({ agents: [] }) }));
+vi.mock('../../lib/agentRegistry', () => ({ useAgentRegistry: () => ({ agents: [] }), agentLabel: (_: unknown, id: string) => id }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

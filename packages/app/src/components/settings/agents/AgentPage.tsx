@@ -16,13 +16,14 @@ import { AccountsGroup } from '../accounts/AccountsGroup';
 import { AgentDefaultModels } from '../blocks/AgentDefaultModels';
 import { AgentLaneRows } from '../blocks/AgentLaneRows';
 import { AgentVersions } from '../blocks/AgentVersions';
-import { HelperDefaultModels } from '../blocks/HelperModels';
+import { cleanHelperModels, HelperDefaultModels, withHelperModel } from '../blocks/HelperModels';
 import { KeepReadyRow } from '../blocks/KeepReadyRow';
 import type { SettingsEnv } from '../model';
 import { Btn, InfoRow, Note, SettingBlock, SettingRow } from '../settings-ui';
 import { AgentNotifyRows } from '../NotifyRows';
-import { openAddAgentWith } from './agentTarget';
+import { openInstall } from './agentTarget';
 import { CapChips } from './CapChips';
+import { OwnProviders } from './OwnProviders';
 import { LogoRow } from './LogoRow';
 import { ChatAdapterRow, type ChatAdapterApi } from './ChatAdapterRow';
 import { AdapterUpdateRows } from '../blocks/AdapterUpdateRows';
@@ -202,6 +203,21 @@ export function AgentPage({ row, env, onBack, onCheck, onChatChanged, apis = def
 
       <AccountsGroup only={row.id} />
 
+      {row.id === 'opencode' && row.installed && host.place.kind === 'local' && (
+        <OwnProviders
+          onRemoved={(id) => {
+            // A default model of the removed provider would stop every new chat from starting on a model.
+            const without = (saved: unknown) => {
+              const map = cleanHelperModels(saved);
+              return map.opencode?.startsWith(`${id}/`) ? withHelperModel(map, 'opencode', '') : null;
+            };
+            const agents = without(env.settings.agent_default_models);
+            const helpers = without(env.settings.helper_default_models);
+            if (agents || helpers) void env.patch({ ...(agents ? { agent_default_models: agents } : {}), ...(helpers ? { helper_default_models: helpers } : {}) });
+          }}
+        />
+      )}
+
       <AgentDefaultModels only={row.id} saved={env.settings.agent_default_models} onChange={(next) => void env.patch({ agent_default_models: next })} />
 
       {cli ? <InfoRow label={t('agentPage.howOpens')} description={t('agentPage.inTerminal')} value={t('agentPage.terminal')} /> : <AgentLaneRows only={row.id} noAdapter />}
@@ -222,7 +238,7 @@ export function AgentPage({ row, env, onBack, onCheck, onChatChanged, apis = def
         <AgentVersions only={row.id} />
       ) : (
         <SettingRow label={t('settings.row.version.label')} description={t('keepGoing.notInstalled')}>
-          <Btn small aria-label={t('agentPage.installAria', { label: row.label })} onClick={() => openAddAgentWith(row.label)}>
+          <Btn small aria-label={t('agentPage.installAria', { label: row.label })} onClick={() => openInstall(row.id, row.label)}>
             {t('agentPage.install')}
           </Btn>
         </SettingRow>

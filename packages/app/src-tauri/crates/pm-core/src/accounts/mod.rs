@@ -290,7 +290,7 @@ impl Store {
     /// The choice to act on: a saved account that no longer exists for this agent falls back to "Ask me".
     pub fn effective_helper_login(&self, agent_id: &str) -> HelperLogin {
         match self.helper_login(agent_id) {
-            HelperLogin::Account(id) if self.resolve(agent_id, &id).is_err() => HelperLogin::Ask,
+            HelperLogin::Account(id) if !self.resolve(agent_id, &id).is_ok_and(|a| !a.lend_only) => HelperLogin::Ask,
             other => other,
         }
     }

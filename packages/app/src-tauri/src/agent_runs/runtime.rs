@@ -28,7 +28,6 @@ pub use access::{
     current_agent_for_read, current_agent_for_wait, record_user_task, transcript_for_handle,
     transcript_for_handle_with, transcript_page_with,
 };
-pub(super) use control::settle_native_abort;
 #[cfg(test)]
 pub(super) use control::{active_turns, interrupt_active_turns};
 pub use control::{cancel_agent, close_agent, inspect_agent};

@@ -10,14 +10,22 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'rea
 import { useT } from '../../i18n';
 import { useHost } from '../../lib/host/context';
 import { onAnotherPc } from '../../lib/host/placeKey';
+import { openApiKey, takesApiKey } from '../../lib/apiKeyWay';
 import type { ChatSignIn } from '../../lib/chatMore';
 import { errorSentence } from '../../lib/sayError';
 import { requestUsageRefresh } from '../../lib/usage';
+import { worksWithoutSignIn, type AgentWay } from '../settings/agents/ownSignIn';
 import '../../styles/cockpit-acp.css';
 
 export interface SignInFixCardProps {
   /** The agent's name ("Claude"). */
   label: string;
+  /** Which agent, to offer "Use an API key instead" when its chats can run on one. */
+  agentId?: string;
+  /** The chat runs on the person's own key or provider and that was refused: the card is about the key, not a sign-in. */
+  way?: AgentWay | null;
+  /** The card's first line, when it is not "the sign-in ended". */
+  title?: string;
   /** What to do in the sign-in terminal (from the agent's table); shown under the buttons while waiting. */
   hint?: string;
   /** The kept message, or empty when the backend did not say. Shown short, never edited. */
@@ -44,6 +52,8 @@ export interface SignInFixCardProps {
   giveUpMs?: number;
   /** "Sign in again" with no chat (Usage card, Problems, Settings): no kept message, plainer words. */
   plain?: boolean;
+  /** Settings opened on the API key (the sheet closes, it would cover it). */
+  onKey?: () => void;
   /** The first time the check goes through. */
   onSent?: () => void;
 }
@@ -59,7 +69,7 @@ type Step = 'ask' | 'waiting' | 'gaveUp' | 'sent' | 'cannotCheck';
 
 const shorten = (text: string, max = 60): string => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
 
-export function SignInFixCard({ label, hint, kept, other, onOpen, onRetry, onUseOther, signIn, onUseLend, renderTerminal, lookMs = SIGNIN_LOOK_MS, pollMs = SIGNIN_POLL_MS, giveUpMs = SIGNIN_GIVE_UP_MS, plain = false, onSent }: SignInFixCardProps) {
+export function SignInFixCard({ label, agentId, way, title, hint, kept, other, onOpen, onRetry, onUseOther, signIn, onUseLend, renderTerminal, lookMs = SIGNIN_LOOK_MS, pollMs = SIGNIN_POLL_MS, giveUpMs = SIGNIN_GIVE_UP_MS, plain = false, onKey, onSent }: SignInFixCardProps) {
   const t = useT();
   const host = useHost();
   const [step, setStep] = useState<Step>('ask');
@@ -72,6 +82,9 @@ export function SignInFixCard({ label, hint, kept, other, onOpen, onRetry, onUse
   signInRef.current = signIn;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Waiting for a key to be saved in Settings, not for a sign-in. */
+  const [byKey, setByKey] = useState(false);
+  const canKey = !onAnotherPc(host.place) && takesApiKey(agentId);
   const sentOnce = useRef(false);
   const trying = useRef(false);
   const onSentRef = useRef(onSent);
@@ -147,6 +160,20 @@ export function SignInFixCard({ label, hint, kept, other, onOpen, onRetry, onUse
     };
   }, [signIn, hiddenPane, step, lookMs]);
 
+  // Back from Settings with a key saved: the kept message goes by itself.
+  useEffect(() => {
+    if (!canKey || way) return;
+    let live = true;
+    void worksWithoutSignIn(agentId!).then((yes) => {
+      if (live && yes) void tryOnce();
+    });
+    return () => {
+      live = false;
+    };
+    // Once, when the card appears.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // The card goes away (the chat closed, the message went): the hidden pane goes with it.
   useEffect(
     () => () => {
@@ -155,7 +182,18 @@ export function SignInFixCard({ label, hint, kept, other, onOpen, onRetry, onUse
     [],
   );
 
+  const useKey = () => {
+    setError(null);
+    setByKey(true);
+    setStep('waiting');
+    void signIn?.stop().catch(() => undefined);
+    setHiddenPane(null);
+    openApiKey(agentId!);
+    onKey?.();
+  };
+
   const signInAgain = async () => {
+    setByKey(false);
     setBusy(true);
     setError(null);
     setClosedEarly(false);
@@ -207,26 +245,33 @@ export function SignInFixCard({ label, hint, kept, other, onOpen, onRetry, onUse
     }
   };
 
+  const heading = title ?? (way ? t('flow.signin.keyTitle', { agent: label }) : t(plain ? 'signin.again.title' : 'flow.signin.title', { agent: label }));
   return (
-    <div className="ck-acp-card" data-testid="signin-fix-card" role="group" aria-label={t('flow.signin.title', { agent: label })}>
+    <div className="ck-acp-card" data-testid="signin-fix-card" role="group" aria-label={heading}>
       <div className="ck-acp-card-body">
-        <p className="ck-acp-card-title">{plain ? t('signin.again.title', { agent: label }) : t('flow.signin.title', { agent: label })}</p>
+        <p className="ck-acp-card-title">{heading}</p>
         <p className="ck-acp-card-line">
           {plain ? (step === 'sent' ? t('signin.again.done') : t('signin.again.lead')) : step === 'sent' ? t('flow.signin.sent') : t('flow.signin.kept')}
           {!plain && kept && step !== 'sent' && <> “{shorten(kept)}”</>}
         </p>
-        {signIn && step === 'ask' && (
+        {way && way !== 'saved_key' && step !== 'sent' && <p className="ck-acp-card-line">{t('flow.signin.keyOwn')}</p>}
+        {signIn && !way && step === 'ask' && (
           <ol className="ck-acp-card-steps" data-testid="signin-steps">
             <li>{t(onAnotherPc(host.place) ? 'chat.signin.step1.far' : 'chat.signin.step1')}</li>
             <li>{t('chat.signin.step2')}</li>
           </ol>
         )}
-        {step === 'waiting' && signIn && (
+        {step === 'waiting' && byKey && (
+          <p className="ck-acp-card-line" role="status" data-testid="signin-by-key">
+            {t('flow.signin.keyWaiting')}
+          </p>
+        )}
+        {step === 'waiting' && signIn && !byKey && (
           <p className="ck-acp-card-line" role="status" data-testid="signin-working">
             {closedEarly ? t('chat.signin.closed') : asking ? t('chat.signin.asking') : plain ? t('signin.again.working') : t('chat.signin.working')}
           </p>
         )}
-        {step === 'waiting' && !signIn && (
+        {step === 'waiting' && !signIn && !byKey && (
           <p className="ck-acp-card-line" role="status">
             {t('flow.signin.waiting')} {hint}
           </p>
@@ -257,13 +302,18 @@ export function SignInFixCard({ label, hint, kept, other, onOpen, onRetry, onUse
       </div>
       {step !== 'sent' && step !== 'cannotCheck' && (
         <div className="ck-acp-card-actions">
-          {step === 'gaveUp' ? (
+          {step === 'gaveUp' || way ? (
             <button type="button" className="ck-btn" onClick={() => void sendNow()}>
-              {plain ? t('signin.again.check') : t('flow.signin.sendNow')}
+              {way ? t('flow.signin.tryAgain') : plain ? t('signin.again.check') : t('flow.signin.sendNow')}
             </button>
           ) : (
             <button type="button" className="ck-btn" disabled={busy} onClick={() => void signInAgain()}>
               {signIn ? (busy ? t('chat.signin.starting') : step === 'waiting' && !closedEarly ? t('flow.signin.openAgain') : t('chat.signin.start')) : step === 'waiting' ? t('flow.signin.openAgain') : t('flow.signin.again')}
+            </button>
+          )}
+          {canKey && (!way || way === 'saved_key') && (
+            <button type="button" className="ck-btn ck-btn--secondary" disabled={busy} data-testid="signin-use-key" onClick={useKey}>
+              {t(way ? 'flow.signin.changeKey' : 'flow.signin.useKey')}
             </button>
           )}
           {onUseLend && (

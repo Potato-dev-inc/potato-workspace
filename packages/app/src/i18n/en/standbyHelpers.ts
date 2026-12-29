@@ -47,6 +47,8 @@ export const standbyHelpers = {
   'standby.model': 'Model',
   'standby.addNote': 'Starts now and waits. No tokens while it waits. {count} of {max}.',
   'standby.add': 'Add',
+  'standby.adding': 'Adding…',
+  'standby.addedUnder': '{name} is starting. It waits under “{agent}”.',
   'standby.cancel': 'Cancel',
   'standby.atLimitHere': 'You have {count} standbys, the most allowed. Remove one first.',
   'standby.noAgents': 'No agent here can be a standby yet.',

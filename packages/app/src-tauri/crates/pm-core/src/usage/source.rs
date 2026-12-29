@@ -28,6 +28,10 @@ pub struct UsageSource {
     /// found at run time), never read from the TOML.
     #[serde(skip)]
     pub command: Option<(String, Vec<String>)>,
+    /// `command` prints a JSON list of the services the person signed in to (`[{id, connections: [...]}]`, never a secret). The agent
+    /// also works with none, so an empty list is "not needed", never "signed out".
+    #[serde(default)]
+    pub sign_in_list: bool,
 }
 
 /// How the numbers are read.

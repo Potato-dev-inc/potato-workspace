@@ -83,6 +83,7 @@ pub struct CompanionProfile {
     /// Persona preset id: cheerful | calm | coach | plain | custom.
     pub persona: String,
     /// Registry id of the agent; must pass `agents::agent_ok`.
+    #[serde(deserialize_with = "crate::tui::de_agent_id")]
     pub agent_type: String,
     #[serde(default)]
     pub launch_args: Vec<String>,
@@ -144,6 +145,7 @@ impl CompanionProfile {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct PreviousAgent {
+    #[serde(deserialize_with = "crate::tui::de_agent_id")]
     pub agent_type: String,
     #[serde(default)]
     pub launch_args: Vec<String>,

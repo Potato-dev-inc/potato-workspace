@@ -47,18 +47,10 @@ pub struct AgentModelInspection {
     pub pane_id: String,
     pub agent_type: AgentType,
     pub detected_model: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub provider_id: Option<String>,
     pub source: &'static str,
     pub confidence: &'static str,
     pub smartness: u8,
     pub notes: Vec<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub session_model: Option<crate::opencode::client::OpenCodeModelRef>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub last_user_model: Option<crate::opencode::client::OpenCodeModelRef>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub footer_model_source: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub buffer_fallback: Option<String>,
 }

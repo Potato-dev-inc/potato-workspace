@@ -35,7 +35,6 @@ mod locks;
 mod missions;
 mod night;
 pub(super) mod mcp;
-mod opencode;
 mod operations;
 mod pairing;
 mod plans;
@@ -106,7 +105,6 @@ pub(super) fn dispatch(cx: &Ctx) -> Option<RouteResult> {
         .or_else(|| crews::handle(cx))
         .or_else(|| own_lend::handle(cx))
         .or_else(|| accounts::handle(cx))
-        .or_else(|| opencode::handle(cx))
         .or_else(|| worktrees::handle(cx))
         .or_else(|| checkpoints::handle(cx))
         .or_else(|| timeline::handle(cx))

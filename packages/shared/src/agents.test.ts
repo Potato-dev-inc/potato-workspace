@@ -34,25 +34,25 @@ describe('agent presets', () => {
     expect(getPreset('opencode', 'windows').command).toBe('opencode');
   });
 
-  it('offers OpenCode API and PowerShell in the spawn list', () => {
+  it('offers OpenCode and PowerShell in the spawn list', () => {
     expect(listLaunchPresets('windows').map((preset) => preset.type)).toEqual([
-      'opencode_native',
+      'opencode',
       'powershell',
     ]);
     expect(listLaunchPresets('linux').map((preset) => preset.type)).toEqual([
-      'opencode_native',
+      'opencode',
       'powershell',
     ]);
     expect(listLaunchPresets('windows').map((preset) => preset.label)).toEqual([
-      'OpenCode (API)',
+      'OpenCode',
       'PowerShell',
     ]);
   });
 
-  it('defaults new workers to opencode_native', () => {
-    expect(getDefaultTerminalAgentType('windows')).toBe('opencode_native');
-    expect(getDefaultTerminalAgentType('macos')).toBe('opencode_native');
-    expect(getDefaultTerminalAgentType('linux')).toBe('opencode_native');
+  it('defaults new workers to opencode', () => {
+    expect(getDefaultTerminalAgentType('windows')).toBe('opencode');
+    expect(getDefaultTerminalAgentType('macos')).toBe('opencode');
+    expect(getDefaultTerminalAgentType('linux')).toBe('opencode');
   });
 
   it('keeps Cursor IDE and the headless Cursor Agent CLI distinct', () => {
@@ -82,12 +82,15 @@ describe('agent id schema', () => {
     expect(AgentTypeSchema.safeParse(id).success).toBe(valid);
   });
 
-  it('keeps the nine built-in ids as known presets, in the existing order', () => {
+  it('reads the retired opencode_native id as opencode', () => {
+    expect(AgentTypeSchema.parse('opencode_native')).toBe('opencode');
+  });
+
+  it('keeps the eight built-in ids as known presets, in the existing order', () => {
     expect(BUILTIN_AGENT_TYPES).toEqual([
       'claude',
       'codex',
       'opencode',
-      'opencode_native',
       'cmd',
       'powershell',
       'bash',

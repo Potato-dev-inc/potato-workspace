@@ -295,11 +295,11 @@ describe('grouping', () => {
       ...AGENT_PACK_PREVIEW,
       agents: [
         ...AGENT_PACK_PREVIEW.agents,
-        { ...AGENT_PACK_PREVIEW.agents[2], id: 'opencode_native', label: 'OpenCode (API)' },
+        { ...AGENT_PACK_PREVIEW.agents[2], id: 'opencode_two', label: 'OpenCode Two' },
       ],
     };
     const rows = groupAgents(shared.agents);
-    expect(rows.find((r) => r.labels.includes('OpenCode'))?.labels).toEqual(['OpenCode', 'OpenCode (API)']);
+    expect(rows.find((r) => r.labels.includes('OpenCode'))?.labels).toEqual(['OpenCode', 'OpenCode Two']);
     expect(visibleRows(rows).map((r) => r.labels[0])).toEqual(['Claude', 'Codex', 'OpenCode']);
     expect(pendingCount(visibleRows(rows))).toBe(3);
   });

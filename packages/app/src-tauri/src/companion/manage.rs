@@ -36,6 +36,7 @@ pub struct Draft {
     #[serde(default)]
     pub accent: Option<String>,
     pub persona: String,
+    #[serde(deserialize_with = "crate::tui::de_agent_id")]
     pub agent_type: String,
     #[serde(default)]
     pub launch_args: Vec<String>,

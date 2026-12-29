@@ -27,6 +27,10 @@ describe('placeFloating', () => {
     expect(placeFloating({ left: 0, right: 20, top: 10, bottom: 34 }, size, view, 'end').left).toBe(8);
     expect(placeFloating({ left: 980, right: 1000, top: 10, bottom: 34 }, size, view, 'start').left).toBe(792);
   });
+  it('a tall card opened at a point uses the window instead of being cut there', () => {
+    const p = placeFloating({ left: 300, right: 300, top: 350, bottom: 350 }, { width: 316, height: 420 }, view, 'start');
+    expect(p).toMatchObject({ capped: false, top: 272 });
+  });
   it('a menu taller than the room scrolls instead of leaving the window', () => {
     const p = placeFloating({ left: 10, right: 40, top: 300, bottom: 324 }, { width: 200, height: 900 }, view);
     expect(p.maxHeight).toBeLessThanOrEqual(700);

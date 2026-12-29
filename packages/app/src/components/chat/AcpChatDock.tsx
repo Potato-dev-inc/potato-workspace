@@ -203,6 +203,8 @@ export function AcpChatDock({ c, paneId, paneName, api = tauriAcpChatApi, stoppe
       {signIn && (
         <SignInFixCard
           label={signIn.label}
+          agentId={signIn.agent}
+          way={signIn.signIn?.way ?? null}
           hint={signIn.signIn?.hint ?? ''}
           kept={signIn.signIn?.text ?? null}
           other={otherAgent ? { id: otherAgent.type, label: otherAgent.label } : null}

@@ -6,6 +6,7 @@
 // and offers its pane. Nothing is dropped: a card leaves only when the PC resolves it.
 import { useCallback, useEffect, useState } from 'react';
 import type { AttentionItem, AttentionSnapshot } from '../../lib/attention';
+import { riskText } from '../../lib/riskWords';
 import { COPY, isRiskyAsk } from '../../lib/attention-copy';
 import { t, useT } from '../../i18n';
 import { RiskGlyph } from '../cockpit/InboxCard';
@@ -48,7 +49,7 @@ export function NoteCard({ item, onOpenPane }: { item: AttentionItem; onOpenPane
 export function RiskyAskRow({ item, onOpen, compact = false }: { item: AttentionItem; onOpen: (item: AttentionItem) => void; compact?: boolean }) {
   const t = useT();
   const level = item.risk?.level ?? 'medium';
-  const title = item.risk?.headline?.trim() || item.title;
+  const title = riskText(item.risk?.headline?.trim() || item.title);
   return (
     <button type="button" className={`ph-risky-row ph-risky-row--${level}${compact ? ' ph-risky-row--dock' : ''}`} data-testid="risky-row" data-item-kind={item.kind} aria-label={t('phone.full.rowLabel', { title })} onClick={() => onOpen(item)}>
       <span className="ph-risky-row-glyph" aria-hidden="true">

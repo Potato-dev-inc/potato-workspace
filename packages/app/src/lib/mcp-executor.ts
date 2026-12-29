@@ -5,7 +5,6 @@ import type {
   BridgeClient,
   ContextPackRequest,
   DelegateTaskRequest,
-  OpenCodeWorkerStatus,
   OrchestratorStateProjection,
   PaneRole,
   WaitForPanesResult,
@@ -27,15 +26,10 @@ export interface McpToolExecutor {
   listAgentContexts(): Promise<AgentContextProfile[]>;
   readAgentContext(args: { agent_type?: string; pane_id?: string }): Promise<unknown>;
   inspectAgentModel(paneId: string, lines?: number): Promise<AgentModelInspection>;
-  switchAgentModel(
-    paneId: string,
-    args: { model_id: string; model_provider?: string },
-  ): Promise<{ ok: boolean; provider_id: string; model_id: string; tui_synced?: boolean }>;
   writeInput(
     paneId: string,
     text: string,
     appendNewline?: boolean,
-    options?: { viaOpencodeApi?: boolean; modelProvider?: string; modelId?: string },
   ): Promise<void>;
   createTask(args: { title: string; exclusive?: boolean }): Promise<{ task_id: string }>;
   claimTask(taskId: string, args: { agent_id: string; lease_ms?: number }): Promise<unknown>;
@@ -70,13 +64,6 @@ export interface McpToolExecutor {
     timeout_ms?: number;
     task_id?: string;
     output_regex?: string;
-    match?: { provider_id?: string; model_id?: string };
-  }): Promise<WaitForPanesResult>;
-  waitForModel?(args: {
-    pane_id: string;
-    provider_id?: string;
-    model_id?: string;
-    timeout_ms?: number;
   }): Promise<WaitForPanesResult>;
   waitForTask?(args: {
     pane_id: string;
@@ -90,16 +77,6 @@ export interface McpToolExecutor {
     types?: string[];
     since_id?: string;
   }): Promise<unknown[]>;
-  readOpencodeWorkerStatus?(paneId: string): Promise<OpenCodeWorkerStatus>;
-  readOpencodeMessages?(
-    paneId: string,
-    args?: { limit?: number; role?: 'all' | 'user' | 'assistant' },
-  ): Promise<unknown>;
-  replyOpencodePermission?(paneId: string, requestId: string, reply: string): Promise<void>;
-  replyOpencodeQuestion?(
-    paneId: string,
-    args: { answer: string; request_id?: string },
-  ): Promise<unknown>;
 }
 
 function bridgeRequiredTool(name: string): never {
@@ -119,9 +96,8 @@ export function makeTauriExecutor(): McpToolExecutor {
     listAgentContexts: () => tauri.listAgentContexts(),
     readAgentContext: (args) => tauri.readAgentContext(args),
     inspectAgentModel: (paneId, lines) => tauri.inspectAgentModel(paneId, lines),
-    switchAgentModel: (paneId, args) => tauri.switchAgentModel(paneId, args),
-    writeInput: (paneId, text, appendNewline, options) =>
-      tauri.writeInput(paneId, text, appendNewline, options),
+    writeInput: (paneId, text, appendNewline) =>
+      tauri.writeInput(paneId, text, appendNewline),
     createTask: () => bridgeRequiredTool('create_task'),
     claimTask: () => bridgeRequiredTool('claim_task'),
     reportTaskStatus: () => bridgeRequiredTool('report_task_status'),
@@ -153,9 +129,8 @@ export function makeBridgeExecutor(bridge: BridgeClient): McpToolExecutor {
     listAgentContexts: () => bridge.listAgentContexts(),
     readAgentContext: (args) => bridge.readAgentContext(args),
     inspectAgentModel: (paneId, lines) => bridge.inspectAgentModel(paneId, lines),
-    switchAgentModel: (paneId, args) => bridge.switchAgentModel(paneId, args),
-    writeInput: (id, text, appendNewline, options) =>
-      bridge.writeInput(id, text, appendNewline, options),
+    writeInput: (id, text, appendNewline) =>
+      bridge.writeInput(id, text, appendNewline),
     createTask: (args) => bridge.createTask(args),
     claimTask: (taskId, args) => bridge.claimTask(taskId, args),
     reportTaskStatus: (taskId, args) => bridge.patchTaskStatus(taskId, args),
@@ -175,13 +150,7 @@ export function makeBridgeExecutor(bridge: BridgeClient): McpToolExecutor {
     readOrchestratorState: () => bridge.readOrchestratorState(),
     updateOrchestratorState: (args) => bridge.updateOrchestratorState(args),
     waitForPanes: (args) => bridge.waitForPanes(args),
-    waitForModel: (args) => bridge.waitForModel(args),
     waitForTask: (args) => bridge.waitForTask(args),
     readRecentEvents: (args) => bridge.readRecentEvents(args),
-    readOpencodeWorkerStatus: (paneId) => bridge.readOpencodeWorkerStatus(paneId),
-    readOpencodeMessages: (paneId, args) => bridge.readOpencodeMessages(paneId, args),
-    replyOpencodePermission: (paneId, requestId, reply) =>
-      bridge.replyOpencodePermission(paneId, requestId, reply),
-    replyOpencodeQuestion: (paneId, args) => bridge.replyOpencodeQuestion(paneId, args),
   };
 }

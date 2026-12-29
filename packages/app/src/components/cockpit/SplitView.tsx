@@ -5,6 +5,7 @@
 import { ErrorBoundary } from '../common/ErrorBoundary';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { twoTypesWording, useT } from '../../i18n';
+import { riskText } from '../../lib/riskWords';
 import { useStandbyHelpers } from '../../lib/standbyHelpers';
 import { readyMinionCount } from './standby-rows';
 import type { CockpitApi } from '../../hooks/useCockpit';
@@ -15,7 +16,7 @@ import { useHost } from '../../lib/host/context';
 import { useAcpChatState } from '../../hooks/useAcpChatState';
 import { useAcpStop } from '../../hooks/useAcpStop';
 import { AcpConfigChips } from '../chat/AcpConfigChips';
-import { useAgentRegistry } from '../../lib/agentRegistry';
+import { agentLabel, useAgentRegistry } from '../../lib/agentRegistry';
 import { useLoopGuard } from '../../lib/loop-guard';
 import { helperOfLabel } from '../../lib/pane-helpers';
 import { bindingHint } from '../../lib/shortcuts';
@@ -54,6 +55,9 @@ export function useWindowWidth(): number {
 }
 
 
+/** "/clear" in one of the chats: a new chat of the same agent, account and folder, in that chat's place. */
+type NewChatInSlot = (slot: SplitSlot, agentId: string, accountId?: string, cwd?: string) => Promise<unknown>;
+
 export function SplitView({
   c,
   leftId,
@@ -67,6 +71,7 @@ export function SplitView({
   onClose,
   onCloseChat,
   onSplitDown,
+  onNewChat,
 }: {
   c: CockpitApi;
   leftId: string;
@@ -86,6 +91,7 @@ export function SplitView({
   onCloseChat?: (slot: SplitSlot) => void;
   /** Opens another chat below a column. Without it the Split down button is not shown. */
   onSplitDown?: (column: SplitColumn) => void;
+  onNewChat?: NewChatInSlot;
 }) {
   const t = useT();
   const { view: standbyView } = useStandbyHelpers();
@@ -136,6 +142,7 @@ export function SplitView({
         onClose={onClose}
         onCloseChat={onCloseChat}
         onSplitDown={onSplitDown}
+        onNewChat={onNewChat}
         topActions={col === 'right' || stacked ? railToggle : null}
       />
     );
@@ -163,6 +170,7 @@ export function SplitView({
               onFocus={onFocus}
               onClose={onClose}
               closeChat={onCloseChat ? () => onCloseChat('leftDown') : undefined}
+              onNewChat={onNewChat}
             />
           </ErrorBoundary>
         </div>
@@ -212,6 +220,7 @@ function SplitColumnView({
   onClose,
   onCloseChat,
   onSplitDown,
+  onNewChat,
   topActions,
 }: {
   c: CockpitApi;
@@ -229,6 +238,7 @@ function SplitColumnView({
   onClose: () => void;
   onCloseChat?: (slot: SplitSlot) => void;
   onSplitDown?: (column: SplitColumn) => void;
+  onNewChat?: NewChatInSlot;
   topActions: ReactNode;
 }) {
   const t = useT();
@@ -247,6 +257,7 @@ function SplitColumnView({
         // more chats, every chat has its own close button.
         closeChat={grid && onCloseChat ? () => onCloseChat(slot) : undefined}
         onSplitDown={splitDown && onSplitDown ? () => onSplitDown(column) : undefined}
+        onNewChat={onNewChat}
         stacked={top && downId !== null}
         actions={actions}
       />
@@ -278,6 +289,7 @@ function SplitSideView({
   onClose,
   closeChat,
   onSplitDown,
+  onNewChat,
   stacked,
   actions,
 }: {
@@ -290,6 +302,7 @@ function SplitSideView({
   /** Takes this chat out of the view (shown on every chat once the split has more than two). */
   closeChat?: () => void;
   onSplitDown?: () => void;
+  onNewChat?: NewChatInSlot;
   /** Another chat sits below this one: this chat takes its share of the column height. */
   stacked?: boolean;
   /** Extra header buttons (the right side holds the rail toggle and the close button). */
@@ -330,7 +343,7 @@ function SplitSideView({
     idle: pane.status === 'idle',
     running: pane.status === 'running',
     covered: asking || isAcp,
-    fallbackText: prompt?.summary || prompt?.risk?.headline,
+    fallbackText: prompt?.summary || riskText(prompt?.risk?.headline ?? ''),
     onOpenTerminal: () => openAlone(),
   };
   const chatDock =
@@ -363,7 +376,7 @@ function SplitSideView({
       >
         <DotSpinner status={spinnerStatus(pane.status)} />
         <span className="ck-split-title">{heading.primary}</span>
-        <span className="ck-split-state">{waiting ? 'Needs you' : stateText(pane.status)}</span>
+        <span className="ck-split-state">{stateText(pane.status)}</span>
         {actions}
         {onSplitDown && (
           <button type="button" className="ck-icon-btn" aria-label={t('split.down')} title={`${t('split.down')}${bindingHint('split-down')}`} onClick={onSplitDown}>
@@ -395,7 +408,9 @@ function SplitSideView({
           composerTop={isAcp ? <AcpConfigChips paneId={paneId} state={acpState} api={acp} /> : undefined}
           slashCommands={isAcp ? acpState?.commands : undefined}
           slashAgent={isAcp ? (acpState?.agent || info.agent_type) : undefined}
-          emptyNote={chatAllowed ? undefined : 'A plain shell has no chat. Open it alone to use its terminal.'}
+          slashAgentName={agentLabel(listing, info.agent_type)}
+          onNewChat={isAcp && onNewChat ? () => onNewChat(side, info.agent_type, info.account ?? undefined, info.cwd) : undefined}
+          emptyNote={chatAllowed ? undefined : t('split.shell')}
           onOpenPane={(id) => c.select(id)}
         />
       </div>

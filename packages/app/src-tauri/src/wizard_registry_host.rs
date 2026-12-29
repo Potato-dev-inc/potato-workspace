@@ -147,7 +147,7 @@ impl PaneHost for RegistryHost {
                 AnswerKey::Enter => ("", true),
                 AnswerKey::Text(t) => (t.as_str(), false),
             };
-            crate::pty::registry_write_input(&self.registry, pane, text, enter, false, None, crate::pty::WriteOrigin::WizardAnswer)?;
+            crate::pty::registry_write_input(&self.registry, pane, text, enter, crate::pty::WriteOrigin::WizardAnswer)?;
         }
         Ok(())
     }

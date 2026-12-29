@@ -337,8 +337,8 @@ fn agent_mode_advertises_worker_controls_without_terminal_tools() {
     ] {
         assert!(names.contains(&name), "agent mode missing {name}");
     }
-    // Aliases and OpenCode-specific tools stay callable in agent mode but are no longer listed.
-    for hidden in ["send_agent", "cancel_agent", "list_workers", "reply_opencode_question"] {
+    // Aliases stay callable in agent mode but are no longer listed.
+    for hidden in ["send_agent", "cancel_agent", "list_workers"] {
         assert!(!names.contains(&hidden), "{hidden} must not be listed");
         assert!(tool_visible_in_mode(hidden, McpMode::Agent), "{hidden} must stay callable");
     }
@@ -383,7 +383,6 @@ fn registry_contains_wait_tools() {
         .map(|tool| tool.name)
         .collect::<Vec<_>>();
     assert!(names.contains(&"wait_for_panes"));
-    assert!(names.contains(&"wait_for_model"));
     assert!(names.contains(&"wait_for_task"));
     assert!(names.contains(&"read_recent_events"));
 }
@@ -404,7 +403,7 @@ fn prompts_include_status_check() {
 /// constant deliberately when a tool is added or changed; a pure refactor must not move it.
 #[test]
 fn catalog_version_is_pinned() {
-    assert_eq!(catalog_version(), "90-12ff09bf0dc52e5c");
+    assert_eq!(catalog_version(), "82-17ac622561d0f50f");
 }
 
 /// Every tool input that names an agent (`agent_type`, or `backend` on quick_ask) uses the one

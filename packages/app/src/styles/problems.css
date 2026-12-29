@@ -16,6 +16,9 @@
 }
 /* With the usage bar off or empty the chip floats at the bottom of the main area, clear of the update notice. */
 .cockpit .ck-problems-float {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   position: fixed;
   left: calc(var(--ck-side-w, 240px) + 12px);
   bottom: 8px;

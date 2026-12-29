@@ -63,7 +63,7 @@ fn the_setting_is_per_agent_validated_and_cleared_with_its_account() {
     let other = store.add("codex", "Work", None).unwrap();
     assert!(store.set_helper_login("claude", &other.id).is_err(), "another agent's account");
     assert!(store.set_helper_login("claude", "acc_nope").is_err(), "unknown account");
-    assert!(store.set_helper_login("opencode_native", "main").is_err(), "an agent without accounts");
+    assert!(store.set_helper_login("cursor_agent", "main").is_err(), "an agent without accounts");
     assert_eq!(store.set_helper_login("claude", "main").unwrap(), HelperLogin::Main);
     assert_eq!(store.helper_login("codex"), HelperLogin::Ask, "other agents are untouched");
     store.set_helper_login("claude", &work.id).unwrap();
@@ -96,7 +96,7 @@ fn an_agent_without_accounts_has_nothing_to_ask() {
     let (store, root) = temp_store("no-scheme");
     let who = session();
     let mut call = starting(&who, "k", 50);
-    call.agent_id = "opencode_native";
+    call.agent_id = "cursor_agent";
     assert_eq!(choose(&store, &call, &|| {}).unwrap(), None);
     assert!(cards(&who).is_empty());
     let _ = std::fs::remove_dir_all(root);
@@ -336,7 +336,17 @@ fn an_agent_without_accounts_reports_its_own_login() {
     let (store, root) = temp_store("source-cli");
     let who = session();
     let mut call = starting(&who, "k", 50);
-    call.agent_id = "opencode_native";
+    call.agent_id = "cursor_agent";
     assert_eq!(choose_with_source(&store, &call, &|| {}).unwrap(), (None, SOURCE_CLI_LOGIN));
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_sign_in_kept_for_lending_is_never_offered_to_or_used_by_a_helper() {
+    let (store, root) = temp_store("lend-only");
+    let lend = store.add_lend("claude", "Lend").unwrap();
+    assert!(accounts_of(&store, "claude").is_empty(), "not on the card");
+    store.set_helper_login("claude", &lend.id).unwrap();
+    assert_eq!(store.effective_helper_login("claude"), HelperLogin::Ask, "an older saved choice asks again");
     let _ = std::fs::remove_dir_all(root);
 }

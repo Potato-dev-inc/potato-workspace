@@ -36,7 +36,7 @@ export const agentRules: Partial<Record<EnglishKey, string>> = {
   'rules.title': 'AI 助理規則',
   'rules.blurb': '一律允許、圍欄，以及新 AI 助理的起始設定。',
   'rules.forceYesTitle': '一律允許',
-  'rules.forceYesHelp': '給什麼都要問的 AI 助理用。你勾選的 AI 助理，之後開的聊天與終端機會替你回答一般的詢問。有風險的詢問和密碼仍會交給你。',
+  'rules.forceYesHelp': '給什麼都要問的 AI 助理用。你勾選的 AI 助理，之後開的對話與終端機會替你回答一般的詢問。有風險的詢問和密碼仍會交給你。',
   'rules.forceYesAgent': '{agent} 使用一律允許',
   'rules.forceYesWarn': '一律允許會替你回答。開啟前請先讀清楚它做什麼。',
   'rules.noAgents': '還沒有安裝任何 AI 助理。',

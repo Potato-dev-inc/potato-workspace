@@ -14,28 +14,6 @@ fn note_haystack(notes: &[String]) -> String {
 fn live_messages_claim_matches_delivery() {
     let project = std::env::temp_dir().join(format!("pm-cap-live-{}", Uuid::new_v4()));
     let project_path = project.to_string_lossy().into_owned();
-    let native = running_turn(
-        &project_path,
-        "native",
-        "opencode_native",
-        Some("pane-native"),
-        true,
-    );
-    let native_caps = crate::agent_runs::capabilities::for_snapshot(&native);
-    assert!(native_caps.live_messages);
-    let native_receipt = crate::agent_runs::messaging::send_message(
-        &project_path,
-        "native",
-        "steer live",
-        &native,
-        crate::agent_runs::messaging::DeliveryMode::LiveOrQueue,
-        Some("live-1"),
-    )
-    .unwrap();
-    assert_eq!(
-        native_receipt.disposition,
-        crate::agent_runs::messaging::Disposition::Accepted
-    );
 
     let tui = running_turn(&project_path, "tui", "claude", Some("pane-tui"), true);
     let tui_caps = crate::agent_runs::capabilities::for_snapshot(&tui);
@@ -53,8 +31,6 @@ fn live_messages_claim_matches_delivery() {
         tui_receipt.disposition,
         crate::agent_runs::messaging::Disposition::Accepted
     );
-    let started = crate::agent_runs::runtime::AgentRunView::from(native);
-    assert!(started.capabilities.live_messages);
     let _ = fs::remove_dir_all(project);
 }
 
@@ -62,49 +38,6 @@ fn live_messages_claim_matches_delivery() {
 fn session_resume_claim_matches_inspect_continuity() {
     let project = std::env::temp_dir().join(format!("pm-cap-resume-{}", Uuid::new_v4()));
     let project_path = project.to_string_lossy().into_owned();
-
-    let native = running_turn(
-        &project_path,
-        "native",
-        "opencode_native",
-        Some("pane-native"),
-        true,
-    );
-    assert!(crate::agent_runs::capabilities::for_snapshot(&native).session_resume);
-    operations::mark_operation_finished(
-        &project_path,
-        &native.operation_id,
-        Some("native answer".into()),
-        ResultCapture::Authoritative,
-        true,
-    )
-    .unwrap();
-    let previous = operations::latest_agent_run(&project_path, "native").unwrap();
-    let native_prompt = crate::agent_runs::persist::render_turn_prompt(
-        crate::agent_runs::persist::TurnPromptArgs {
-            agent_type: "opencode_native",
-            policy: ContextPolicy::Packet,
-            task: "continue",
-            scope: None,
-            prior_result: previous.result.as_deref(),
-            prior_user: None,
-            selected_history: &[],
-            can_resume: crate::agent_runs::persist::snapshot_can_resume(&previous),
-            is_followup: true,
-        },
-    );
-    assert_eq!(native_prompt.continuity, ContextContinuity::Resume);
-    let mut native_follow = persist_req(&project_path, "native", 1, "continue");
-    native_follow.agent_type = "opencode_native".into();
-    native_follow.pane_id = Some("pane-native".into());
-    native_follow.worker.provider_session_id = Some("ses-live".into());
-    native_follow.worker.context_continuity = native_prompt.continuity;
-    operations::create_operation(native_follow).unwrap();
-    let native_inspect =
-        crate::agent_runs::runtime::inspect_agent(&project_path, "native", Some("persist-session"))
-            .unwrap();
-    assert_eq!(native_inspect["capabilities"]["session_resume"], true);
-    assert_eq!(native_inspect["context_continuity"], "resume");
 
     let cli = running_turn(&project_path, "cli", "codex", None, false);
     assert!(crate::agent_runs::capabilities::for_snapshot(&cli).session_resume);
@@ -150,39 +83,33 @@ fn session_resume_claim_matches_inspect_continuity() {
 fn graceful_interrupt_claim_vs_close_dispose() {
     let project = std::env::temp_dir().join(format!("pm-cap-interrupt-{}", Uuid::new_v4()));
     let project_path = project.to_string_lossy().into_owned();
-    let native = running_turn(
+    let pane_run = running_turn(
         &project_path,
-        "native",
-        "opencode_native",
-        Some("pane-native"),
+        "tui",
+        "claude",
+        Some("pane-tui"),
         true,
     );
-    let caps = crate::agent_runs::capabilities::for_snapshot(&native);
-    assert!(caps.graceful_interrupt);
+    let caps = crate::agent_runs::capabilities::for_snapshot(&pane_run);
+    assert!(!caps.graceful_interrupt);
     assert_eq!(
-        crate::agent_runs::messaging::interrupt_action(&native),
-        Some(crate::agent_runs::messaging::InterruptAction::AbortNative)
+        crate::agent_runs::messaging::interrupt_action(&pane_run),
+        Some(crate::agent_runs::messaging::InterruptAction::SignalTui)
     );
     let view = crate::agent_runs::runtime::interrupt_active_turns(
         &project_path,
-        "native",
+        "tui",
         Some("persist-session"),
         |_| Ok(()),
         |_| Ok(()),
     )
     .unwrap();
     assert_eq!(view.status, "interrupted");
-    let interrupted = operations::get_operation(&project_path, &native.operation_id).unwrap();
+    let interrupted = operations::get_operation(&project_path, &pane_run.operation_id).unwrap();
     assert!(interrupted.keep_pane);
-    assert_eq!(interrupted.pane_id.as_deref(), Some("pane-native"));
+    assert_eq!(interrupted.pane_id.as_deref(), Some("pane-tui"));
     assert!(interrupted.pane_created);
 
-    let tui = running_turn(&project_path, "tui", "claude", Some("pane-tui"), true);
-    assert!(!crate::agent_runs::capabilities::for_snapshot(&tui).graceful_interrupt);
-    assert_eq!(
-        crate::agent_runs::messaging::interrupt_action(&tui),
-        Some(crate::agent_runs::messaging::InterruptAction::SignalTui)
-    );
     let notes = note_haystack(&caps.notes);
     assert!(notes.contains("close_agent"));
     assert!(!notes.contains("exact parity"));

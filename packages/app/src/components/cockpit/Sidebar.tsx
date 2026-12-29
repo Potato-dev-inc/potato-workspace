@@ -436,6 +436,8 @@ export function Sidebar({
   useDismissable(menuOpen, { inside: [menuRef], extra: layers.extra, anchor: menuRef, onDismiss: (why) => !(why === 'escape' && layers.busy()) && setMenuOpen(false) });
 
   type Pane = (typeof list)[number];
+  /** A plain terminal gives no tasks: no spare agent goes under it. */
+  const isShellPane = (p: Pane) => c.launchEntries.some((e) => e.type === p.info.agent_type && e.shell);
   const paneTitle = (p: Pane) => paneHeading(p.info, c.names.get(p.info.id) ?? p.info.agent_type).primary;
   const adoptName = (id: string) => {
     const p = c.registry.panes.get(id);
@@ -619,7 +621,7 @@ export function Sidebar({
             </>
           }
         />
-        {!awayFrom && !p.info.parent_pane_id && p.info.cwd && (
+        {!awayFrom && !p.info.parent_pane_id && p.info.cwd && !isShellPane(p) && (
           <button
             type="button"
             className="ck-row-addhelper"
@@ -1234,7 +1236,7 @@ export function Sidebar({
           helperName={adoptName(rowMenu.id)}
           onMainAgain={adopt.isHelper(rowMenu.id) ? () => void adopt.release(rowMenu.id) : undefined}
           onPassTask={canPassTask ? () => requestPassTask({ repoPath: c.registry.panes.get(rowMenu.id)?.info.cwd ?? null, summary: chatSummaryOf(rowMenu.id) }) : undefined}
-          onAddHelper={menuPane && !menuParent && menuPane.info.cwd ? () => openNewStandby(menuPane.info.cwd, rowMenu.id, { x: rowMenu.x + 8, y: rowMenu.y }) : undefined}
+          onAddHelper={menuPane && !menuParent && menuPane.info.cwd && !isShellPane(menuPane) ? () => openNewStandby(menuPane.info.cwd, rowMenu.id, { x: rowMenu.x + 8, y: rowMenu.y }) : undefined}
           onKeepStandby={menuPane && menuParent && menuPane.status !== 'running' && menuPane.info.cwd ? () => keepOnStandby(menuPane, menuParent) : undefined}
           onAction={(action) => runPaneAction(rowMenu.id, action)}
           onInterrupt={() => void c.interrupt(rowMenu.id)}

@@ -12,6 +12,7 @@ import {
   type PackageList,
   type PaintRow,
 } from '../../lib/package-check';
+import { packageText } from '../../lib/riskWords';
 import { tauri } from '../../lib/tauri';
 import '../../styles/package-facts.css';
 import { CardButton } from './InboxCard';
@@ -136,14 +137,14 @@ function PackageLine({ row }: { row: PaintRow }) {
       {row.look ? <LookGlyph /> : <span className="ck-pc-glyph ck-pc-glyph--none" aria-hidden="true" />}
       <span className="ck-pc-name">{row.name}</span>
       <span className="ck-pc-summary" aria-live="polite">
-        {row.summary}
+        {packageText(row.summary)}
       </span>
     </li>
   );
 }
 
 function OpenPage({ url, label }: { url: string; label: string }) {
-  return <CardButton tone="plain" size="sm" onClick={() => void tauri.openExternalUrl(url)}>{`Open on ${label}`}</CardButton>;
+  return <CardButton tone="plain" size="sm" onClick={() => void tauri.openExternalUrl(url)}>{t('pkg.openOn', { name: label })}</CardButton>;
 }
 
 function PackageDetails({ rows, footer, canRetry, again }: { rows: PaintRow[]; footer: string[]; canRetry: boolean; again: () => void }) {
@@ -160,7 +161,7 @@ function PackageDetails({ rows, footer, canRetry, again }: { rows: PaintRow[]; f
             {(row.lines.length > 0 ? row.lines : [{ look: row.look, text: row.summary }]).map((line, j) => (
               <li key={j}>
                 {line.look && <LookGlyph />}
-                <span>{line.text}</span>
+                <span>{packageText(line.text)}</span>
               </li>
             ))}
           </ul>
@@ -173,7 +174,7 @@ function PackageDetails({ rows, footer, canRetry, again }: { rows: PaintRow[]; f
       ))}
       {canRetry && (
         <CardButton tone="plain" size="sm" onClick={again}>
-          Check again
+          {t('pkg.again')}
         </CardButton>
       )}
     </div>
@@ -206,9 +207,9 @@ export function PackageFacts({
   const outside = view?.more ?? list.more;
   const hidden = view?.hidden ?? list.hidden;
   const footer = [
-    view?.footer,
-    outside > 0 ? `${outside} more ${outside === 1 ? 'package was' : 'packages were'} not checked` : null,
-    hidden > 0 ? `${hidden} ${hidden === 1 ? 'name looked' : 'names looked'} like a secret, so ${hidden === 1 ? 'it was' : 'they were'} not shown or checked` : null,
+    view?.footer ? packageText(view.footer) : null,
+    outside > 0 ? t('pkg.outside', { count: outside }) : null,
+    hidden > 0 ? t('pkg.hidden', { count: hidden }) : null,
   ].filter((line): line is string => !!line);
   const shown = rows.slice(0, CARD_ROWS);
   const moreRows = rows.length - shown.length;
@@ -217,7 +218,7 @@ export function PackageFacts({
     <section className={variant === 'bar' ? 'ck-pc ck-pc--bar' : 'ck-pc'} aria-label={t('r21.sw.packageCheck')}>
       <div className="ck-pc-head">
         <span className="ck-pc-title">{t('r21.sw.packageCheck')}</span>
-        <span className="ck-pc-status">{looks > 0 ? `Look closer · ${looks} of ${rows.length}` : facts.status}</span>
+        <span className="ck-pc-status">{looks > 0 ? packageText(`Look closer · ${looks} of ${rows.length}`) : packageText(facts.status)}</span>
       </div>
       {shown.length > 0 && (
         <ul className="ck-pc-rows">
@@ -226,7 +227,7 @@ export function PackageFacts({
           ))}
         </ul>
       )}
-      {moreRows > 0 && <p className="ck-pc-more">{`+${moreRows} more in Details`}</p>}
+      {moreRows > 0 && <p className="ck-pc-more">{t('pkg.more', { n: moreRows })}</p>}
       {details && <PackageDetails rows={rows} footer={footer} canRetry={!!view?.canRetry} again={facts.again} />}
     </section>
   );

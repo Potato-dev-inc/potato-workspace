@@ -402,7 +402,6 @@ export const TOOLBELT_PREVIEW: SyncReport = {
     {
       agents: [
         { id: 'opencode', label: 'OpenCode' },
-        { id: 'opencode_native', label: 'OpenCode (API)' },
       ],
       scope: 'global',
       path: 'C:/Users/dev/.config/opencode/opencode.json',

@@ -13,11 +13,13 @@ export interface StoreHostProps {
   onBack: () => void;
   /** Runs one Check. Without it the sheet has no "Check it works" button. */
   runCheck?: RunStoreCheck;
+  /** Shows the window an install runs in. */
+  onShowPane?: (paneId: string) => void;
 }
 
 type Sheet = { kind: 'detail'; id: string } | { kind: 'check'; id: string; label: string; version: string | null };
 
-export function StoreHost({ api = agentStoreApi, onOpenAgent, onBack, runCheck }: StoreHostProps) {
+export function StoreHost({ api = agentStoreApi, onOpenAgent, onBack, runCheck, onShowPane }: StoreHostProps) {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   // Bumped when something changed on the list, so the grid reloads its cards.
   const [revision, setRevision] = useState(0);
@@ -43,6 +45,7 @@ export function StoreHost({ api = agentStoreApi, onOpenAgent, onBack, runCheck }
           }}
           onChanged={() => setRevision((n) => n + 1)}
           onClose={() => setSheet(null)}
+          onShowPane={onShowPane}
           onCheck={runCheck ? startCheck : undefined}
         />
       )}

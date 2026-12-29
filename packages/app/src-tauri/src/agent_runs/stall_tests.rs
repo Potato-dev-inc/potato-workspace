@@ -156,7 +156,7 @@ fn run_request(project: &std::path::Path, pane: Option<&str>, model: Option<&str
     crate::operations::DelegateWorkRequest {
         project_path: project.to_string_lossy().into_owned(),
         task: "sleep 400 seconds using a shell command, then reply done".into(),
-        agent_type: "opencode_native".into(),
+        agent_type: "opencode".into(),
         pane_id: pane.map(String::from),
         idempotency_key: uuid::Uuid::new_v4().to_string(),
         acceptance_criteria: None,
@@ -207,7 +207,7 @@ fn respawn_repeats_the_same_task_agent_and_model() {
     let snapshot = crate::operations::create_operation(run_request(&project, None, Some("opencode-go/deepseek-v4.1-flash"))).unwrap().0;
     let body = respawn_request(&snapshot);
     assert_eq!(body["task"], "sleep 400 seconds using a shell command, then reply done");
-    assert_eq!(body["agent_type"], "opencode_native");
+    assert_eq!(body["agent_type"], "opencode");
     assert_eq!(body["model"], "opencode-go/deepseek-v4.1-flash");
     let parsed: Result<super::super::runtime::AgentRunRequest, _> = serde_json::from_value(body);
     assert!(parsed.is_ok(), "the app can start it");

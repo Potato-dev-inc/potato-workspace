@@ -299,15 +299,15 @@ describe('MiniBar names and order', () => {
   const props = { toast: false, onFocusPane: () => {}, onNew: () => {}, onBack: () => {}, onUndo: () => {} };
 
   it('shows the friendly name the caller gives, not the raw id', () => {
-    const panes = [pane('o1', 'opencode_native', '/x/api')] as never;
+    const panes = [pane('o1', 'opencode', '/x/api')] as never;
     act(() => root.render(createElement(MiniBar, { ...props, panes, labelOf: () => 'OpenCode' })));
     expect(host.querySelector('.mb-chip-name')?.textContent).toBe('OpenCode');
   });
 
   it('tidies the id when no name is given', () => {
-    const panes = [pane('o1', 'opencode_native', '/x/api')] as never;
+    const panes = [pane('o1', 'my_agent', '/x/api')] as never;
     act(() => root.render(createElement(MiniBar, { ...props, panes })));
-    expect(host.querySelector('.mb-chip-name')?.textContent).toBe('Opencode native');
+    expect(host.querySelector('.mb-chip-name')?.textContent).toBe('My agent');
   });
 
   it('puts agents that need you first and keeps the order of the rest', () => {

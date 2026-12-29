@@ -27,6 +27,8 @@ pub struct ClosedChat {
     pub updated_ms: u64,
     /// The chat's title, else the first thing the person said (if the journal has it).
     pub title: Option<String>,
+    /// The person did not close it: after a restart its agent or its sign-in was not there any more.
+    pub not_restored: bool,
 }
 
 /// The first message of the person in a journal file: one line at a time, so a big file is not read whole.
@@ -58,6 +60,7 @@ impl Conversations {
             .map(|r| ClosedChat {
                 label: self.0.agents.config(&r.agent).map(|c| c.label.clone()).filter(|l| !l.is_empty()).unwrap_or_else(|| r.agent.clone()),
                 title: r.title.clone().or_else(|| first_user_message(&self.journal_path(&r.id))),
+                not_restored: r.notices.last().is_some_and(|n| n.kind == super::record::NoticeKind::RestoreFailed),
                 id: r.id,
                 agent: r.agent,
                 cwd: r.cwd,

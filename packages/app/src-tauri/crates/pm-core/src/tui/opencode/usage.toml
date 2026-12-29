@@ -8,6 +8,9 @@
 [usage]
 schema = 1
 main_home = "~/.local/share"
+# OpenCode 2 keeps its sign-ins in its database, not in auth.json: `opencode auth list --format json` is asked (no secrets in it).
+# Free models and the person's own providers work with no sign-in at all.
+sign_in_list = true
 
 [usage.reader]
 kind = "sqlite_totals"

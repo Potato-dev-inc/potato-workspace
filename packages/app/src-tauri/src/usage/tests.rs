@@ -167,7 +167,7 @@ fn scheme(home_env: &str, file: &str) -> crate::tui::AccountScheme {
 }
 
 fn agent(id: &str, label: &str, toml: &str, scheme: Option<crate::tui::AccountScheme>) -> AgentUsage {
-    AgentUsage { id: id.into(), label: label.into(), source: source::from_toml(toml).unwrap(), scheme }
+    AgentUsage { id: id.into(), label: label.into(), source: source::from_toml(toml).unwrap(), scheme, way: None }
 }
 
 /// No network in these tests.
@@ -466,6 +466,41 @@ fn borrowed_accounts_whose_lender_shares_nothing_say_so_once() {
     assert_eq!(snap.rows.len(), 2, "main and ONE not-shared row, not one per grant");
     assert_eq!(snap.rows[1].state, "unknown");
     assert!(snap.rows[1].reason.as_deref().unwrap_or("").contains("does not share"));
+    let _ = std::fs::remove_dir_all(user);
+}
+
+#[test]
+fn an_agent_that_works_without_a_sign_in_is_never_called_signed_out() {
+    let user = temp("opencode-list");
+    std::fs::create_dir_all(user.join(".local/share/opencode")).unwrap();
+    std::fs::write(user.join(".local/share/opencode/opencode.db"), "").unwrap();
+    let mut oc = agent("opencode", "OpenCode", include_str!("../../crates/pm-core/src/tui/opencode/usage.toml"), Some(scheme("XDG_DATA_HOME", "opencode/auth.json")));
+    oc.source.command = Some(("opencode".into(), vec!["auth".into()]));
+    let read = |answer: Option<&'static str>| own_sign_ins(&[oc.clone()], &|_| None, Some(&user), &probe(answer), &Default::default()).remove(0);
+    // OpenCode 2 keeps the login in its database: the list says it, there is no auth.json.
+    assert_eq!(read(Some(r#"[{"id":"x","name":"X","connections":[{"type":"credential"}]}]"#)).state, "signed_in");
+    for text in ["[]", "no such option"] {
+        let row = read(Some(text));
+        assert_eq!((row.state, row.optional, row.why), ("unknown", true, None), "{text}");
+    }
+    let silent = read(None);
+    assert_eq!((silent.state, silent.optional), ("unknown", false));
+    assert!(silent.why.unwrap().contains("did not answer"));
+    // OpenCode 1: its own file still counts.
+    std::fs::write(user.join(".local/share/opencode/auth.json"), "{}").unwrap();
+    assert_eq!(read(None).state, "signed_in");
+    let _ = std::fs::remove_dir_all(user);
+}
+
+#[test]
+fn an_agent_on_the_persons_own_key_is_never_signed_out_and_shows_no_plan() {
+    let user = temp("own-way");
+    let mut codex = agent("codex", "Codex", CODEX_TOML, Some(scheme("CODEX_HOME", "auth.json")));
+    let read = |a: &AgentUsage| own_sign_ins(&[a.clone()], &|_| None, Some(&user), &probe(None), &Default::default()).remove(0);
+    assert_eq!(read(&codex).state, "signed_out");
+    codex.way = Some("key");
+    let own = read(&codex);
+    assert_eq!((own.state, own.way, own.expired, own.can_sign_out), ("signed_in", Some("key"), false, false));
     let _ = std::fs::remove_dir_all(user);
 }
 

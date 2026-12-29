@@ -444,13 +444,11 @@ fn no_ungated_take_over_callers() {
     assert_eq!(
         found,
         [
-            // each is preceded by agent_authority::gate::check_take_over (or, for the model switch,
-            // is the session reclaiming a run it already owns)
+            // each is preceded by agent_authority::gate::check_take_over
             "agent_runs/headless/bind.rs",
             "agent_runs/headless/bind.rs",
             "bridge/handoff.rs",
             "bridge/handoff.rs",
-            "bridge/routes/panes.rs",
         ],
         "a new caller of take_over_pane/take_over_agent: call agent_authority::gate::check_take_over before it and add it here"
     );

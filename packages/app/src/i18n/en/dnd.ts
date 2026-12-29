@@ -20,6 +20,7 @@ export const dnd = {
   'split.place.leftDown': 'Bottom left',
   'split.place.rightDown': 'Bottom right',
   'split.needAnother': 'Open another agent to split down',
+  'split.shell': 'A plain shell has no chat. Open it alone to use its terminal.',
   'split.full': 'Four chats are already open',
   'split.alreadyOpen': 'Already open here',
   'dnd.stays': 'Stays here',

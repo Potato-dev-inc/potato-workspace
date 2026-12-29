@@ -35,6 +35,9 @@ export interface EverythingApis {
 
 export const freshEverything = (): EverythingStep[] => EVERYTHING_STEPS.map((id) => ({ id, status: 'waiting', tries: 0, output: '' }));
 
+/** The step stopped because Node.js is not on this PC (`InstallError::NodeMissing`). No agent's chat can fix that: it needs Node.js too. */
+export const needsNode = (output: string): boolean => /Node\.js is needed/.test(output);
+
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** Installs the add-on of every agent that is here and lacks it. Returns what to print when one did not install. */
@@ -100,6 +103,8 @@ export async function runSetupEverything(opts: {
         passed = false;
         step.output = errorSentence(e);
       }
+      // Trying again cannot help until the person installs it.
+      if (needsNode(step.output)) break;
       if (!passed && attempt < MAX_TRIES && pause > 0) await wait(pause);
     }
     step.status = passed ? 'done' : 'failed';

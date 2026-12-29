@@ -2,6 +2,7 @@
 // may do and what this phone has sent. No React here, so every state is tested on its own
 // (approval-card.test.ts) and drawn by components/mobile/ApprovalCard.tsx.
 import type { AttentionChoice, AttentionItem } from './attention';
+import { riskText } from './riskWords';
 import { LEVEL_WORD, choiceWords, keepsOwnWords, ownWords, splitRuns } from './approval-risk';
 import { t } from '../i18n';
 import { COPY, agentName, formatAge, formatClock, sendingPhase, sendingText } from './attention-copy';
@@ -123,14 +124,14 @@ function baseView(item: AttentionItem, now: number): CardView {
     glyph: 'waiting_input',
     heading: item.pane?.heading ?? agent,
     meta: `${item.pane?.agent ?? agent} · ${age}`,
-    title: isTrust ? item.title : (item.risk?.headline?.trim() || item.title),
+    title: isTrust ? item.title : riskText(item.risk?.headline?.trim() || item.title),
     // A folder-trust question is a decision about a folder, not a risk reading: no risk word, no glyph.
-    riskWord: item.risk && !isTrust ? (item.risk.word || LEVEL_WORD[item.risk.level]) : null,
+    riskWord: item.risk && !isTrust ? (LEVEL_WORD[item.risk.level] ?? item.risk.word) : null,
     riskLevel: isTrust ? null : level,
     summary: isTrust ? item.sentence : (item.prompt?.summary ?? item.sentence),
     summaryIsCommand: !isTrust,
     runs: item.prompt?.kind === 'unknown_question' ? (item.prompt.choices ?? []).map((c) => splitRuns(c.label).runs).filter((r): r is string => !!r) : [],
-    reasons: isTrust ? [] : (item.risk?.reasons ?? []).slice(0, 6),
+    reasons: isTrust ? [] : (item.risk?.reasons ?? []).slice(0, 6).map(riskText),
     caution: level === 'high' && !isTrust ? COPY.caution : null,
     status: null,
     buttons: [],

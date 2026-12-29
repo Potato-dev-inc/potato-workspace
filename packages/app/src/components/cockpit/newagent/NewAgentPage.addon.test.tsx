@@ -82,12 +82,13 @@ afterEach(async () => {
 
 async function mount(addonApi: AcpAddonApi, props: Partial<NewAgentPageProps> = {}) {
   const onStart = vi.fn(async (_request: StartRequest): Promise<unknown> => undefined);
-  const onSignIn = vi.fn(async () => undefined);
+  const signIn = { start: vi.fn(async () => 'hidden-1'), status: vi.fn(async () => ({ alive: true, asking: false })), stop: vi.fn(async () => undefined) };
+  const checkSignIn = vi.fn(async () => undefined);
   await act(async () => {
-    root.render(<NewAgentPage agents={[agent('claude', 'Claude')]} panes={[]} needs={[]} api={pageApi()} addonApi={addonApi} onStart={onStart} onSignIn={onSignIn} onOpenPane={vi.fn()} {...props} />);
+    root.render(<NewAgentPage agents={[agent('claude', 'Claude')]} panes={[]} needs={[]} api={pageApi()} addonApi={addonApi} onStart={onStart} signIn={() => signIn as never} checkSignIn={checkSignIn} onOpenPane={vi.fn()} {...props} />);
   });
   await act(async () => {});
-  return { onStart, onSignIn };
+  return { onStart, signIn, checkSignIn };
 }
 
 const input = () => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="What should the agent do?"]')!;
@@ -196,46 +197,32 @@ describe('Chat needs the add-on', () => {
 });
 
 describe('Chat needs a sign-in', () => {
-  it('shows the sign-in card, opens the agent terminal, and tries again when the person says so', async () => {
-    const r = addonRig({ labsEnabled: true, addons: [status({ state: 'installed', version: '0.74.0' })] });
-    const block: StartBlock = { blocked: 'signin', agentId: 'claude', message: 'ACP_SIGN_IN_NEEDED: The agent needs you to sign in first.' };
-    const onStart = vi.fn(async (_request: StartRequest): Promise<unknown> => block);
-    const { onSignIn } = await mount(r.api, { onStart });
-    await chooseChat();
-    await type('fix the tests');
-    await act(async () => sendButton().click());
-    const card = document.querySelector('[data-testid="signin-card"]')!;
-    expect(card.textContent).toContain('Sign in to Claude to use Chat');
-    expect(card.textContent).toContain('type /login');
+  it('signs in on the page, offers an API key instead, and starts the chat by itself once it worked', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const r = addonRig({ labsEnabled: true, addons: [status({ state: 'installed', version: '0.74.0' })] });
+      const block: StartBlock = { blocked: 'signin', agentId: 'claude', message: 'ACP_SIGN_IN_NEEDED: The agent needs you to sign in first.' };
+      const onStart = vi.fn(async (_request: StartRequest): Promise<unknown> => block);
+      const { signIn, checkSignIn } = await mount(r.api, { onStart });
+      await chooseChat();
+      await type('fix the tests');
+      await act(async () => sendButton().click());
+      const card = document.querySelector('[data-testid="signin-fix-card"]')!;
+      expect(card.textContent).toContain('Sign in to Claude to start this chat.');
+      expect(card.textContent).toContain('Use an API key instead');
 
-    await act(async () => button('Open sign-in')!.click());
-    expect(onSignIn).toHaveBeenCalledWith('claude', '/work/alpha-app');
+      await act(async () => (card.querySelector('.ck-btn') as HTMLButtonElement).click());
+      expect(signIn.start).toHaveBeenCalledTimes(1);
+      expect(onStart).toHaveBeenCalledTimes(1);
 
-    // Signed in: the same message goes again, and a chat that starts clears the card.
-    onStart.mockResolvedValueOnce('pane-9');
-    await act(async () => button(/signed in — try again/)!.click());
-    expect(onStart).toHaveBeenCalledTimes(2);
-    expect(onStart.mock.calls[1][0]).toMatchObject({ agentId: 'claude', runAs: 'chat', prompt: 'fix the tests' });
-    expect(document.querySelector('[data-testid="signin-card"]')).toBeNull();
-  });
-
-  it('keeps the message, agent, folder and Chat choice for the trip to the sign-in terminal', async () => {
-    const r = addonRig({ labsEnabled: true, addons: [status({ state: 'installed', version: '0.74.0' })] });
-    const block: StartBlock = { blocked: 'signin', agentId: 'claude', message: 'ACP_SIGN_IN_NEEDED: …' };
-    await mount(r.api, { onStart: vi.fn(async () => block) });
-    await chooseChat();
-    await type('fix the tests');
-    await act(async () => sendButton().click());
-    await act(async () => button('Open sign-in')!.click());
-
-    // The page was replaced by the terminal; coming back mounts it again.
-    await act(async () => root.unmount());
-    root = createRoot(host);
-    await mount(r.api, { onStart: vi.fn(async () => 'pane-1') });
-    expect(input().value).toBe('fix the tests');
-    expect(document.querySelector('[data-testid="signin-card"]')).not.toBeNull();
-    expect(document.querySelector('[aria-label^="Project"]')?.textContent).toContain('alpha-app');
-    // The saved trip is used once.
-    expect(sessionStorage.getItem('pm.newagent.signin')).toBeNull();
+      onStart.mockResolvedValueOnce('pane-9');
+      await act(async () => void (await vi.advanceTimersByTimeAsync(7000)));
+      expect(checkSignIn).toHaveBeenCalledWith('claude');
+      expect(onStart).toHaveBeenCalledTimes(2);
+      expect(onStart.mock.calls[1][0]).toMatchObject({ agentId: 'claude', runAs: 'chat', prompt: 'fix the tests' });
+      expect(document.querySelector('[data-testid="signin-fix-card"]')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

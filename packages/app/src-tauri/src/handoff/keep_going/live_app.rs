@@ -96,12 +96,14 @@ impl LiveIo for AppIo {
         let mut found: Vec<Candidate> = Vec::new();
         let agents: Vec<_> =
             crate::tui::descriptors().into_iter().filter(|d| d.dispatchable && d.kind == crate::tui::Kind::Cli.as_str()).collect();
+        let out = signed_out();
         for agent in &agents {
             found.push(Candidate {
                 target: Target { agent_id: agent.id.to_string(), account: None },
                 label: agent.label.clone(),
                 vendor: self.vendor_of(agent.id),
-                runnable: runnable(agent.id, agent.installed, folder),
+                runnable: runnable(agent.id, agent.installed, folder)
+                    .and_then(|()| if out.contains(&agent.id.to_ascii_lowercase()) { Err("Not signed in".to_string()) } else { Ok(()) }),
                 limited_until: None,
             });
         }
@@ -228,6 +230,11 @@ fn runnable(agent_id: &str, installed: bool, folder: &str) -> Result<(), String>
         return Err("Not installed on this computer".to_string());
     }
     crate::companion::agents::agent_ok(agent_id, folder).map_err(str::to_string)
+}
+
+/// Agents whose own login is signed out: moving a task there would only stop the one that has it. "Cannot tell" is fine.
+fn signed_out() -> Vec<String> {
+    crate::commands::usage::login_states_remembered().into_iter().filter(|s| s.state == "signed_out").map(|s| s.agent_id.to_ascii_lowercase()).collect()
 }
 
 /// The separate copy whose checkout holds `cwd`, if any.

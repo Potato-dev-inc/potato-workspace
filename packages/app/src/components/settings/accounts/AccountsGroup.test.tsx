@@ -182,6 +182,10 @@ describe('AccountsGroup', () => {
     await act(async () => {
       button(host, 'Remove')!.click();
     });
+    expect(api.remove).not.toHaveBeenCalled();
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-testid="remove-yes-acc_9"]')!.click();
+    });
     expect(api.remove).toHaveBeenCalledWith('acc_9', false);
   });
 
@@ -191,6 +195,10 @@ describe('AccountsGroup', () => {
     await render(api);
     await act(async () => {
       button(host, 'Remove')!.click();
+    });
+    expect(api.remove).not.toHaveBeenCalled();
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-testid="remove-yes-acc_9"]')!.click();
     });
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('unknown account');
   });

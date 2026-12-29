@@ -49,7 +49,7 @@ pub const ENTRIES: &[Entry] = &[
     Entry { id: "git", label: "Git", group: Group::Basics, how: How::Winget("Git.Git"), detect: Detect::Tool("git"), source: "https://git-scm.com/download/win", note: ADMIN },
     Entry { id: "gh", label: "GitHub CLI", group: Group::Basics, how: How::Winget("GitHub.cli"), detect: Detect::Any(&["gh.exe"]), source: "https://cli.github.com/", note: ADMIN },
     Entry { id: "node", label: "Node.js", group: Group::Basics, how: How::Winget("OpenJS.NodeJS.LTS"), detect: Detect::Tool("node"), source: "https://nodejs.org/en/download", note: ADMIN },
-    Entry { id: "opencode", label: "OpenCode CLI", group: Group::Basics, how: How::Npm("opencode-ai"), detect: Detect::Any(&["opencode.cmd", "opencode.exe"]), source: "https://opencode.ai/docs/", note: "" },
+    Entry { id: "opencode", label: "OpenCode CLI", group: Group::Basics, how: How::Npm("@opencode/cli"), detect: Detect::Any(&["opencode.cmd", "opencode.exe"]), source: "https://opencode.ai/docs/", note: "" },
     Entry { id: "claude", label: "Claude Code CLI", group: Group::Basics, how: How::Npm("@anthropic-ai/claude-code"), detect: Detect::Any(&["claude.cmd", "claude.exe"]), source: "https://code.claude.com/docs/en/setup", note: "" },
     Entry { id: "codex", label: "Codex CLI", group: Group::Basics, how: How::Npm("@openai/codex"), detect: Detect::Any(&["codex.cmd", "codex.exe"]), source: "https://developers.openai.com/codex/quickstart", note: "" },
     Entry { id: "rust", label: "Rust", group: Group::More, how: How::Winget("Rustlang.Rustup"), detect: Detect::Any(&["rustup.exe", "cargo.exe"]), source: "https://www.rust-lang.org/tools/install", note: ADMIN },

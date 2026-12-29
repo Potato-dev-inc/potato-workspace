@@ -95,7 +95,7 @@ describe('setup checks: mapping', () => {
       agent({ state: 'error', reason: 'Found it, but it did not start properly: exit code 1' }),
       agent({ id: 'claude', label: 'Claude', state: 'unchecked', reason: '' }),
     ]);
-    expect(rows[0]).toMatchObject({ status: 'fail', sentence: 'Codex was found but did not start (exit code 1)', fix: { kind: 'test', label: 'Try again', agentId: 'codex' } });
+    expect(rows[0]).toMatchObject({ status: 'fail', sentence: 'Codex was found but did not start', fix: { kind: 'test', label: 'Try again', agentId: 'codex' } });
     expect(rows[1]).toMatchObject({ status: 'warn', sentence: 'Claude is not checked yet', fix: { kind: 'test', label: 'Test', agentId: 'claude' } });
   });
 

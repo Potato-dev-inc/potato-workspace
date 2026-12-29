@@ -1452,3 +1452,17 @@ fn a_pane_that_carries_on_forgets_only_its_own_limit() {
     engine.tick(&env, &alive);
     assert_eq!(engine.agent_limit("claude", Some("acct-work"), env.now()), None);
 }
+
+#[test]
+fn a_chat_at_its_limit_has_one_card_until_it_goes_on() {
+    let env = TestEnv::new();
+    let mut engine = Engine::default();
+    let open = |env: &TestEnv| env.store.list_pending(env.now()).len();
+    engine.chat_limit(&env, PANE, "Claude hit its usage limit");
+    engine.chat_limit(&env, PANE, "Claude hit its usage limit");
+    engine.tick(&env, &|_| true);
+    assert_eq!(open(&env), 1, "the regular pass leaves it alone");
+    assert_eq!(engine.agent_limit("claude", Some("acct-work"), 0), None, "other chats of the agent are not judged by it");
+    engine.chat_clear(&env, PANE);
+    assert_eq!(open(&env), 0);
+}

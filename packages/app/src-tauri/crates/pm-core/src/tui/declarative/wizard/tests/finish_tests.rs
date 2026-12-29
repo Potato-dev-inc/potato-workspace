@@ -10,7 +10,7 @@ use crate::tui::declarative::wizard::finish::{parse_provenance, Provenance};
 use super::support::{call, ok, provenance, tested, verified, Tree, GOOD};
 
 fn code_ids() -> Vec<&'static str> {
-    vec!["claude", "codex", "opencode", "opencode_native", "cursor", "cursor_agent", "cmd", "powershell", "bash"]
+    vec!["claude", "codex", "opencode", "cursor", "cursor_agent", "cmd", "powershell", "bash"]
 }
 
 fn finish(wizard: &crate::tui::declarative::wizard::Wizard, id: &str) -> Result<Value, crate::tui::declarative::wizard::WizardError> {

@@ -148,7 +148,6 @@ const ROUTES: &[(&str, &str, &str)] = &[
     ("POST", "/questions/q1/dismiss", "answer"),
     ("POST", "/agents/answer", "answer"),
     ("POST", "/attention/a1/answer", "answer"),
-    ("POST", "/panes/p1/opencode/permissions/r1/reply", "answer"),
     // type
     ("POST", "/panes/p1/input", "type"),
     ("POST", "/panes/p1/key", "type"),

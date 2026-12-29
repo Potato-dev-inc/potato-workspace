@@ -114,7 +114,7 @@ fn opencode_row_has_totals_and_is_ok() {
     database(&dir, &[(now_ms() - 3_600_000, message("assistant", "model-a", 0.5, 100, 10, 0))]);
     std::fs::write(dir.join("opencode/auth.json"), "{}").unwrap();
     let source = source::from_toml(OPENCODE_TOML).unwrap();
-    let agent = super::AgentUsage { id: "opencode".into(), label: "OpenCode".into(), source, scheme: crate::tui::profile_for("opencode").account_scheme() };
+    let agent = super::AgentUsage { id: "opencode".into(), label: "OpenCode".into(), source, scheme: crate::tui::profile_for("opencode").account_scheme(), way: None };
     struct NoProbe;
     impl super::Probe for NoProbe {
         fn run(&self, _: &str, _: &[String], _: &[(String, String)]) -> Option<String> {

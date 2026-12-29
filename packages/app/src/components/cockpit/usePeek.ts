@@ -107,7 +107,8 @@ export function usePeek(enabled = true): PeekControl {
       const row = e.currentTarget;
       delay.current = window.setTimeout(() => {
         delay.current = null;
-        const at = overRow.current ? placeFor(row) : null;
+        // A menu or a form is open: the card would cover it.
+        const at = overRow.current && !document.querySelector('.fl-layer') ? placeFor(row) : null;
         if (at) setOpen({ id, ...at, via: 'pointer' });
       }, PEEK_DELAY_MS);
     },

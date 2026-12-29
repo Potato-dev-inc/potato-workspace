@@ -1,19 +1,8 @@
 //! Helpers shared by more than one test topic.
 
-use crate::opencode::messages::{MessageView, SessionMessagesView};
 use crate::operations::{self, DelegateWorkRequest, OperationStatus, ResultCapture, WorkerPersist};
 use serde_json::json;
 use uuid::Uuid;
-
-pub(super) fn view(messages: Vec<MessageView>) -> SessionMessagesView {
-    SessionMessagesView {
-        pane_id: "pane-native".into(),
-        session_id: "session-native".into(),
-        messages,
-        pending_question: None,
-        last_assistant_text: None,
-    }
-}
 
 pub(super) fn parked_snapshot(
     status: OperationStatus,
@@ -102,7 +91,7 @@ pub(super) fn running_turn(
     let mut request = persist_req(project, handle, 0, "current turn");
     request.agent_type = agent_type.into();
     request.pane_id = pane_id.map(str::to_string);
-    if agent_type == "opencode_native" {
+    if agent_type == "opencode" {
         request.worker.provider_session_id = Some("ses-live".into());
     }
     let queued = operations::create_operation(request).unwrap().0;

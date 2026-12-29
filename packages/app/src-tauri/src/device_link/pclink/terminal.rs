@@ -119,7 +119,7 @@ mod run {
                     return Some(refused);
                 }
                 // The text goes into the pty and nowhere else: no opencode API route, no model.
-                match crate::pty::registry_write_input(env.registry, &pane, text, newline, false, None, crate::pty::WriteOrigin::User) {
+                match crate::pty::registry_write_input(env.registry, &pane, text, newline, crate::pty::WriteOrigin::User) {
                     Ok(()) => (200, Value::Null),
                     Err(text) => failed(&text),
                 }

@@ -178,7 +178,7 @@ fn warm_chat(cx: &Ctx) -> RouteResult {
 
 fn model_options(cx: &Ctx) -> RouteResult {
     let agent = crate::bridge::http::query_param(cx.query, "agent").unwrap_or_default();
-    models_reply(&agent, crate::commands::model_options_blocking)
+    models_reply(&agent, |id| crate::commands::model_options_blocking(id, None))
 }
 
 /// The reply for one agent id; `compute` is the (possibly slow) lookup, so a test can pass a fake. Route handlers run

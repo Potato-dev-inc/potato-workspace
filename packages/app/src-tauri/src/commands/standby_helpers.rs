@@ -15,6 +15,10 @@ pub fn standby_helper_add(input: NewHelper) -> Result<HelpersView, String> {
     if crate::acp::config::find_builtin(&input.agent).is_none() {
         return Err("That agent has no chat way to run yet, so it cannot wait on standby.".into());
     }
+    // Said now, not later as a row that can never start.
+    if !crate::acp::warm::AgentProbe::runs_as_chat(&crate::acp::warm::LiveProbe, input.agent.trim()) {
+        return Err("This agent needs Chat to wait on standby. Turn on Chat for it in Settings > Agents, then try again.".into());
+    }
     if !Path::new(input.project.trim()).is_dir() {
         return Err("That project folder does not exist.".into());
     }

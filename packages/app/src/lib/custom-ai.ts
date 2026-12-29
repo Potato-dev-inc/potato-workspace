@@ -85,17 +85,17 @@ const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 /** A plain sentence about what is missing or unsafe, or null when the service can be called. */
 export function problemWithService(service: CustomAiService): string | null {
   const base = normalizeBaseUrl(service.baseUrl);
-  if (!base) return 'Type the service address.';
+  if (!base) return t('wiz.ai.address');
   let url: URL;
   try {
     url = new URL(base);
   } catch {
-    return 'That address does not look right. It should start with https://';
+    return t('wiz.ai.badAddress');
   }
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && LOCAL_HOSTS.has(url.hostname))) {
-    return 'The address must start with https:// so your key travels safely.';
+    return t('wiz.ai.https');
   }
-  if (!service.model.trim()) return 'Type the model name.';
+  if (!service.model.trim()) return t('wiz.ai.model');
   return null;
 }
 
@@ -128,7 +128,7 @@ function textOf(content: unknown): string {
 export async function askCustomAi(opts: AskCustomAiOptions): Promise<string> {
   const problem = problemWithService(opts.service);
   if (problem) throw new Error(problem);
-  if (!opts.apiKey) throw new Error('Add the key for your custom AI service first.');
+  if (!opts.apiKey) throw new Error(t('wiz.ai.key'));
   const preset = presetById(opts.service.preset);
   const doFetch = opts.fetchFn ?? fetch;
   const res = await doFetch(completionsUrl(opts.service.baseUrl), {
@@ -151,11 +151,11 @@ export async function askCustomAi(opts: AskCustomAiOptions): Promise<string> {
   });
   if (!res.ok) {
     const body = (await res.text().catch(() => '')).split(opts.apiKey).join('***').slice(0, 300);
-    throw new Error(`The AI service answered ${res.status}${body ? `: ${body}` : '.'}`);
+    throw new Error(body ? t('wiz.ai.answered', { status: res.status, body }) : t('wiz.ai.answeredEmpty', { status: res.status }));
   }
   const json = (await res.json().catch(() => null)) as { choices?: Array<{ message?: { content?: unknown } }> } | null;
   const text = textOf(json?.choices?.[0]?.message?.content).trim();
-  if (!text) throw new Error('The AI service returned an empty answer.');
+  if (!text) throw new Error(t('wiz.ai.empty'));
   return text;
 }
 
@@ -204,7 +204,7 @@ export const customAiSupport: CustomAiSupport = {
   ask: async (prompt, signal) => {
     const service = await loadCustomAi();
     const apiKey = await readCustomAiKey();
-    if (!apiKey) throw new Error('Add the key for your custom AI service first.');
+    if (!apiKey) throw new Error(t('wiz.ai.key'));
     return askCustomAi({ service, apiKey, prompt: maskEmails(prompt), signal });
   },
 };

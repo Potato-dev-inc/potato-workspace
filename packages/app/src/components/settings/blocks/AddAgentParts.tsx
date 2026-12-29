@@ -1,5 +1,6 @@
 // The small pieces of the Add-an-agent box: the step list, the capability chips and the install screen.
 // All words come from lib/addAgent.ts. Nothing here names an agent.
+import { canRequestInstall, requestAgentInstall } from '../../../lib/agentInstallRequest';
 import { useState } from 'react';
 import { CHIPS, chipMark, nameOf, sourceText, stepLine, type AddAgentRun, type AgentCaps } from '../../../lib/addAgent';
 import { useT } from '../../../i18n';
@@ -104,7 +105,7 @@ export function WhatWillRun({ lines, host }: { lines: string[]; host: string }) 
 }
 
 /** The consent screen: a way to ask without a screen was found, and proving it sends a few tiny messages. */
-export function ConsentScreen({ run, busy, onCheck, onSkip }: { run: AddAgentRun; busy: boolean; onCheck: () => void; onSkip: () => void }) {
+export function ConsentScreen({ run, busy, onCheck, onSkip, onNotNow }: { run: AddAgentRun; busy: boolean; onCheck: () => void; onSkip: () => void; onNotNow: () => void }) {
   const t = useT();
   const consent = run.consent;
   if (!consent) return null;
@@ -121,6 +122,9 @@ export function ConsentScreen({ run, busy, onCheck, onSkip }: { run: AddAgentRun
         </Btn>
         <Btn disabled={busy} onClick={onSkip}>
           {t('addAgent.consent.skip')}
+        </Btn>
+        <Btn disabled={busy} onClick={onNotNow}>
+          {t('addAgent.install.notNow')}
         </Btn>
       </div>
     </div>
@@ -170,10 +174,15 @@ export function InstallScreen({
           <Btn disabled={busy} onClick={onTerminal}>
             {t('addAgent.install.terminalInstead')}
           </Btn>
+          <Btn disabled={busy} onClick={onNotNow}>
+            {t('addAgent.install.notNow')}
+          </Btn>
         </div>
       </div>
     );
   }
+  // The separate Settings window has no install sheet: there the command to copy is the way.
+  const canInstallHere = !!run.agent_id && command.trim() !== '' && canRequestInstall();
   if (install.can_install) {
     return (
       <div className="aa-body">
@@ -194,18 +203,27 @@ export function InstallScreen({
   return (
     <div className="aa-body">
       <h3 className="aa-title">{t('addAgent.install.notHere', { name })}</h3>
-      <p className="aa-sub">{t('addAgent.install.runThis')}</p>
-      <div className="aa-cmdbox">
-        <pre className="aa-cmd" data-raw="true">
-          {command}
-        </pre>
-        <Btn small className="aa-copy" onClick={copy}>
-          {copied ? t('addAgent.install.copied') : t('addAgent.install.copy')}
-        </Btn>
-      </div>
-      <p className="aa-quiet">{t('addAgent.install.whatIsTerminal')}</p>
+      <p className="aa-sub">{t(canInstallHere ? 'addAgent.install.canSub' : command.trim() ? 'addAgent.install.runThis' : 'addAgent.install.noCommand')}</p>
+      {command.trim() !== '' && !canInstallHere && (
+        <>
+          <div className="aa-cmdbox">
+            <pre className="aa-cmd" data-raw="true">
+              {command}
+            </pre>
+            <Btn small className="aa-copy" onClick={copy}>
+              {copied ? t('addAgent.install.copied') : t('addAgent.install.copy')}
+            </Btn>
+          </div>
+          <p className="aa-quiet">{t('addAgent.install.whatIsTerminal')}</p>
+        </>
+      )}
       <div className="aa-actions">
-        <Btn primary disabled={busy} onClick={onCheckAgain}>
+        {canInstallHere && (
+          <Btn primary disabled={busy} onClick={() => requestAgentInstall(run.agent_id!)}>
+            {t('addAgent.install.now', { name })}
+          </Btn>
+        )}
+        <Btn primary={!canInstallHere} disabled={busy} onClick={onCheckAgain}>
           {t('addAgent.install.checkAgain')}
         </Btn>
         <Btn disabled={busy} onClick={onNotNow}>

@@ -1,9 +1,9 @@
-//! Per-pane evaluation for `wait_for_panes`: settled/state/model/key-swap conditions and hints for the caller.
+//! Per-pane evaluation for `wait_for_panes`: settled/state conditions and hints for the caller.
 
 use super::*;
 
-/// Hints for panes that have no OpenCode API session, keyed on the pane's agent type so a
-/// Cursor approval or a shell prompt is never pointed at OpenCode-only tools.
+/// Hints for the caller, keyed on the pane's agent type so a
+/// Cursor approval or a shell prompt is pointed at the tools that work there.
 pub(super) fn tui_hint_for(agent_type: &str, reason: &str, status: Option<&str>) -> Option<Value> {
     let blocked =
         matches!(reason, "waiting_input" | "tui_prompt") || status == Some("waiting_input");
@@ -32,21 +32,16 @@ pub(super) fn check_pane(
     registry: &Arc<Mutex<PaneRegistry>>,
     pane_id: &str,
     until: &[WaitUntil],
-    model_provider: Option<&str>,
-    model_id: Option<&str>,
     task_id: Option<&str>,
     output_regex: Option<&Regex>,
 ) -> Option<WaitForPanesResult> {
-    let info = match status::pane_info(registry, pane_id) {
+    let info = match pane_info(registry, pane_id) {
         Some(info) => info,
         None if until.contains(&WaitUntil::Gone) => {
             return Some(wait_result(
                 "gone",
                 pane_id,
                 "error".into(),
-                None,
-                None,
-                None,
                 task_id.map(str::to_string),
                 None,
                 None,
@@ -54,7 +49,6 @@ pub(super) fn check_pane(
         }
         None => return None,
     };
-    let opencode = status::wait_snapshot(registry, pane_id).ok().flatten();
 
     if until.contains(&WaitUntil::Settled) || until.contains(&WaitUntil::TuiPrompt) {
         if let Some(reason) =
@@ -62,7 +56,6 @@ pub(super) fn check_pane(
                 registry,
                 pane_id,
                 &info.status,
-                opencode.as_ref(),
                 until,
                 &info.agent_type,
             )
@@ -76,25 +69,11 @@ pub(super) fn check_pane(
                 reason,
                 pane_id,
                 info.status.clone(),
-                opencode,
-                None,
-                None,
                 task_id.map(str::to_string),
                 task_status(task_id),
                 buffer_tail,
             ));
         }
-    }
-
-    if let Some(result) = try_key_swap_wait(
-        registry,
-        pane_id,
-        until,
-        &info.status,
-        opencode.clone(),
-        task_id,
-    ) {
-        return Some(result);
     }
 
     if until.contains(&WaitUntil::TaskCompleted) || until.contains(&WaitUntil::TaskBlocked) {
@@ -106,9 +85,6 @@ pub(super) fn check_pane(
                             "task_completed",
                             pane_id,
                             info.status.clone(),
-                            opencode.clone(),
-                            None,
-                            None,
                             Some(task_id.to_string()),
                             Some(task.status.clone()),
                             None,
@@ -119,9 +95,6 @@ pub(super) fn check_pane(
                             "task_blocked",
                             pane_id,
                             info.status.clone(),
-                            opencode.clone(),
-                            None,
-                            None,
                             Some(task_id.to_string()),
                             Some(task.status.clone()),
                             None,
@@ -140,9 +113,6 @@ pub(super) fn check_pane(
                         "output_match",
                         pane_id,
                         info.status.clone(),
-                        opencode.clone(),
-                        None,
-                        None,
                         task_id.map(str::to_string),
                         task_status(task_id),
                         None,
@@ -152,76 +122,11 @@ pub(super) fn check_pane(
         }
     }
 
-    if until.contains(&WaitUntil::ModelReady)
-        && status::is_model_ready(registry, pane_id, model_provider, model_id).unwrap_or(false)
-    {
-        clear_pending_model(registry, pane_id);
-        return Some(wait_result(
-            "model_ready",
-            pane_id,
-            info.status.clone(),
-            opencode.clone(),
-            None,
-            None,
-            task_id.map(str::to_string),
-            task_status(task_id),
-            None,
-        ));
-    }
-
-    if until.contains(&WaitUntil::TuiReady)
-        && status::is_tui_ready(registry, pane_id).unwrap_or(false)
-    {
-        return Some(wait_result(
-            "tui_ready",
-            pane_id,
-            info.status.clone(),
-            opencode.clone(),
-            None,
-            None,
-            task_id.map(str::to_string),
-            task_status(task_id),
-            None,
-        ));
-    }
-
-    if let Some(snapshot) = opencode.as_ref() {
-        if until.contains(&WaitUntil::Unhealthy) && !snapshot.serve_healthy {
-            return Some(wait_result(
-                "unhealthy",
-                pane_id,
-                info.status.clone(),
-                opencode,
-                None,
-                None,
-                task_id.map(str::to_string),
-                task_status(task_id),
-                None,
-            ));
-        }
-        if until.contains(&WaitUntil::Permission) && snapshot.pending_permission_count > 0 {
-            return Some(wait_result(
-                "permission",
-                pane_id,
-                info.status.clone(),
-                opencode,
-                None,
-                None,
-                task_id.map(str::to_string),
-                task_status(task_id),
-                None,
-            ));
-        }
-    }
-
     if until.contains(&WaitUntil::Idle) && info.status == "idle" {
         return Some(wait_result(
             "status_changed",
             pane_id,
             info.status,
-            opencode,
-            None,
-            None,
             task_id.map(str::to_string),
             task_status(task_id),
             None,
@@ -236,9 +141,6 @@ pub(super) fn check_pane(
             "status_changed",
             pane_id,
             info.status,
-            opencode,
-            None,
-            None,
             task_id.map(str::to_string),
             task_status(task_id),
             None,
@@ -252,9 +154,6 @@ pub(super) fn check_pane(
             "running",
             pane_id,
             info.status,
-            opencode,
-            None,
-            None,
             task_id.map(str::to_string),
             task_status(task_id),
             None,
@@ -265,9 +164,6 @@ pub(super) fn check_pane(
             "status_changed",
             pane_id,
             info.status,
-            opencode,
-            None,
-            None,
             task_id.map(str::to_string),
             task_status(task_id),
             None,
@@ -278,9 +174,6 @@ pub(super) fn check_pane(
             "gone",
             pane_id,
             info.status,
-            opencode,
-            None,
-            None,
             task_id.map(str::to_string),
             task_status(task_id),
             None,
@@ -294,7 +187,6 @@ pub(super) fn worker_settled_reason(
     registry: &Arc<Mutex<PaneRegistry>>,
     pane_id: &str,
     pane_status: &str,
-    opencode: Option<&status::OpenCodeWaitSnapshot>,
     until: &[WaitUntil],
     agent_type: &str,
 ) -> Option<&'static str> {
@@ -310,14 +202,8 @@ pub(super) fn worker_settled_reason(
             "error" => return Some("error"),
             _ => {}
         }
-        if opencode.is_some_and(|snap| snap.pending_permission_count > 0) {
-            return Some("permission");
-        }
     }
     if check_settled || check_tui {
-        if crate::opencode::messages::pending_question_for_pane(registry, pane_id).is_some() {
-            return Some("tui_prompt");
-        }
         if let Ok(buffer) = registry_read_buffer(registry, pane_id, 80) {
             if crate::tui::looks_like_menu(&buffer, agent_type) && !buffer.contains("You selected")
             {
@@ -326,77 +212,4 @@ pub(super) fn worker_settled_reason(
         }
     }
     None
-}
-
-pub(super) fn agent_hint_for_reason(
-    reason: &str,
-    opencode: Option<&status::OpenCodeWaitSnapshot>,
-) -> Option<Value> {
-    // These suggested actions call OpenCode API tools. Only native OpenCode
-    // panes have the API-backed session those tools can address.
-    opencode?;
-    match reason {
-        "tui_prompt" | "waiting_input" => Some(json!({
-            "action": "reply_opencode_question",
-            "tools": ["reply_opencode_question", "read_opencode_messages"],
-            "detail": "Answer via reply_opencode_question (option label Yes/No). Do not use press_key — API prompts are not in the TUI input box."
-        })),
-        "permission" => {
-            let request_id = opencode?.pending_permission_ids.first()?;
-            Some(json!({
-                "action": "reply_opencode_permission",
-                "request_id": request_id,
-                "detail": "OpenCode API permission pending — reply once, always, or deny."
-            }))
-        }
-        "idle" => Some(json!({
-            "action": "read_opencode_messages",
-            "tools": ["read_opencode_messages", "read_terminal_buffer"],
-            "detail": "Worker settled idle — read_opencode_messages for model output (opencode_native), or read_terminal_buffer once for raw TUI evidence."
-        })),
-        "timeout" => Some(json!({
-            "action": "read_opencode_worker_status",
-            "detail": "Wait timed out — check read_opencode_worker_status and read_terminal_buffer once; worker may still be thinking."
-        })),
-        _ => None,
-    }
-}
-
-pub(super) fn clear_pending_model(registry: &Arc<Mutex<PaneRegistry>>, pane_id: &str) {
-    let mut reg = registry.lock();
-    if let Some(pane) = reg.panes.get_mut(pane_id) {
-        if let Some(link) = pane.opencode.as_ref() {
-            *link.pending_model().lock() = None;
-        }
-    }
-}
-
-pub(super) fn try_key_swap_wait(
-    registry: &Arc<Mutex<PaneRegistry>>,
-    pane_id: &str,
-    until: &[WaitUntil],
-    pane_status: &str,
-    opencode: Option<status::OpenCodeWaitSnapshot>,
-    task_id: Option<&str>,
-) -> Option<WaitForPanesResult> {
-    let want_swap = until.contains(&WaitUntil::KeySwapRequired);
-    let want_rotated = until.contains(&WaitUntil::KeyRotated);
-    if !want_swap && !want_rotated {
-        return None;
-    }
-
-    let event = quota::pending_key_event(registry, pane_id)?;
-    let reason = match_key_event_to_reason(&event, want_swap, want_rotated)?;
-    let taken = quota::take_pending_key_event(registry, pane_id)?;
-    Some(wait_result(
-        reason,
-        pane_id,
-        pane_status.to_string(),
-        opencode,
-        Some(taken.from_profile),
-        taken.to_profile,
-        task_id.map(str::to_string),
-        task_status(task_id),
-        None,
-    ))
 }

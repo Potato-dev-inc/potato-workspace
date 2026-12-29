@@ -147,7 +147,7 @@ fn quick_ask_outcomes_map_to_plain_states() {
 fn registered_agents_carry_hints_and_exclude_shells() {
     let probes = collect_probes();
     assert!(!probes.is_empty());
-    for id in ["cmd", "powershell", "bash", "opencode_native"] {
+    for id in ["cmd", "powershell", "bash"] {
         assert!(probes.iter().all(|p| p.id != id), "{id} is not an agent to set up");
     }
     let claude = probes.iter().find(|p| p.id == "claude").expect("claude listed");

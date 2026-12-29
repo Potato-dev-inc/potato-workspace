@@ -27,8 +27,10 @@ interface Row {
 type Phase = 'running' | 'problem' | 'done';
 
 const CLOUDFLARE = 'https://dash.cloudflare.com/';
+/** Where a new account picks its free workers.dev name (`:account` is filled in by Cloudflare). */
+const CLOUDFLARE_NAME = 'https://dash.cloudflare.com/?to=/:account/workers/onboarding';
 /** How long this PC may take to link before the setup says "not linked yet". */
-const LINK_WAIT_MS = 45_000;
+const LINK_WAIT_MS = 120_000;
 /** ONE setup runs at a time in the whole app: a new sheet waits for the earlier run's tool to stop first. */
 let inFlight: Promise<unknown> | null = null;
 const hostName = (address: string) => address.replace(/^https:\/\//, '').split('.')[0] ?? '';
@@ -137,7 +139,7 @@ export function RelaySetupSheet({
           return;
         }
       }
-      patchRow('link', { status: 'failed' });
+      patchRow('link', { status: 'failed', output: latest.current?.stable?.error ?? '' });
       fail('linking');
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -268,7 +270,12 @@ export function RelaySetupSheet({
       cancelled.current = false;
       setProblem(null);
       setPhase('running');
-      void waitForLink(saved.current, mine);
+      const address = saved.current;
+      // The link may have stopped trying: start it again, not only look again.
+      void Promise.resolve()
+        .then(() => api.restart())
+        .then((s) => void (latest.current = s), () => undefined)
+        .then(() => (stale(mine) ? undefined : waitForLink(address, mine)));
       return;
     }
     void start(null);
@@ -418,7 +425,7 @@ export function RelaySetupSheet({
                       type="button"
                       className="ss-btn ss-btn--primary"
                       data-testid="relay-fix"
-                      onClick={() => void Promise.resolve(openExternal(CLOUDFLARE)).catch(() => undefined)}
+                      onClick={() => void Promise.resolve(openExternal(problem === 'subdomain' ? CLOUDFLARE_NAME : CLOUDFLARE)).catch(() => undefined)}
                     >
                       {t('relaySetup.cloudflare')}
                     </button>

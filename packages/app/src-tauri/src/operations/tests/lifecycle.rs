@@ -324,3 +324,19 @@ fn an_operation_remembers_the_pane_its_request_came_from() {
     assert_eq!(from_body.parent_pane_id, None);
     let _ = fs::remove_dir_all(dir);
 }
+
+/// A saved run, and a caller that still asks for the retired OpenCode API agent, are the OpenCode agent.
+#[test]
+fn a_saved_run_or_request_that_says_opencode_native_is_an_opencode_one() {
+    let dir = temp();
+    let id = create_operation(request(&dir, "old-agent")).unwrap().0.operation_id;
+    let file = path_for(&dir.to_string_lossy(), &id).unwrap();
+    let mut saved: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    saved["agent_type"] = "opencode_native".into();
+    fs::write(&file, saved.to_string()).unwrap();
+    assert_eq!(get_operation(&dir.to_string_lossy(), &id).unwrap().agent_type, "opencode");
+    let asked: crate::agent_runs::AgentRunRequest =
+        serde_json::from_value(serde_json::json!({ "agent_type": "opencode_native", "project_path": "D:/x", "task": "t" })).unwrap();
+    assert_eq!(asked.agent_type, "opencode");
+    let _ = fs::remove_dir_all(dir);
+}

@@ -7,7 +7,7 @@ import { DotSpinner } from '../cockpit/DotSpinner';
 import { pickAgent } from './agent-pick';
 import { F, T } from './copy';
 import { errorCode, simpleApi, type SimpleApi, type Started } from './simple-api';
-import { fullPrompt, HOUSE_RULES, projectName, TEMPLATES, visiblePrompt, type Answers, type Template } from './templates';
+import { fullPrompt, houseRules, projectName, templates, visiblePrompt, type Answers, type Template } from './templates';
 
 type Step = 'kind' | 0 | 1 | 2 | 'see';
 
@@ -133,7 +133,7 @@ export function MakeSomething({
           <p className="sx-lead">{T.makeLead}</p>
           <p className="sx-ask">{T.makeChooseKind}</p>
           <ul className="sx-choices">
-            {TEMPLATES.map((t) => (
+            {templates().map((t) => (
               <li key={t.id}>
                 <button
                   type="button"
@@ -192,7 +192,7 @@ export function MakeSomething({
           <details className="sx-rules">
             <summary>{T.makeRulesTitle}</summary>
             <ul>
-              {HOUSE_RULES.map((r) => (
+              {houseRules().map((r) => (
                 <li key={r}>{r}</li>
               ))}
             </ul>

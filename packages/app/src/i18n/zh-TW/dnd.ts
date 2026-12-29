@@ -22,6 +22,7 @@ export const dnd: Partial<Record<EnglishKey, string>> = {
   'split.place.leftDown': '左下',
   'split.place.rightDown': '右下',
   'split.needAnother': '請先開啟另一個 AI 助理再往下分割',
+  'split.shell': '純命令列沒有對話。請單獨開啟它來使用終端機。',
   'split.full': '已經開了四個對話',
   'split.alreadyOpen': '已在這裡開啟',
   'dnd.stays': '留在這裡',

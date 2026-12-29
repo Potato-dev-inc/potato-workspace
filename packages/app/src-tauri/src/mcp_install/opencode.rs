@@ -117,14 +117,9 @@ pub(super) fn ensure_opencode_global_mcp_with_source(
 }
 
 pub(super) fn opencode_global_config_path() -> Result<PathBuf, String> {
-    if let Some(appdata) = std::env::var_os("APPDATA") {
-        return Ok(PathBuf::from(appdata)
-            .join("opencode")
-            .join("opencode.json"));
-    }
-    let home = crate::project_path::home_dir()
-        .ok_or_else(|| "could not resolve home directory".to_string())?;
-    Ok(home.join(".config").join("opencode").join("opencode.json"))
+    crate::tui::opencode::config_dir()
+        .map(|dir| dir.join("opencode.json"))
+        .ok_or_else(|| "could not resolve home directory".to_string())
 }
 
 pub(super) fn ensure_opencode_mcp_at(
@@ -132,7 +127,7 @@ pub(super) fn ensure_opencode_mcp_at(
     source: McpLaunchSource,
     backend: &str,
 ) -> Result<EnsureMcpResult, String> {
-    let mut doc = read_json_safe(path).unwrap_or_else(|| json!({}));
+    let mut doc = read_json_to_edit(path, json!({}))?;
     let needs_refresh = opencode_mcp_needs_refresh_path(path, source);
     let before = doc.clone();
     merge_opencode_mcp(&mut doc, source);

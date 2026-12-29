@@ -160,15 +160,10 @@ export function makeBridgeClient(baseUrl: string, transport?: BridgeTransport): 
     },
     inspectAgentModel: (id, lines = 200) =>
       call('GET', `/panes/${encodeURIComponent(id)}/model?lines=${lines}`),
-    switchAgentModel: (id, args) =>
-      call('POST', `/panes/${encodeURIComponent(id)}/model`, args),
-    writeInput: (id, text, appendNewline = true, options) =>
+    writeInput: (id, text, appendNewline = true) =>
       call('POST', `/panes/${encodeURIComponent(id)}/input`, {
         text,
         append_newline: appendNewline,
-        via_opencode_api: options?.viaOpencodeApi ?? false,
-        ...(options?.modelProvider ? { model_provider: options.modelProvider } : {}),
-        ...(options?.modelId ? { model_id: options.modelId } : {}),
       }),
     resize: (id, cols, rows) =>
       call('POST', `/panes/${encodeURIComponent(id)}/resize`, { cols, rows }),
@@ -201,7 +196,6 @@ export function makeBridgeClient(baseUrl: string, transport?: BridgeTransport): 
     readProjectIrStatus: () => call('GET', '/project-ir/status'),
     readLibrarianPrompt: () => call('GET', '/librarian/prompt'),
     waitForPanes: (args) => call('POST', '/panes/wait', args),
-    waitForModel: (args) => call('POST', '/panes/wait/model', args),
     waitForTask: (args) => call('POST', '/panes/wait/task', args),
     readRecentEvents: (args = {}) => {
       const params = new URLSearchParams();
@@ -212,24 +206,6 @@ export function makeBridgeClient(baseUrl: string, transport?: BridgeTransport): 
       const query = params.toString();
       return call('GET', `/events/recent${query ? `?${query}` : ''}`);
     },
-    readOpencodeWorkerStatus: (paneId) =>
-      call('GET', `/panes/${encodeURIComponent(paneId)}/opencode/status`),
-    readOpencodeMessages: (paneId, args) => {
-      const params = new URLSearchParams();
-      if (args?.limit != null) params.set('limit', String(args.limit));
-      if (args?.role) params.set('role', args.role);
-      const query = params.toString();
-      return call(
-        'GET',
-        `/panes/${encodeURIComponent(paneId)}/opencode/messages${query ? `?${query}` : ''}`,
-      );
-    },
-    replyOpencodePermission: (paneId, requestId, reply) =>
-      call('POST', `/panes/${encodeURIComponent(paneId)}/opencode/permissions/${encodeURIComponent(requestId)}/reply`, {
-        reply,
-      }),
-    replyOpencodeQuestion: (paneId, args) =>
-      call('POST', `/panes/${encodeURIComponent(paneId)}/opencode/question/reply`, args),
     getSettings: () => call('GET', '/settings'),
     pairMe: () => call('GET', '/pair/me'),
     paneChat: (paneId, since) =>

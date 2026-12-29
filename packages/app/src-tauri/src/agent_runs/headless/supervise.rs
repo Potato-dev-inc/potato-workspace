@@ -1,5 +1,5 @@
-//! Per-run supervisor thread: polls a run's snapshot, observes its visible pane (or the native
-//! OpenCode session), settles the turn when the pane shows a decision, and enforces the deadline.
+//! Per-run supervisor thread: polls a run's snapshot, observes its visible pane,
+//! settles the turn when the pane shows a decision, and enforces the deadline.
 //!
 //! One tick is `observe_pane` (what the pane says) followed by `enforce_deadline`. Each decision
 //! the completion watch can reach has its own small handler returning whether it settled the run.
@@ -10,7 +10,7 @@ use super::pane_turn::{
     HostShellWatch,
 };
 use crate::agent_runs::completion::{self, TuiTurnDecision, TuiTurnWatch};
-use crate::agent_runs::{native, runtime, transcript};
+use crate::agent_runs::{runtime, transcript};
 use crate::operations::{
     self, OperationError, OperationSnapshot, OperationStatus, ResultCapture, StateSource,
 };
@@ -22,8 +22,7 @@ use std::time::Duration;
 
 /// Consecutive failed snapshot reads (500 ms apart) the deadline supervisor tolerates.
 const SUPERVISOR_MAX_READ_FAILURES: u32 = 40;
-/// Supervisor tick. Was 1000 ms for opencode_native, which put up to a second of dead time after
-/// the model finished into every run.
+/// Supervisor tick: a second here put up to a second of dead time after every finished run.
 const SUPERVISE_POLL_MS: u64 = 250;
 /// Re-reads of the pane before a turn is declared not captured, and the pause between them.
 const REREAD_ATTEMPTS: u32 = 2;
@@ -97,12 +96,10 @@ impl Supervisor {
         }
     }
 
-    /// One observation of a live run: its baseline, then what its pane (or native session) says.
+    /// One observation of a live run: its baseline, then what its pane says.
     fn tick(&mut self, current: &OperationSnapshot) -> Step {
         self.capture_baseline(current);
-        if current.agent_type == "opencode_native" {
-            native::supervise_native_observation(current, &self.registry, &self.app);
-        } else if observes_turn(current) {
+        if observes_turn(current) {
             if let Some(pane_id) = current.pane_id.as_deref() {
                 return self.observe_pane(current, pane_id);
             }
@@ -224,7 +221,7 @@ impl Supervisor {
                 return Step::Continue;
             }
         }
-        let action = native::infer_tui_prompt(&self.registry, pane_id, &current.agent_type);
+        let action = crate::pane_prompt::required_action(&self.registry, pane_id);
         if action.is_none() {
             self.recorded_prompt = None; // the dialog is gone: the same one asked again is a new approval
         }
@@ -313,8 +310,6 @@ impl Supervisor {
                     pane_id,
                     "",
                     true,
-                    false,
-                    None,
                     crate::pty::WriteOrigin::Nudge,
                 );
                 false
@@ -518,8 +513,6 @@ impl Supervisor {
                     pane_id,
                     clear,
                     false,
-                    false,
-                    None,
                     crate::pty::WriteOrigin::Nudge,
                 );
                 if sent.is_ok() {

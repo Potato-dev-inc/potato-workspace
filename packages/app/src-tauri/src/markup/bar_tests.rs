@@ -8,7 +8,7 @@ fn the_script_gets_its_key_spec_and_words_and_no_placeholder_is_left() {
     }
     assert!(js.contains("var KEY = \"__pm_0123456789abcdef\";"));
     assert!(js.contains("var TOP = 36;"));
-    assert!(js.contains("Send to chat") && js.contains("\u{50b3}\u{5230}\u{804a}\u{5929}"));
+    assert!(js.contains("Send to chat") && js.contains("\u{50b3}\u{5230}\u{5c0d}\u{8a71}"));
 }
 
 #[test]

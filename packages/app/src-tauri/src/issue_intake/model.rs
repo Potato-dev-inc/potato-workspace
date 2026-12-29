@@ -50,6 +50,7 @@ pub const ERR_PUSH_FAILED: &str = "ISSUE_PUSH_FAILED";
 /// `agent` or `agent@account`. Both parts use `[A-Za-z0-9_.-]{1,64}`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct AgentPick {
+    #[serde(deserialize_with = "crate::tui::de_agent_id")]
     pub agent_type: String,
     pub account: Option<String>,
 }

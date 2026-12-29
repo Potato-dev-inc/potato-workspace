@@ -76,7 +76,7 @@ describe('AddChatDialog', () => {
     expect(q('[data-testid="add-chat-confirm"]')).toBeTruthy();
     expect(q('[data-testid="acp-step"]')).toBeNull();
     expect(q('[data-testid="add-chat-command"]')?.textContent).toBe('fake-agent acp --quiet');
-    expect(q('[data-testid="add-chat-summary"]')?.textContent).toBe('Fake will start fake-agent acp --quiet for chat.');
+    expect(q('[data-testid="add-chat-summary"]')?.textContent).toBe('Fake will start this for chat: fake-agent acp --quiet');
     expect(document.body.textContent).toContain(confirmSentence('Fake'));
     expect(overlaySet).not.toHaveBeenCalled();
     await click(byText('Add chat'));
@@ -188,7 +188,7 @@ describe('AddChatDialog with the app resolving the best way (native, registry, b
     expect(overlayResolve).toHaveBeenCalledTimes(1);
     expect(overlayDetect).not.toHaveBeenCalled();
     expect(q('[data-testid="add-chat-options"]')).toBeNull(); // one usable way: no choice to make
-    expect(q('[data-testid="add-chat-summary"]')?.textContent).toBe('Fake will start fake-agent acp for chat.');
+    expect(q('[data-testid="add-chat-summary"]')?.textContent).toBe('Fake will start this for chat: fake-agent acp');
     await click(byText('Add chat'));
     expect(overlaySet).toHaveBeenCalledWith('fake', { command: 'fake-agent', args: ['acp'], env_allow: [] }, true);
     expect(onAdded).toHaveBeenCalledTimes(1);
@@ -231,7 +231,7 @@ describe('AddChatDialog with the app resolving the best way (native, registry, b
     await click(byText('Add chat'));
     expect(overlayInstall).toHaveBeenCalledWith('fake', { kind: 'registry', id: 'fake-acp', version: '1.2.3' }, true);
     expect(q('[data-testid="add-chat-installing"]')).toBeTruthy();
-    expect(byText('Cancel')).toBeUndefined();
+    expect(byText('Cancel'), 'an app that cannot stop it offers no Cancel').toBeUndefined();
     await act(async () => report({ state: 'installing', lines: ['Downloading Fake Adapter 1.2.3...', 'added 1 package'], detail: '' }));
     expect(q('[data-testid="add-chat-progress"]')?.textContent).toContain('added 1 package');
     await act(async () => finish());
@@ -242,6 +242,26 @@ describe('AddChatDialog with the app resolving the best way (native, registry, b
     expect(onAdded).not.toHaveBeenCalled();
     await click(byText('Done'));
     expect(onAdded).toHaveBeenCalledWith(null);
+  });
+
+  it('Cancel is there while it looks and while it downloads, and waits until the app has stopped', async () => {
+    const looking = await open({ overlayResolve: () => new Promise(() => {}), overlayDetect: vi.fn(), overlaySet: vi.fn() });
+    await click(byText('Cancel'));
+    expect(looking.onClose).toHaveBeenCalledTimes(1);
+    act(() => root.unmount());
+    root = createRoot(host);
+    let refuse: (e: unknown) => void = () => {};
+    const overlayInstall = vi.fn(() => new Promise<unknown>((_, reject) => (refuse = reject)));
+    const overlayCancel = vi.fn(async () => {});
+    const { onClose, onAdded } = await open({ overlayResolve: resolved(registryOpt()), overlayDetect: vi.fn(), overlaySet: vi.fn(), overlayInstall, overlayCancel });
+    await click(byText('Add chat'));
+    await click(byText('Cancel'));
+    expect(overlayCancel).toHaveBeenCalledWith('fake');
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => refuse('ACP_ADDON_STOPPED: Stopped. Nothing was added.'));
+    await flush();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onAdded).not.toHaveBeenCalled();
   });
 
   it('registry text is shown as plain text, never as markup', async () => {

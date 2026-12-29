@@ -75,7 +75,6 @@ fn plan_with(
         || joined_copy
         || runs_in_linux
         || !modes.headless
-        || snapshot.agent_type == "opencode_native"
         || !app_owned_pane(snapshot)
     {
         return None;
@@ -278,14 +277,12 @@ mod tests {
     }
 
     #[test]
-    fn no_fallback_without_headless_for_adopted_panes_for_native_or_twice() {
+    fn no_fallback_without_headless_for_adopted_panes_or_twice() {
         let spawned = operation("claude", Some(("pane-1", true)));
         assert_eq!(plan(&spawned, modes(true, true), Some("DISPATCH_FAILED")), Some(VISIBLE_FAILED));
         assert_eq!(plan(&spawned, modes(true, false), Some("DISPATCH_FAILED")), None);
         let adopted = operation("claude", Some(("user-pane", false)));
         assert_eq!(plan(&adopted, modes(true, true), Some("DISPATCH_FAILED")), None);
-        let native = operation("opencode_native", None);
-        assert_eq!(plan(&native, modes(true, true), Some("DISPATCH_FAILED")), None);
         let mut again = operation("claude", None);
         again.worker.fallback = Some(RunFallback::to_headless(VISIBLE_FAILED));
         assert_eq!(plan(&again, modes(true, true), Some("DISPATCH_FAILED")), None);

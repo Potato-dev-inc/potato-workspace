@@ -1,6 +1,6 @@
 # Claude as a chat over ACP: the Agent SDK adapter, started by Potato Workspace. This file is the `[acp]` table of
 # the Claude profile. Founder decision 2026-11-01: it uses the person's own subscription login, exactly as
-# their `claude` program has it (their normal ~/.claude, or CLAUDE_CONFIG_DIR); no key is asked for and no
+# their `claude` program has it (their normal ~/.claude, or CLAUDE_CONFIG_DIR); no
 # credential file is copied, moved or read by this app. Shown to the person as "Claude" or "Claude Agent",
 # never "Claude Code" (Anthropic branding rule); the label below is the one the settings screen shows.
 
@@ -15,7 +15,8 @@ remote_command = ["claude-agent-acp"]
 # work), so a custom folder must reach the adapter too.
 #
 # The rest are the model and budget choices the person's own `claude` honours from the shell: without them a chat ran a
-# dearer model or a bigger thinking budget than they set. Exact names only, and never a key, token, sign-in or base URL.
+# dearer model or a bigger thinking budget than they set. Exact names only. The person's own
+# key, gateway or cloud account is not listed here: `own_way.rs` passes it on, to their own setup only (founder decision 2026-12-27).
 # A model picked in the app still wins (the adapter switches it after the start).
 env_allow = [
   "CLAUDE_CONFIG_DIR",

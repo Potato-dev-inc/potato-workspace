@@ -17,6 +17,8 @@ export interface ClosedChat {
   updated_ms: number;
   /** The first thing the person said, if it is known. */
   title: string | null;
+  /** It closed by itself: after a restart its agent or sign-in was not set up any more. */
+  not_restored?: boolean;
   /** The name of the PC it lives on, when it is not this one: the small "where" badge. Absent on this PC. */
   where?: string;
 }

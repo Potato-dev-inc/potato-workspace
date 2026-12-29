@@ -73,6 +73,14 @@ pub const BASE_ENV_ALLOW: &[&str] = &[
     "PROCESSOR_ARCHITECTURE",
     "NUMBER_OF_PROCESSORS",
     "LANG",
+    // How this PC reaches the internet (a company proxy and its certificate): without them no agent gets out.
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "ALL_PROXY",
+    "NO_PROXY",
+    "NODE_EXTRA_CA_CERTS",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
 ];
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -126,6 +134,11 @@ pub struct AgentConfig {
     /// (`serde(skip)`): a definition file, a wizard definition or a store definition can never ask for a saved secret.
     #[serde(skip)]
     pub optional_keys: Vec<OptionalKey>,
+    /// The chat runs on the person's own setup of this agent, so it also gets the variables of their own way in
+    /// (`TuiProfile::own_way`: an API key, a gateway, a cloud account), exactly as their terminal has them. Set in code by a
+    /// built-in profile only, and switched off for a borrowed sign-in, an extra account and a chat on another computer.
+    #[serde(skip)]
+    pub own_way: bool,
     /// `NAME -> program`: sets NAME to where `program` is on PATH (when found).
     pub env_which: BTreeMap<String, String>,
     /// A folder owned by this lane, so the agent does not read the user's own config (which, for some

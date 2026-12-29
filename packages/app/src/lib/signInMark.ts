@@ -43,7 +43,7 @@ export function clearMark(agentId: string): void {
 }
 
 /** The login cannot be read (not checked, or "ready" only because it cannot be tested, with no Test time), so the person may say it for the agent. */
-export const canMark = (standing: AgentReadiness): boolean => standing.state === 'not_checked' || (standing.state === 'ready' && !standing.at);
+export const canMark = (standing: AgentReadiness): boolean => (standing.state === 'not_checked' && !standing.optional) || (standing.state === 'ready' && !standing.at);
 
 /** A detected sign-in problem: the agent (or a login read) says it needs a sign-in, so an old mark is wrong. */
 export const shouldClear = (standing: AgentReadiness): boolean => standing.state === 'needs_sign_in';

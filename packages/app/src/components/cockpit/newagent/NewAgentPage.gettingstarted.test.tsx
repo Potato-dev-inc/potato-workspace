@@ -45,7 +45,7 @@ afterEach(async () => {
 async function mount(paneCount = 1) {
   const panes = Array.from({ length: paneCount }, (_, i) => ({ id: `p${i}`, title: `Agent ${i}`, status: 'idle' }));
   await act(async () => {
-    root.render(<NewAgentPage agents={agents} panes={panes} needs={[]} api={pageApi()} addonApi={addonApi} onStart={vi.fn(async () => undefined)} onSignIn={vi.fn()} onOpenPane={vi.fn()} />);
+    root.render(<NewAgentPage agents={agents} panes={panes} needs={[]} api={pageApi()} addonApi={addonApi} onStart={vi.fn(async () => undefined)} onOpenPane={vi.fn()} />);
   });
   await act(async () => {});
 }

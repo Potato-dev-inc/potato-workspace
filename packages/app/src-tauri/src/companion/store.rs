@@ -72,6 +72,7 @@ pub struct Runtime {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct PendingMove {
+    #[serde(deserialize_with = "crate::tui::de_agent_id")]
     pub agent_type: String,
     /// When this move ends (a timed move); `None` = it stays.
     pub until_ms: Option<i64>,

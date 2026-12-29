@@ -131,7 +131,7 @@ impl Drop for Folder {
 }
 
 fn fast() -> Tuning {
-    Tuning { poll: Duration::from_millis(10), screen_poll: Duration::from_millis(10), api_poll: Duration::from_millis(10), relocate: Duration::from_millis(10), ..Tuning::default() }
+    Tuning { poll: Duration::from_millis(10), screen_poll: Duration::from_millis(10), relocate: Duration::from_millis(10), ..Tuning::default() }
 }
 
 fn wait_until(what: &str, cond: impl Fn() -> bool) {

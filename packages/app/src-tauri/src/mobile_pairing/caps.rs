@@ -196,8 +196,6 @@ pub fn route_need(method: &str, segments: &[&str]) -> Need {
         // checked by the answer itself).
         ("POST", ["attention", _, "answer"]) => Need::Cap(Answer),
         ("POST", ["agents", "answer"]) => Need::Cap(Answer),
-        ("POST", [_, _, "opencode", "permissions", _, "reply"]) => Need::Cap(Answer),
-        ("POST", [_, _, "opencode", "question", "reply"]) => Need::Cap(Answer),
 
         ("POST", ["panes", _, "input" | "key" | "resize"]) => Need::Cap(Type),
         // Stopping the turn of a chat session over ACP is the Stop key of its pane: typing. Starting one is `control`
@@ -278,7 +276,6 @@ const NO_WATCH_AS_IS: &[&str] = &[
     "pane-activity",             // the one-line status phrase the pane list shows
     "pane-preview",              // dev-server URLs
     "questions",                 // a revision number; the cards come from `GET /questions`
-    "opencode-worker",           // status, counts and permission ids
     "agent_definitions_changed", // agent names
     "turn-summary",              // counts, file paths and the approval questions (answer cards)
 ];
@@ -641,7 +638,6 @@ data: {list}
             ("pane-activity", r#"{"pane_id":"p","activity":null}"#),
             ("pane-preview", r#"{"pane_id":"p","urls":[]}"#),
             ("questions", r#"{"revision":3}"#),
-            ("opencode-worker", r#"{"pane_id":"p","event":"updated"}"#),
             ("agent_definitions_changed", r#"{"added":[]}"#),
             ("turn-summary", r#"{"pane_id":"p","sentence":"Claude edited 1 file"}"#),
         ];

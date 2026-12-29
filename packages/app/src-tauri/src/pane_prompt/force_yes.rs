@@ -50,7 +50,7 @@ pub fn try_answer(registry: &Arc<Mutex<PaneRegistry>>, pane_id: &str) -> bool {
     let Some(keys) = reply.key.or(reply.text) else { return false };
     let prompt_id = prompt.get("prompt_id").and_then(Value::as_str).unwrap_or_default().to_string();
     let sent = pm_core::pane_prompt::answers::answer_once(pane_id, &prompt_id, "allow_once", pm_core::pane_prompt::answers::now_ms(), || {
-        crate::pty::registry::write_input(registry, pane_id, &keys, true, false, None, crate::pty::WriteOrigin::Answer)
+        crate::pty::registry::write_input(registry, pane_id, &keys, true, crate::pty::WriteOrigin::Answer)
     });
     if !matches!(sent, Ok(pm_core::pane_prompt::answers::Slot::Sent(()))) {
         return false;

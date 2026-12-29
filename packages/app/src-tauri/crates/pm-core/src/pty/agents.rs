@@ -13,7 +13,6 @@ pub enum AgentType {
     Claude,
     Codex,
     Opencode,
-    OpencodeNative,
     Cmd,
     Powershell,
     Bash,
@@ -29,7 +28,6 @@ impl AgentType {
             AgentType::Claude => "claude",
             AgentType::Codex => "codex",
             AgentType::Opencode => "opencode",
-            AgentType::OpencodeNative => "opencode_native",
             AgentType::Cmd => "cmd",
             AgentType::Powershell => "powershell",
             AgentType::Bash => "bash",
@@ -39,11 +37,10 @@ impl AgentType {
     }
 
     pub fn parse(s: &str) -> Option<Self> {
-        match s {
+        match crate::tui::current_agent_id(s) {
             "claude" => Some(Self::Claude),
             "codex" => Some(Self::Codex),
             "opencode" => Some(Self::Opencode),
-            "opencode_native" => Some(Self::OpencodeNative),
             "cmd" => Some(Self::Cmd),
             "powershell" => Some(Self::Powershell),
             "bash" => Some(Self::Bash),
@@ -78,7 +75,6 @@ fn resolve_windows(agent: AgentType) -> (&'static str, Vec<&'static str>) {
             ],
         ),
         AgentType::Opencode => ("opencode", vec![]),
-        AgentType::OpencodeNative => ("opencode", vec![]),
         AgentType::Cmd => ("cmd.exe", vec!["/K"]),
         AgentType::Powershell => ("powershell.exe", vec!["-NoLogo", "-NoExit"]),
         AgentType::Bash => ("bash.exe", vec!["--login"]),
@@ -103,7 +99,6 @@ fn resolve_macos(agent: AgentType) -> (&'static str, Vec<&'static str>) {
             ],
         ),
         AgentType::Opencode => ("opencode", vec![]),
-        AgentType::OpencodeNative => ("opencode", vec![]),
         AgentType::Cmd => ("zsh", vec!["-l"]),
         AgentType::Powershell => ("pwsh", vec!["-NoLogo", "-NoExit"]),
         AgentType::Bash => ("bash", vec!["--login"]),
@@ -131,7 +126,6 @@ fn resolve_linux(agent: AgentType) -> (&'static str, Vec<&'static str>) {
             ],
         ),
         AgentType::Opencode => ("opencode", vec![]),
-        AgentType::OpencodeNative => ("opencode", vec![]),
         AgentType::Cmd => ("bash", vec!["--login"]),
         AgentType::Powershell => ("pwsh", vec!["-NoLogo", "-NoExit"]),
         AgentType::Bash => ("bash", vec!["--login"]),

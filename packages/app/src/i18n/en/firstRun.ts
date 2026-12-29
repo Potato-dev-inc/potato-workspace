@@ -21,6 +21,8 @@ export const firstRun = {
   'firstRun.agentsWarm': 'Claude and Codex are kept ready so they start fast. You can change this in Settings.',
   'firstRun.agentsReady_one': '1 agent is ready. You can go on.',
   'firstRun.agentsReady_other': '{count} agents are ready. You can go on.',
+  'firstRun.agentsFoundN_one': 'Found 1 agent. You can go on.',
+  'firstRun.agentsFoundN_other': 'Found {count} agents. You can go on.',
   'firstRun.agentsNone': 'No agent is ready yet. Install one or sign in, or skip for now.',
   'firstRun.howDoYouWork': 'How do you work?',
   'firstRun.howHint': 'You can change this later in Settings.',

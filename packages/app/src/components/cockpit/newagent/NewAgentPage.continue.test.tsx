@@ -53,7 +53,7 @@ afterEach(async () => {
 
 async function mount() {
   await act(async () => {
-    root.render(<NewAgentPage agents={agents} panes={[]} needs={[]} api={pageApi()} addonApi={addonApi} onStart={vi.fn(async () => undefined)} onSignIn={vi.fn()} onOpenPane={vi.fn()} continueYesterday={{ previous, api: closedApi, openIds: [], onReopened: vi.fn() }} />);
+    root.render(<NewAgentPage agents={agents} panes={[]} needs={[]} api={pageApi()} addonApi={addonApi} onStart={vi.fn(async () => undefined)} onOpenPane={vi.fn()} continueYesterday={{ previous, api: closedApi, openIds: [], onReopened: vi.fn() }} />);
   });
   await act(async () => {
     await new Promise((r) => setTimeout(r, 0));

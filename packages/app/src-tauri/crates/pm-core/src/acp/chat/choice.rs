@@ -38,6 +38,27 @@ impl std::fmt::Display for ChoiceError {
     }
 }
 
+/// How long a provider's models may come after the session opened. An OpenCode plugin looks them up in the background: about
+/// 4 seconds on a quiet PC.
+const LATE_MODELS: std::time::Duration = std::time::Duration::from_secs(12);
+
+/// Is `requested` a `provider/model` of a provider the agent (which names its models that way) has not listed at all?
+fn provider_missing(options: &[Value], requested: &str) -> bool {
+    let Some((provider, _)) = requested.trim().split_once('/') else { return false };
+    let Some(group) = group(options, MODEL_CATEGORY, MODEL_IDS) else { return false };
+    let list = choices(group);
+    let of = |value: &str| value.split_once('/').is_some_and(|(p, _)| p.eq_ignore_ascii_case(provider));
+    list.iter().any(|(value, _)| value.contains('/')) && !list.iter().any(|(value, _)| of(value))
+}
+
+/// Waits (bounded) until the agent lists the provider of `requested`. Returns at once for any other model.
+pub(crate) fn wait_for_provider(session: &crate::acp::session::AcpSession, requested: &str) {
+    let until = std::time::Instant::now() + LATE_MODELS;
+    while provider_missing(&session.snapshot().config_options, requested) && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
+
 /// Apply `model` and `reasoning` (each optional) to `chat`, in that order (the effort levels depend on
 /// the model). Nothing is sent into the conversation. Returns what the agent reports in use.
 pub fn apply(chat: &AcpChat, model: Option<&str>, reasoning: Option<&str>) -> Result<Applied, ChoiceError> {
@@ -46,6 +67,7 @@ pub fn apply(chat: &AcpChat, model: Option<&str>, reasoning: Option<&str>) -> Re
     let mut warnings = Vec::new();
 
     if let Some(requested) = &model {
+        wait_for_provider(chat.session(), requested);
         let options = chat.session().snapshot().config_options;
         let group = group(&options, MODEL_CATEGORY, MODEL_IDS).ok_or_else(|| ChoiceError {
             code: "ACP_MODEL_NOT_OFFERED",
@@ -115,6 +137,7 @@ pub fn model_choices(chat: &AcpChat) -> Vec<(String, String)> {
 
 /// The value the agent offers for `requested` in its model setting, when it offers one. Nothing is sent.
 pub fn offered_model(chat: &AcpChat, requested: &str) -> Option<String> {
+    wait_for_provider(chat.session(), requested);
     let options = chat.session().snapshot().config_options;
     let group = group(&options, MODEL_CATEGORY, MODEL_IDS)?;
     select(group, requested).ok().map(|(value, _)| value)
@@ -132,6 +155,7 @@ pub fn offered_effort(chat: &AcpChat, requested: &str) -> Option<(String, String
 /// so the model is already set when a task takes it. `Ok(Some(value))`: set (or already in use); `Ok(None)`: the agent offers no
 /// such model; `Err`: the agent refused it. The caller says so in words at claim time (`default_model::apply_standby_model`).
 pub fn apply_model_to_session(session: &crate::acp::session::AcpSession, requested: &str) -> Result<Option<String>, String> {
+    wait_for_provider(session, requested);
     let options = session.snapshot().config_options;
     let Some(group) = group(&options, MODEL_CATEGORY, MODEL_IDS) else { return Ok(None) };
     let Ok((value, _)) = select(group, requested) else { return Ok(None) };

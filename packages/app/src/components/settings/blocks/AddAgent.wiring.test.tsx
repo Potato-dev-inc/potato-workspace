@@ -182,20 +182,17 @@ describe('Add an agent: result buttons reach a pane', () => {
     }
   });
 
-  it('Show the install window opens the add-ons row of Settings', async () => {
-    const opened: string[] = [];
-    const { registerSettingsOpener } = await import('../../../lib/openSettingsAt');
-    registerSettingsOpener((tab) => opened.push(tab));
+  it('a failed install offers Try again, which looks for the same agent again', async () => {
     fakeBackend('install_failed');
     const m = await mountRows([agentsRows[0]]);
     try {
       await typeInto(await openBox(m), 'fakereg');
       await click(buttonByText(m.host, 'Add'));
       await settle();
-      await click(buttonByText(m.host, 'Show the install window'));
-      expect(opened).toEqual(['chat-addons']);
+      await click(buttonByText(m.host, 'Try again'));
+      await settle();
+      expect(m.host.querySelector('[data-state="idle"]')).toBeNull(); // the name was not thrown away
     } finally {
-      registerSettingsOpener(null);
       await m.unmount();
     }
   });

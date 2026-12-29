@@ -2,7 +2,7 @@
 //! the failure text when it produced no result.
 
 use super::output::stream_text;
-use crate::agent_runs::{messaging, native, transcript};
+use crate::agent_runs::{messaging, transcript};
 use crate::operations::{self, OperationError, OperationStatus, StateSource};
 
 /// Settles a finished headless turn from the child's recorded output and exit code.
@@ -61,7 +61,7 @@ pub(super) fn finish_from_output(
     } else if let Some(mut prompt) = profile
         .detect_headless_trust(&format!("{stderr}\n{transcript}"))
     {
-        if let Some(id) = native::stable_prompt_id(&prompt) {
+        if let Some(id) = crate::agent_runs::stable_prompt_id(&prompt) {
             prompt["prompt_id"] = serde_json::Value::String(id);
         }
         if let Err(error) = operations::mark_operation_waiting_input(

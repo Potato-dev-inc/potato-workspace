@@ -34,7 +34,7 @@ pub enum StateSource {
 pub struct DelegateWorkRequest {
     pub project_path: String,
     pub task: String,
-    #[serde(default = "default_agent_type")]
+    #[serde(default = "default_agent_type", deserialize_with = "crate::tui::de_agent_id")]
     pub agent_type: String,
     #[serde(default)]
     pub pane_id: Option<String>,
@@ -147,7 +147,7 @@ pub struct OperationSnapshot {
     pub request_fingerprint: String,
     pub project_path: String,
     pub task: String,
-    #[serde(default = "default_agent_type")]
+    #[serde(default = "default_agent_type", deserialize_with = "crate::tui::de_agent_id")]
     pub agent_type: String,
     pub pane_id: Option<String>,
     #[serde(default)]

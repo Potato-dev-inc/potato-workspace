@@ -2,6 +2,7 @@
 // so the PC still checks the screen is the same prompt); anything else is one tap that jumps to that chat, with a back arrow in the
 // header to come back. "+N" says how many more wait.
 import { useT } from '../../i18n';
+import { riskText } from '../../lib/riskWords';
 import type { AttentionItem } from '../../lib/attention';
 import type { BridgeClient } from '../../lib/bridge-types';
 import { useCardAnswer } from '../../hooks/useCardAnswer';
@@ -46,7 +47,7 @@ export function PhoneNeedsPill({
   if (!pill) return null;
   const { item, more, quick } = pill;
   const who = item.pane?.heading ?? item.pane?.agent ?? t('phone.pill.someone');
-  const what = item.risk?.headline?.trim() || item.title;
+  const what = riskText(item.risk?.headline?.trim() || item.title);
   return (
     <div className="ph-pill" data-testid="needs-pill">
       <button type="button" className="ph-pill-main" onClick={() => item.pane && onJump(item.pane.id)} aria-label={t('phone.pill.open', { name: who })}>

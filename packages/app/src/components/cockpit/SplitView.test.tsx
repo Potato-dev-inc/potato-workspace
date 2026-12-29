@@ -9,15 +9,15 @@ import type { CockpitApi } from '../../hooks/useCockpit';
 import { SplitView, focusSideComposer } from './SplitView';
 
 vi.mock('../chat/SessionChatPanel', () => ({
-  SessionChatPanel: ({ paneId }: { paneId: string }) => (
-    <div data-testid="chat">
+  SessionChatPanel: ({ paneId, onNewChat }: { paneId: string; onNewChat?: () => void }) => (
+    <div data-testid="chat" onDoubleClick={onNewChat}>
       {paneId}
       <textarea aria-label={`message ${paneId}`} />
     </div>
   ),
 }));
 vi.mock('./rail/SessionRail', () => ({ SessionRail: () => null }));
-vi.mock('../../lib/agentRegistry', () => ({ useAgentRegistry: () => ({ agents: [] }) }));
+vi.mock('../../lib/agentRegistry', () => ({ useAgentRegistry: () => ({ agents: [] }), agentLabel: (_: unknown, id: string) => id }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -69,6 +69,16 @@ describe('split view sides', () => {
     await renderSplit('left');
     const chats = [...host.querySelectorAll('[data-testid="chat"]')].map((el) => el.textContent);
     expect(chats).toEqual(['p1', 'p2']);
+  });
+
+  it('/clear in the right chat asks for a new chat in the right place, on the same sign-in and folder', async () => {
+    const c = fakeApi();
+    Object.assign(c.registry.panes.get('p2')!.info, { lane: 'acp', account: 'work' });
+    const onNewChat = vi.fn();
+    await act(async () => root.render(<SplitView c={c} leftId="p1" rightId="p2" focus="left" ratio={0.5} onFocus={vi.fn()} onRatio={vi.fn()} onClose={vi.fn()} onNewChat={onNewChat} />));
+    const right = [...host.querySelectorAll('[data-testid="chat"]')][1];
+    await act(async () => void right.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+    expect(onNewChat).toHaveBeenCalledWith('right', 'codex', 'work', 'C:\\work\\shop');
   });
 
   it('the focused side is full strength and the other is dimmed', async () => {

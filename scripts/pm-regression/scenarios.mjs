@@ -96,37 +96,14 @@ export function createScenarios(ctx) {
         await new Promise((resolve) => setTimeout(resolve, 500));
       }
       const receipt = await tool('send_message', { handle: started.handle, message: 'Correction: reply with only the word STEERED instead of PONG.', project_path: sandbox });
-      const live = backend === 'opencode_native';
-      if (live) check('steer: live backend accepts', ['accepted', 'processed'].includes(receipt.disposition), receipt.disposition ?? receipt._error);
-      else check('steer: non-live backend never claims accepted', receipt.disposition !== 'accepted', receipt.disposition);
+      check('steer: a running turn never claims accepted', receipt.disposition !== 'accepted', receipt.disposition);
       let view = started;
       for (let i = 0; i < 10 && !['completed', 'failed', 'cancelled'].includes(view.status); i += 1) {
         const waited = await tool('wait_agents', { handles: [started.handle], timeout_ms: 60_000, project_path: sandbox });
         view = waited.agents?.[0] ?? view;
       }
       const inspected = await tool('inspect_agent', { handle: started.handle, project_path: sandbox });
-      check('steer: inspect reports supports_live_steer', inspected.supports_live_steer === live, String(inspected.supports_live_steer));
-      if (live) {
-        check('steer: result follows the correction', /STEERED/.test(view.result ?? ''), String(view.result).slice(0, 60));
-        check('steer: receipt reaches processed', view.last_steer?.state === 'processed' || inspected.last_steer?.state === 'processed', JSON.stringify(inspected.last_steer));
-      }
-      return view;
-    },
-    // Steering immediately after run_agent, before the pane has even opened: the message must be
-    // delivered live once the prompt dispatches, not queued and lost.
-    async steer_early(backend, extra) {
-      if (backend !== 'opencode_native') return {};
-      const started = await tool('run_agent', { headless: true, agent_type: backend, project_path: sandbox, task: STEER_TASK, background: true, wait_ms: 0, ...extra });
-      if (started.handle) handlesSeen.push(started.handle);
-      if (!check('steer_early: run started', started.handle, started._error)) return started;
-      const receipt = await tool('send_message', { handle: started.handle, message: 'Correction: reply with only the word STEERED instead of PONG.', project_path: sandbox });
-      check('steer_early: delivered live, not queued', ['accepted', 'processed'].includes(receipt.disposition), receipt.disposition ?? receipt._error);
-      let view = started;
-      for (let i = 0; i < 10 && !['completed', 'failed', 'cancelled'].includes(view.status); i += 1) {
-        const waited = await tool('wait_agents', { handles: [started.handle], timeout_ms: 60_000, project_path: sandbox });
-        view = waited.agents?.[0] ?? view;
-      }
-      check('steer_early: result follows the correction', /STEERED/.test(view.result ?? ''), String(view.result).slice(0, 60));
+      check('steer: inspect reports supports_live_steer', inspected.supports_live_steer === false, String(inspected.supports_live_steer));
       return view;
     },
     // Visible pane, two turns, then close_agent must close the pane (B1) and the first turn must
@@ -173,9 +150,7 @@ export function createScenarios(ctx) {
       check('duplicate: only one turn exists', !turns.includes('"turn_index":1') && !turns.includes('"turn-1"'), 'a second turn was created');
     },
   
-    /** A multi-line task (three lines plus acceptance criteria) must reach the worker. It used to
-     *  be classified as terminal input for opencode_native and typed into the TUI, where it was lost
-     *  (PROMPT_NOT_SUBMITTED after 45 s). */
+    /** A multi-line task (three lines plus acceptance criteria) must reach the worker. */
     async multiline(backend, extra) {
       const view = await runToEnd({
         agent_type: backend,
@@ -253,7 +228,7 @@ export function createScenarios(ctx) {
     /** A second connection cannot touch another connection's worker until it attaches with the
      *  owner's token; after attaching it can close it. Uses the bridge directly (two sessions). */
     async reconnect(backend, extra) {
-      if (backend !== 'opencode_native') return; // fast backend is enough to prove ownership recovery
+      if (backend !== 'opencode') return; // fast backend is enough to prove ownership recovery
       let base = null;
       for (let port = 17421; port <= 17435 && !base; port += 1) {
         try {

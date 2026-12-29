@@ -230,7 +230,12 @@ pub struct RealRunner;
 
 impl Runner for RealRunner {
     fn find_npm(&self) -> Option<PathBuf> {
-        npm_next_to(crate::env_probe::find_on_path("node").as_deref()).or_else(|| crate::env_probe::find_on_path("npm"))
+        let find = || npm_next_to(crate::env_probe::find_on_path("node").as_deref()).or_else(|| crate::env_probe::find_on_path("npm"));
+        // Node.js may have been installed since the app started: read PATH again before saying it is missing.
+        find().or_else(|| {
+            crate::path_refresh::refresh_process_path();
+            find()
+        })
     }
 
     fn run(&self, npm: &Path, args: &[String], cwd: &Path, on_line: &mut dyn FnMut(&str)) -> Result<Option<i32>, String> {
@@ -528,6 +533,14 @@ impl Addons {
         self.finish(agent_id, &result);
         changed();
         result
+    }
+
+    /// Forgets the last failure of `agent_id` (the person stopped the install, so there is nothing to report).
+    pub fn forget_failure(&self, agent_id: &str) {
+        let mut live = self.live.lock();
+        if matches!(live.get(agent_id), Some(Live::Failed { .. })) {
+            live.remove(agent_id);
+        }
     }
 
     /// What `agent_id` is doing now: `Installing` with the newest lines, `Failed` with the reason, else `None`.

@@ -377,7 +377,21 @@ export function UsageBar({ api = usageApi, devices, working = 0, needsYou = 0, t
   });
 
   // Off, or no signed-in agent, or a malformed answer (an older desktop): no bar and no space.
-  if (on !== true || (rows.length === 0 && !(far && theirs.none))) return trailing ? <div className="ck-problems-float">{trailing}</div> : null;
+  const counts = (
+    <>
+      {working > 0 && (
+        <span className="ck-sb-count is-working">
+          <span className="ck-sb-live" aria-hidden="true" />
+          {t('status.working', { n: working })}
+        </span>
+      )}
+      {needsYou > 0 && <span className="ck-sb-count is-needs">{t('status.needsYou', { count: needsYou })}</span>}
+      {trailing}
+    </>
+  );
+  if (on !== true) return trailing ? <div className="ck-problems-float">{trailing}</div> : null;
+  // No usage to show, but agents may still work or wait for the person.
+  if (rows.length === 0 && !(far && theirs.none)) return trailing || working > 0 || needsYou > 0 ? <div className="ck-problems-float">{counts}</div> : null;
   // The strip is one button. A click on a chip says which row to show; a click anywhere else on it opens or closes the card.
   const toggle = (e: { target: EventTarget; detail?: number }) => {
     // Enter or Space (a click with no pointer): the focus goes into the card.
@@ -444,16 +458,7 @@ export function UsageBar({ api = usageApi, devices, working = 0, needsYou = 0, t
           )}
         </span>
       </button>
-      <div className="ck-sb-counts">
-        {working > 0 && (
-          <span className="ck-sb-count is-working">
-            <span className="ck-sb-live" aria-hidden="true" />
-            {t('status.working', { n: working })}
-          </span>
-        )}
-        {needsYou > 0 && <span className="ck-sb-count is-needs">{t('status.needsYou', { count: needsYou })}</span>}
-        {trailing}
-      </div>
+      <div className="ck-sb-counts">{counts}</div>
       {/* The same chips, unseen, so their natural widths can be measured. */}
       <div className="ck-sb-measure" ref={measureRow} aria-hidden="true">
         {rows.map((r) => (

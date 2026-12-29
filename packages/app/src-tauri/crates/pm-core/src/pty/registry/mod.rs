@@ -136,10 +136,6 @@ pub struct PaneState {
     pub child: Box<dyn Child + Send + Sync>,
     /// Set when the reader thread has observed EOF or the child exited.
     pub exited: Arc<Mutex<bool>>,
-    /// OpenCode API worker metadata (`opencode serve` + session), when applicable.
-    pub opencode: Option<crate::opencode::OpenCodeLink>,
-    /// Pending key-swap event for wait_for_panes (consumed on wake).
-    pub opencode_key_event: Option<crate::opencode::KeySwapEvent>,
 }
 
 impl PaneState {
@@ -276,9 +272,6 @@ impl Default for PaneRegistry {
 /// Stop a pane's processes and wait until that is done. For callers that need the tree gone
 /// before they go on (app exit, a respawn under the same id, a folder about to be deleted).
 pub fn shutdown_pane(mut pane: PaneState) {
-    if let Some(link) = pane.opencode.take() {
-            link.kill_serve();
-        }
     if let Some(pid) = pane.child.process_id().filter(|pid| *pid > 0) {
         super::proc_tree::kill_process_tree(pid);
         super::orphans::forget(pid);
@@ -448,7 +441,7 @@ impl PaneRegistry {
         let writer = pair.master.take_writer().expect("writer");
         let info = PaneInfo {
             id: id.to_string(),
-            agent_type: "opencode_native".into(),
+            agent_type: "opencode".into(),
             pid: child.process_id().unwrap_or(0),
             status: "running".into(),
             created_at: chrono_now_ms(),
@@ -478,8 +471,6 @@ origin: None,
             writer: Arc::new(Mutex::new(writer)),
             child,
             exited: Arc::new(Mutex::new(false)),
-            opencode: None,
-            opencode_key_event: None,
         }
     }
 }

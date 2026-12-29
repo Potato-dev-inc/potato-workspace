@@ -1,7 +1,7 @@
 use serde_json::json;
 
 use super::approvals::{
-    explicit_manual_approval_required, native_status_unavailable, startup_manual_approval_required,
+    explicit_manual_approval_required, startup_manual_approval_required,
 };
 use super::errors::operation_http_error;
 use super::http::{query_param, requested_project_path};
@@ -19,22 +19,19 @@ fn a_trust_dialog_on_screen_blocks_startup_dispatch_whatever_the_status_says() {
     assert!(startup_manual_approval_required(
         "cursor_agent",
         Some("running"),
-        pending,
-        &[]
+        pending
     ));
     assert!(!startup_manual_approval_required(
         "cursor_agent",
         Some("running"),
-        resolved,
-        &[]
+        resolved
     ));
     assert!(!startup_manual_approval_required(
         "cursor_agent",
         Some("idle"),
         "Cursor Agent
 → Plan, search, build anything
-",
-        &[]
+"
     ));
 }
 
@@ -169,41 +166,24 @@ fn operation_lock_contract_requires_typed_nonempty_resources() {
 #[test]
 fn readiness_distinguishes_normal_agent_prompt_from_real_permission() {
     assert!(!explicit_manual_approval_required(
-        "codex",
-        "How can I help? >",
-        &[]
+        "How can I help? >"
     ));
     assert!(explicit_manual_approval_required(
-        "codex",
         "Allow this command to run? (y/n)",
-        &[],
-    ));
-    assert!(explicit_manual_approval_required(
-        "opencode_native",
-        "Waiting for input",
-        &["permission-123".into()],
     ));
 }
 
 #[test]
-fn native_pending_permission_blocks_startup_even_when_pane_looks_idle() {
-    assert!(startup_manual_approval_required(
-        "opencode_native",
-        Some("idle"),
-        "",
-        &["permission-123".into()],
-    ));
+fn a_permission_phrase_blocks_startup_only_while_the_pane_waits_for_input() {
     assert!(!startup_manual_approval_required(
         "codex",
         Some("idle"),
         "Allow this command?",
-        &[],
     ));
     assert!(startup_manual_approval_required(
         "codex",
         Some("waiting_input"),
         "Allow this command?",
-        &[],
     ));
 }
 
@@ -269,17 +249,6 @@ fn a_malformed_request_body_is_a_typed_4xx_never_a_503() {
 }
 
 #[test]
-fn native_permission_status_failure_is_recoverable_and_fails_closed() {
-    let error = native_status_unavailable("worker API is unreachable");
-    assert_eq!(error.code, "NATIVE_STATUS_UNAVAILABLE");
-    assert!(error.recoverable);
-    let (status, body) = operation_http_error(error);
-    assert_eq!(status, 503);
-    assert_eq!(body["code"], "NATIVE_STATUS_UNAVAILABLE");
-    assert_eq!(body["recoverable"], true);
-}
-
-#[test]
 fn query_parameters_decode_url_encoded_paths_and_reject_malformed_values() {
     assert_eq!(
         query_param(
@@ -316,7 +285,7 @@ fn assert_unknown_agent_type_response(status: u16, body: &serde_json::Value) {
         .iter()
         .map(|value| value.as_str().expect("id").to_string())
         .collect();
-    assert_eq!(valid.len(), 9);
+    assert_eq!(valid.len(), 8);
     assert_eq!(valid, crate::tui::registered_agent_ids());
 }
 
@@ -477,7 +446,7 @@ fn agents_types_lists_every_code_profile() {
         .iter()
         .map(|id| id.as_str().expect("id"))
         .collect();
-    assert_eq!(dispatchable, vec!["claude", "codex", "opencode", "opencode_native", "cursor_agent"]);
+    assert_eq!(dispatchable, vec!["claude", "codex", "opencode", "cursor_agent"]);
 }
 
 // ---- /agents/definitions (T19) -------------------------------------------------------------
@@ -987,7 +956,7 @@ mod screen_route {
 
     #[test]
     fn a_pane_without_a_numbered_stream_answers_without_an_offset() {
-        // Older producers (native OpenCode panes) never start a stream counter: the phone then
+        // Older producers never start a stream counter: the phone then
         // falls back to dropping what arrived while the screen loaded, as before.
         let id = "screen-route-unnumbered";
         let mut registry = PaneRegistry::new();

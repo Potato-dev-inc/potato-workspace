@@ -1,5 +1,8 @@
 // "Make something": three tap questions, then the words PM will send, from templates that need no
 // build step (a plain html file). Nothing here runs code; a template is only words.
+import { getLanguage } from '../../i18n';
+import { HOUSE_RULES_ZH, TEMPLATES_ZH } from './zh';
+
 export interface Question {
   id: 'what' | 'who' | 'look';
   ask: string;
@@ -59,6 +62,10 @@ export const TEMPLATES: Template[] = [
   },
 ];
 
+/** What the person sees and what is sent, in the app's language. */
+export const templates = (): Template[] => (getLanguage() === 'zh-TW' ? TEMPLATES_ZH : TEMPLATES);
+export const houseRules = (): string[] => (getLanguage() === 'zh-TW' ? HOUSE_RULES_ZH : HOUSE_RULES);
+
 export type Answers = Partial<Record<Question['id'], string>>;
 
 /** A choice like "My small shop" fills a sentence, so its first word loses the capital. Her own
@@ -80,7 +87,7 @@ export function visiblePrompt(template: Template, answers: Answers): string {
 
 /** What PM sends: the words in the box, then the house rules. */
 export function fullPrompt(visible: string): string {
-  return `${visible.trim()} ${HOUSE_RULES.join(' ')}`;
+  return `${visible.trim()} ${houseRules().join(' ')}`;
 }
 
 /** A short project name from her first answer: "A quiz with 10 questions" -> "Quiz with 10 questions". */

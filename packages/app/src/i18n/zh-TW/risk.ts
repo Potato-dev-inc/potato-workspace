@@ -28,7 +28,7 @@ export const risk: Partial<Record<EnglishKey, string>> = {
   'risk.signIn.rowHint': '同一個 AI 助理可以登入多個帳號，每個 AI 助理各選一個使用。',
   'risk.signIn.addAnother': '新增其他帳號',
   'risk.signIn.openWindow': '開啟登入視窗',
-  'risk.signIn.useAnother': '改用其他帳號',
+  'risk.signIn.useAnother': '用其他帳號開新對話',
   'risk.signIn.noun': '帳號',
   'risk.signIn.defaultOne': '預設帳號',
 

@@ -152,9 +152,9 @@ export const SettingsSchema = z.object({
   onboarding_agent: z.string().optional(),
   /** Optional path to the librarian project indexer script (default scripts/project-indexer.py). */
   librarian_indexer_path: z.string().optional(),
-  /** Default OpenCode provider for opencode_native API prompts (write_terminal_input). */
+  /** OpenCode model service used when a chat names no model. */
   opencode_model_provider: z.string().optional(),
-  /** Default OpenCode model for opencode_native API prompts (write_terminal_input). */
+  /** OpenCode model used when a chat names no model. */
   opencode_model_id: z.string().optional(),
   /** Settings > Agents > Helper agents: the model a helper runs on per agent id when the request names none. Absent: none. Rust reads it (agent_run_mode::helper_model). */
   helper_default_models: z.record(z.string().max(120)).optional(),

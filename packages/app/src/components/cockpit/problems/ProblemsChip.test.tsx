@@ -66,7 +66,7 @@ describe('ProblemsChip', () => {
     await mount();
     await act(async () => chip()!.click());
     await act(async () => button('Sign in')!.click());
-    expect(actions.signIn).toHaveBeenCalledWith('codex');
+    expect(actions.signIn).toHaveBeenCalledWith('codex', null);
     expect(sheet()).toBeNull(); // acting closes the sheet
     await act(async () => chip()!.click());
     await act(async () => button('Open the chat')!.click());

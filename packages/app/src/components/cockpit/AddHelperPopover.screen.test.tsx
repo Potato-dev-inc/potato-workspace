@@ -76,6 +76,20 @@ describe('Add a standby popover', () => {
     expect(api.add.mock.calls[0][0]).toMatchObject({ name: 'Reviewer', agent: 'claude' });
   });
 
+  it('picks the agent of the row it was opened on, not the first one, keeps the form when the window loses focus, and says it was made', async () => {
+    const api = mkApi(view(0));
+    const said = vi.fn();
+    await act(async () => root.render(<AddHelperPopover api={api} front={{ id: 'other', cwd: 'C:/p', agent: 'claude' }} homeLabel={() => 'Fix login'} homeAgent={() => 'codex'} notify={said} />));
+    await act(async () => openNewStandby('C:/p', 'a1', { x: 20, y: 20 }));
+    await flush();
+    expect(pop()!.querySelector('[aria-checked="true"]')!.textContent).toBe('Codex');
+    await act(async () => window.dispatchEvent(new Event('blur')));
+    expect(pop()).not.toBeNull();
+    await act(async () => pop()!.requestSubmit());
+    await flush();
+    expect(said).toHaveBeenCalledWith('Codex is starting. It waits under “Fix login”.');
+  });
+
   it('picking another agent changes what it adds', async () => {
     const api = mkApi(view(0));
     await open(api);

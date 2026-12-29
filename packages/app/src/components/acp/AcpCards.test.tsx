@@ -5,7 +5,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AddonStatus } from '../../lib/acpAddon';
 import { AddonPrompt } from './AddonPrompt';
-import { SignInCard } from './SignInCard';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -59,29 +58,5 @@ describe('AddonPrompt', () => {
     expect(host.querySelector('[data-testid="addon-error"]')?.textContent).toContain('Node.js is needed');
     await act(async () => button('Try again')!.click());
     expect(onInstall).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('SignInCard', () => {
-  it('opens the sign-in terminal, then tries again once the person says they are signed in', async () => {
-    const onOpen = vi.fn(async () => undefined);
-    const onRetry = vi.fn(async () => undefined);
-    await act(async () => root.render(<SignInCard label="Claude" hint="Type /login in the terminal." onOpen={onOpen} onRetry={onRetry} />));
-    expect(host.textContent).toContain('Sign in to Claude to use Chat');
-    expect(host.textContent).toContain('Type /login in the terminal.');
-    await act(async () => button('Open sign-in')!.click());
-    expect(onOpen).toHaveBeenCalledTimes(1);
-    expect(onRetry).not.toHaveBeenCalled();
-    await act(async () => button(/signed in — try again/)!.click());
-    expect(onRetry).toHaveBeenCalledTimes(1);
-  });
-
-  it('shows the reason in plain words when the agent still wants a sign-in', async () => {
-    const onRetry = vi.fn(async () => Promise.reject(new Error('ACP_SIGN_IN_NEEDED: The agent needs you to sign in.')));
-    await act(async () => root.render(<SignInCard label="Codex" hint="" onOpen={vi.fn()} onRetry={onRetry} />));
-    await act(async () => button(/try again/)!.click());
-    expect(host.querySelector('[role="alert"]')?.textContent).toBe('The agent needs you to sign in.');
-    // A general sentence when the agent's table gave no hint.
-    expect(host.textContent).toContain('same sign-in as the terminal');
   });
 });

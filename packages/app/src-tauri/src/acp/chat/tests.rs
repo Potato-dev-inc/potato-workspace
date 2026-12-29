@@ -163,7 +163,6 @@ fn watchers() -> (Watchers, Arc<Recorded>) {
     let tuning = crate::session_chat::watch::Tuning {
         poll: Duration::from_millis(10),
         screen_poll: Duration::from_millis(10),
-        api_poll: Duration::from_millis(10),
         pushed_poll: Duration::from_millis(10),
         relocate: Duration::from_millis(10),
         max_items: 3000,
@@ -1119,6 +1118,16 @@ fn a_chat_helper_gets_the_model_and_effort_it_asked_for() {
     assert_eq!(view["model"], json!("b"));
     assert_eq!(view["reasoning"], json!("low"));
     assert!(view["pane_policy"].as_str().unwrap().contains("stays_open"));
+}
+
+#[test]
+fn a_model_of_a_provider_the_agent_lists_a_moment_later_is_waited_for() {
+    let rig = Rig::new("late_models=1500");
+    let started = std::time::Instant::now();
+    assert_eq!(rig.chat.apply_choices(Some("free/typo"), None).unwrap_err().code, "ACP_MODEL_NOT_OFFERED");
+    assert!(started.elapsed() < std::time::Duration::from_secs(5), "a wrong model of a listed provider is refused at once");
+    let applied = rig.chat.apply_choices(Some("mine/late"), None).expect("its models came after the session opened");
+    assert_eq!(applied.model.as_deref(), Some("mine/late"));
 }
 
 #[test]

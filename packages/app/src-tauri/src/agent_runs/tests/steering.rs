@@ -259,13 +259,14 @@ fn send_message_returns_receipt_and_duplicate_key_does_not_double_deliver() {
 fn steering_reply_is_tracked_separately_as_processed() {
     let project = std::env::temp_dir().join(format!("pm-steer-result-{}", Uuid::new_v4()));
     let project_path = project.to_string_lossy().into_owned();
-    let running = running_turn(
+    let mut running = running_turn(
         &project_path,
         "worker",
-        "opencode_native",
-        Some("pane"),
-        true,
+        "cursor_agent",
+        None,
+        false,
     );
+    running.worker.provider_session_id = Some("ses-live".into());
     let receipt = crate::agent_runs::messaging::send_message(
         &project_path,
         "worker",
@@ -277,7 +278,7 @@ fn steering_reply_is_tracked_separately_as_processed() {
     .unwrap();
     assert_eq!(
         receipt.disposition,
-        crate::agent_runs::messaging::Disposition::Accepted
+        crate::agent_runs::messaging::Disposition::AcceptedViaRestart
     );
     assert!(receipt.result.is_none());
     crate::agent_runs::messaging::mark_open_steers_processed(
@@ -308,7 +309,6 @@ fn busy_tui_never_claims_injected_text_was_delivered() {
         busy: true,
         waiting_input: false,
         has_pane: true,
-        can_live_steer: false,
         can_restart_steer: false,
     };
     assert_eq!(
@@ -341,7 +341,6 @@ fn busy_tui_never_claims_injected_text_was_delivered() {
         busy: true,
         waiting_input: false,
         has_pane: false,
-        can_live_steer: false,
         can_restart_steer: false,
     };
     assert_eq!(
@@ -350,21 +349,6 @@ fn busy_tui_never_claims_injected_text_was_delivered() {
             headless
         ),
         crate::agent_runs::messaging::Disposition::Queued
-    );
-    let native = crate::agent_runs::messaging::SteerTarget {
-        backend: "opencode_native",
-        busy: true,
-        waiting_input: false,
-        has_pane: true,
-        can_live_steer: true,
-        can_restart_steer: false,
-    };
-    assert_eq!(
-        crate::agent_runs::messaging::decide_delivery(
-            crate::agent_runs::messaging::DeliveryMode::LiveOrQueue,
-            native
-        ),
-        crate::agent_runs::messaging::Disposition::Accepted
     );
 
     let project = std::env::temp_dir().join(format!("pm-msg-tui-{}", Uuid::new_v4()));
@@ -424,11 +408,10 @@ fn queued_followup_deadline_starts_at_execution_not_enqueue() {
 #[test]
 fn steering_a_finished_turn_is_rejected_unless_explicitly_queued() {
     let idle = crate::agent_runs::messaging::SteerTarget {
-        backend: "opencode_native",
+        backend: "opencode",
         busy: false,
         waiting_input: false,
         has_pane: true,
-        can_live_steer: true,
         can_restart_steer: false,
     };
     assert_eq!(
@@ -470,7 +453,7 @@ fn later_turn_view_omits_previous_steer_result() {
     let running = running_turn(
         &project_path,
         "worker",
-        "opencode_native",
+        "opencode",
         Some("pane"),
         true,
     );

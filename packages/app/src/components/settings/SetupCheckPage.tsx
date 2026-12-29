@@ -5,6 +5,7 @@ import { tauriAcpAddonApi } from '../../lib/acpAddon';
 import { agentHealthApi } from '../../lib/agent-health';
 import { useT } from '../../i18n';
 import { openSettingsAt } from '../../lib/openSettingsAt';
+import { openInstall } from './agents/agentTarget';
 import { requestAddAgentAction } from '../../lib/addAgentActions';
 import {
   buildReport,
@@ -38,7 +39,7 @@ export const DEFAULT_SETUP_ACTIONS: SetupCheckActions = {
   installAddon: (agentId) => tauriAcpAddonApi.install(agentId).then(() => undefined),
   // The answer is kept (with the time) so the row says what happened, now and the next time Settings opens.
   test: (agentId) => agentHealthApi.test(agentId).then((result) => rememberTest(result)),
-  install: () => openSettingsAt('agents', 'add-agent'),
+  install: (agentId) => openInstall(agentId, agentId),
   open: (agentId) => requestAddAgentAction('terminal', agentId),
 };
 

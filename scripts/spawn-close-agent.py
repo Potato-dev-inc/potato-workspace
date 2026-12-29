@@ -36,7 +36,7 @@ DEFAULT_HOST = "127.0.0.1"
 PORT_MIN = 17421
 PORT_MAX = 17499
 REPO_ROOT = Path(__file__).resolve().parent.parent
-AGENT_TYPES = ["opencode_native", "opencode", "claude", "codex", "cursor_agent"]
+AGENT_TYPES = ["opencode", "claude", "codex", "cursor_agent"]
 PANE_TYPES = AGENT_TYPES + ["powershell", "cmd", "bash"]  # --mode pane also takes plain shells
 
 # Agent routes need an MCP-style session and only the session that started an agent may close it.
@@ -194,7 +194,7 @@ def pane_mode(base: str, args, started: float) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--mode", choices=["run", "pane"], default="run")
-    parser.add_argument("--agent-type", choices=PANE_TYPES, default="opencode_native")
+    parser.add_argument("--agent-type", choices=PANE_TYPES, default="opencode")
     parser.add_argument("--task", default="Reply with exactly the word PONG and nothing else.")
     parser.add_argument("--project", default=str(REPO_ROOT), help="project_path / cwd (default: this repo)")
     parser.add_argument("--hold", type=float, default=2.0, help="seconds to keep it open before closing")

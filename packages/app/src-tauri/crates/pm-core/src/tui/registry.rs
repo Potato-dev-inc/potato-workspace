@@ -20,13 +20,12 @@ pub struct Registry {
 }
 
 impl Registry {
-    /// The nine code profiles; this order is what `read_only_backends` reports, keep it stable.
+    /// The eight code profiles; this order is what `read_only_backends` reports, keep it stable.
     pub fn seeded() -> Self {
         let code: Vec<Arc<dyn TuiProfile>> = vec![
             Arc::new(claude::Claude),
             Arc::new(codex::Codex),
             Arc::new(opencode::OpenCode),
-            Arc::new(opencode::OpenCodeNative),
             Arc::new(cursor::CursorAgent),
             Arc::new(cursor::CursorIde),
             Arc::new(shell::Cmd),
@@ -59,6 +58,7 @@ impl Registry {
 
     /// A registered profile, or a transient one (a pane the Agent Wizard owns), by id.
     pub fn find(&self, agent_type: &str) -> Option<Arc<dyn TuiProfile>> {
+        let agent_type = crate::tui::current_agent_id(agent_type);
         self.snapshot
             .load()
             .iter()
@@ -267,7 +267,7 @@ mod tests {
         let ids = receiver.recv_timeout(std::time::Duration::from_secs(10)).expect("reader finishes after the window");
         reader.join().unwrap();
         assert!(!ids.iter().any(|id| id == "zz_probe_window"), "{ids:?}");
-        assert_eq!(ids.len(), 9);
+        assert_eq!(ids.len(), 8);
     }
 
     #[test]
@@ -276,7 +276,7 @@ mod tests {
         let ids: Vec<&str> = registry.ordered().iter().map(|p| p.id()).collect();
         let expected: Vec<&str> = profiles().iter().map(|p| p.id()).collect();
         assert_eq!(ids, expected);
-        assert_eq!(registry.snapshot().len(), 9);
+        assert_eq!(registry.snapshot().len(), 8);
         assert_eq!(registry.profile_for_arc("CLAUDE").id(), "claude");
         assert_eq!(registry.profile_for_arc("not-a-real-agent").id(), "unknown");
     }
@@ -316,19 +316,19 @@ mod tests {
 
         registry.set_declarative(vec![declarative("alpha_x"), declarative("beta_x")]);
         let ids: Vec<&str> = registry.ordered().iter().map(|p| p.id()).collect();
-        assert_eq!(&ids[..9], &code[..], "code profiles stay first, in order");
-        assert_eq!(&ids[9..], ["alpha_x", "beta_x"]);
+        assert_eq!(&ids[..8], &code[..], "code profiles stay first, in order");
+        assert_eq!(&ids[8..], ["alpha_x", "beta_x"]);
         assert!(Arc::ptr_eq(&before, &registry.profile_for_arc("claude")), "code profiles are the same Arcs");
         assert_eq!(registry.profile_for_arc("ALPHA_X").id(), "alpha_x");
 
         let held = registry.snapshot();
         registry.set_declarative(vec![declarative("beta_x")]);
         assert_eq!(registry.profile_for_arc("alpha_x").id(), "unknown");
-        assert_eq!(held.len(), 11, "an earlier snapshot is unchanged");
-        assert_eq!(registry.snapshot().len(), 10);
+        assert_eq!(held.len(), 10, "an earlier snapshot is unchanged");
+        assert_eq!(registry.snapshot().len(), 9);
 
         registry.set_declarative(Vec::new());
-        assert_eq!(registry.snapshot().len(), 9);
+        assert_eq!(registry.snapshot().len(), 8);
     }
 
     #[test]

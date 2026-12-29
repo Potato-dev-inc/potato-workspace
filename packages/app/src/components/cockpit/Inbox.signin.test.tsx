@@ -92,7 +92,7 @@ describe('Inbox: a usage-limit card and the other sign-ins', () => {
   it('lists the other sign-ins of the same agent only, and starts the one picked in the same folder', async () => {
     const { c, newAgent } = api(null);
     await mount(c);
-    act(() => button('Use another sign-in')!.click());
+    act(() => button('New chat with another sign-in')!.click());
     expect(button('Team seat')).toBeUndefined();
     act(() => button('Personal')!.click());
     expect(newAgent).toHaveBeenCalledWith('claude', 'acc_home', false, 'C:/shop');
@@ -101,7 +101,7 @@ describe('Inbox: a usage-limit card and the other sign-ins', () => {
   it('a pane that runs under one sign-in is offered the others and the default', async () => {
     const { c, newAgent } = api('acc_work');
     await mount(c);
-    act(() => button('Use another sign-in')!.click());
+    act(() => button('New chat with another sign-in')!.click());
     expect(button('Work')).toBeUndefined();
     act(() => button('Default sign-in')!.click());
     expect(newAgent).toHaveBeenCalledWith('claude', undefined, false, 'C:/shop');

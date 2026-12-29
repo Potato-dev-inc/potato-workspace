@@ -6,8 +6,7 @@ use parking_lot::Mutex;
 use pm_core::acp::journal::Page;
 use pm_core::agent_run_mode::started_as::StartedAgentTypes;
 use pm_core::hooks::{EngineHooks, HookLaunch, PromptWatch};
-use pm_core::opencode::OpenCodeModelRef;
-use pm_core::pty::registry::{PaneRegistry, SpawnPaneArgs};
+use pm_core::pty::registry::PaneRegistry;
 use pm_core::tui::pane_mcp::PaneMcpLaunch;
 use pm_core::tui::{LaunchEnv, TuiProfile};
 
@@ -110,14 +109,6 @@ impl EngineHooks for AppHooks {
             track: crate::pane_prompt::PromptTrack::default(),
         }))
     }
-    fn opencode_spawn_native(&self, registry: &Arc<Mutex<PaneRegistry>>, args: SpawnPaneArgs) -> Result<String, String> {
-        let app = crate::tauri_host::app().ok_or_else(|| "OpenCode's own screen needs the app window.".to_string())?;
-        crate::opencode::native::spawn_native_pane(Arc::clone(registry), &app, args)
-    }
-    fn opencode_write_native_input(&self, registry: &Arc<Mutex<PaneRegistry>>, pane_id: &str, text: &str, model: Option<&OpenCodeModelRef>) -> Result<(), String> {
-        let app = crate::tauri_host::app().ok_or_else(|| "OpenCode's own screen needs the app window.".to_string())?;
-        crate::opencode::write_native_input(registry, &app, pane_id, text, model)
-    }
     fn started_agent_types(&self) -> StartedAgentTypes {
         crate::agent_run_mode::started_agent_types()
     }
@@ -192,6 +183,9 @@ impl EngineHooks for AppHooks {
     }
     fn mcp_bundled_available(&self) -> bool {
         crate::mcp_runtime::using_bundled_mcp()
+    }
+    fn chat_shared_tools(&self, cwd: &std::path::Path) -> Vec<serde_json::Value> {
+        crate::toolbelt::store::for_chat(&crate::toolbelt::store::default_path(), cwd)
     }
     fn mcp_chat_default_servers(&self) -> Vec<serde_json::Value> {
         if !crate::mcp_runtime::using_bundled_mcp() {
@@ -278,6 +272,12 @@ impl EngineHooks for AppHooks {
     }
     fn handover_turn_ended_soon(&self, pane_id: &str) {
         crate::handover::turn_ended_soon(pane_id);
+    }
+    fn chat_at_usage_limit(&self, pane_id: &str, words: &str) {
+        crate::handoff::chat_at_limit(pane_id, words);
+    }
+    fn chat_past_usage_limit(&self, pane_id: &str) {
+        crate::handoff::chat_past_limit(pane_id);
     }
     fn handover_forget(&self, pane_id: &str) {
         crate::handover::forget(crate::handover::book(), pane_id);

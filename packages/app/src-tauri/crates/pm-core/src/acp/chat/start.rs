@@ -445,6 +445,9 @@ pub fn start_failure_sentence(label: &str, error: &crate::acp::error::AcpError) 
     match error {
         // A key the chat add-on needs is not saved (the message names variables only): say that, not "not found".
         AcpError::Spawn(why) if why.contains("is not saved: add the key") => format!("{label} needs an API key before it can chat. Save one for the chat add-on, or run the agent in a terminal."),
+        AcpError::Spawn(why) if why.starts_with(crate::acp::session::FOLDER_GONE) => {
+            format!("The folder this chat worked in is not there any more ({}). Put it back, or start a new chat in another folder.", why.rsplit(": ").next().unwrap_or(""))
+        }
         AcpError::Spawn(_) => format!("The chat program for {label} was not found or would not run. Check that it is installed, or run the agent in a terminal."),
         AcpError::Pin(_) => format!("The chat add-on for {label} is not the version this app was tested with. Install it again in Settings, under Agents, or run the agent in a terminal."),
         AcpError::Timeout { .. } => format!("{label} did not answer in time. It may still be starting or may need a sign-in. Try again, or run the agent in a terminal."),
@@ -560,6 +563,8 @@ mod tests {
         use crate::acp::error::AcpError;
         let spawn = start_failure_sentence("Kilo", &AcpError::Spawn("C:/Users/someone/kilo.exe: program not found (os error 2)".into()));
         assert_eq!(spawn, "The chat program for Kilo was not found or would not run. Check that it is installed, or run the agent in a terminal.");
+        let gone = start_failure_sentence("Kilo", &AcpError::Spawn(format!("{}: D:/work/old", crate::acp::session::FOLDER_GONE)));
+        assert!(gone.contains("D:/work/old") && !gone.contains("installed"), "{gone}");
         assert!(!spawn.contains("someone") && !spawn.contains("os error"));
         let key = start_failure_sentence("Aider", &AcpError::Spawn("A_KEY or B_KEY is needed by this chat and is not saved: add the key for this adapter".into()));
         assert!(key.contains("needs an API key") && !key.contains("not found"), "{key}");

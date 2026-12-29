@@ -46,14 +46,10 @@ export async function invokeRegistryTool(
       path = appendQuery(path, args, ['limit', 'pane_id', 'since_id', 'types']);
     } else if (name === 'inspect_agent_model') {
       path = appendQuery(resolveRegistryPath(path, args), args, ['lines']);
-    } else if (name === 'read_opencode_messages') {
-      path = appendQuery(resolveRegistryPath(path, args), args, ['limit', 'role']);
     } else if (name === 'agent_transcript') {
       path = appendQuery(resolveRegistryPath(path, args), args, ['project_path', 'operation_id', 'after']);
     } else if (name === 'list_agents' || name === 'list_workers') {
       path = appendQuery(path, args, ['project_path', 'mine_only', 'active_only', 'ended_within_ms', 'detail']);
-    } else if (name === 'read_opencode_worker_status') {
-      path = appendQuery(path, args, ['pane_id', 'worker_id']);
     } else if (path.includes('{')) {
       path = resolveRegistryPath(path, args);
       path = appendQuery(path, args, ['lines']);

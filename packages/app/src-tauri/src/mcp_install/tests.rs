@@ -448,3 +448,21 @@ headers = "{headers}"
         assert!(table.entry_http.is_some());
     }
 }
+
+#[test]
+fn a_settings_file_with_comments_is_left_alone() {
+    let cwd = temp_dir("jsonc");
+    fs::create_dir_all(cwd.join(".claude")).expect("cwd");
+    let text = "{\n  // my own provider\n  \"provider\": {},\n}\n";
+    for file in ["opencode.json", ".mcp.json"] {
+        fs::write(cwd.join(file), text).expect("seed");
+    }
+    assert!(ensure_opencode_mcp(&cwd, McpLaunchSource::Auto).unwrap_err().contains("Nothing was changed"));
+    assert!(ensure_claude_mcp(&cwd, McpLaunchSource::Auto).is_err());
+    for file in ["opencode.json", ".mcp.json"] {
+        assert_eq!(fs::read_to_string(cwd.join(file)).unwrap(), text, "{file}");
+    }
+    // An empty file is as good as none.
+    fs::write(cwd.join("opencode.json"), "\n").expect("seed");
+    assert!(ensure_opencode_mcp(&cwd, McpLaunchSource::Auto).expect("install").installed);
+}

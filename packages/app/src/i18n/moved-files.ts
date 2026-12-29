@@ -118,4 +118,7 @@ export const MOVED_FILES: readonly string[] = [
   `${C}review/ReviewDesk.tsx`, `${C}review/ReviewDetail.tsx`, `${C}review/ReviewRow.tsx`, `${C}review/KeepSheet.tsx`, `${C}review/FixSheet.tsx`,
   // routines and chains
   `${C}crews/StartCrewSheet.tsx`, `${C}crews/SaveCrewSheet.tsx`, `${C}routines/RoutinesPage.tsx`, `${C}routines/RoutineForm.tsx`, `${C}routines/WorkflowRow.tsx`, `${C}routines/LimitRow.tsx`, `${C}routines/ThenSheet.tsx`,
+  // the Agent Store, Add chat and the added model services
+  'components/store/AgentStore.tsx', 'components/store/AgentStoreCard.tsx', 'components/store/AgentDetail.tsx', 'components/store/StoreCheck.tsx',
+  'components/settings/blocks/AddChatDialog.tsx', 'components/settings/blocks/AcpStep.tsx', 'components/settings/blocks/AgentWizard.tsx', 'components/settings/blocks/AgentWizardCapture.tsx', 'components/settings/agents/OwnProviders.tsx',
 ];

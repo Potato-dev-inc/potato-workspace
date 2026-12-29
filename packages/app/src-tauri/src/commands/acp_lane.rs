@@ -51,6 +51,9 @@ fn row(cfg: &config::AgentConfig, chosen: &std::collections::BTreeMap<String, Ru
     if overlay {
         row["overlay"] = json!(true);
     }
+    if cfg.mcp_config.mode != config::McpMode::AgentDefault {
+        row["own_tools_off"] = json!(true);
+    }
     row
 }
 

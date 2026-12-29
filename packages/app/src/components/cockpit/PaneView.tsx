@@ -1,4 +1,5 @@
 import { errorSentence } from '../../lib/sayError';
+import { riskText } from '../../lib/riskWords';
 import { lazy, Suspense, useCallback, useMemo, useContext, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { PaneMoreMenu, type MoreAction } from './PaneMoreMenu';
 import { bellMenuActions } from './bell-menu';
@@ -367,9 +368,9 @@ export function PaneView({
   const handOver = useHandOver({ api: acp, select: c.select, notify: c.notify, resetOn: paneId });
   const inTerminal = isAcp ? (acpState?.inTerminal ?? null) : null;
   // The chat is a saved conversation unless the backend says it is not (an older backend says nothing: then it is).
-  // "Open in terminal" is a terminal control: hidden while terminals are (a chat that is already in a terminal still shows its way back).
+  // "Open in terminal": a button while terminals are shown, else an entry in the … menu (some things only the agent's terminal can do).
   const showTerminals = useShowTerminals();
-  const canHandOver = showTerminals && isAcp && !!acpState && !inTerminal && acpState.conversation !== null;
+  const canHandOver = isAcp && !!acpState && !inTerminal && acpState.conversation !== null;
   // "Work on a copy": the chat sits in a copy of its project; Keep the changes / Throw away the copy are its two ways out.
   // While the chat's PC is away its state is not read: the last-known copy kind stays (never a made-up "Off").
   const lastCopy = useRef<{ id: string; kind: 'git' | 'plain' | null } | null>(null);
@@ -605,7 +606,7 @@ export function PaneView({
   const asking = waiting && !!prompt && prompt.choices.length > 0;
   const dock = dockItems(asking, !!signals[paneId]);
   const dockNow = dock.length > 0 ? dock[dockIx % dock.length] : null;
-  const dockHeadline = asking ? (prompt?.risk?.headline ?? t('pane.question')) : t('pane.looksStuck');
+  const dockHeadline = asking ? riskText(prompt?.risk?.headline ?? t('pane.question')) : t('pane.looksStuck');
   const cycleDock = () => setDockIx((i) => i + 1);
   // A pane that waits with no card to answer on (a login or setup screen, a question no profile knows): Chat shows
   // "Agent is asking" with what the terminal asks, so the person never has to open the terminal.
@@ -616,7 +617,7 @@ export function PaneView({
     running: pane.status === 'running',
     // A chat session over ACP asks through its own cards (AcpChatDock): the screen has nothing to add.
     covered: asking || isAcp,
-    fallbackText: prompt?.summary || prompt?.risk?.headline,
+    fallbackText: prompt?.summary || riskText(prompt?.risk?.headline ?? ''),
     onOpenTerminal: () => setTab('terminal'),
     answerable: answersPrompts ? agentLabel(listing, agentType) : null,
   };
@@ -722,7 +723,7 @@ export function PaneView({
   if (fold >= 2 && preview) {
     moreActions.push({ id: 'preview', label: t('pane.preview'), onSelect: () => void openPreviewOn(host, paneId, preview.port).catch((e: unknown) => c.notify(typeof e === 'string' ? e : t('pane.previewFailed'))) });
   }
-  if (fold >= 2 && canHandOver) {
+  if ((fold >= 2 || !showTerminals) && canHandOver) {
     moreActions.push({ id: 'open-in-terminal', label: t('pane.openInTerminal'), title: terminalOff ?? t('pane.openInTerminalTip'), disabled: handOver.busy || terminalOff !== null, onSelect: () => handOver.start('toTerminal', acpState?.conversation ?? paneId) });
   }
   if (fold >= 2 && heldConversation) {
@@ -794,7 +795,7 @@ export function PaneView({
             {terminalChatBadge()}
           </span>
         )}
-        {canHandOver && fold < 2 && (
+        {canHandOver && showTerminals && fold < 2 && (
           <button
             type="button"
             className="ck-handover-btn"
@@ -985,6 +986,9 @@ export function PaneView({
                 onOpenPane={openStarted}
                 slashCommands={isAcp ? acpState?.commands : undefined}
                 slashAgent={isAcp ? (acpState?.agent || agentType) : undefined}
+                slashAgentName={agentLabel(listing, agentType)}
+                onNewChat={isAcp ? () => c.newAgent(agentType, pane?.info.account ?? undefined, false, pane?.info.cwd, undefined, 'chat') : undefined}
+                onSwitchAgent={isAcp && handoff ? (agentId) => handoff.switchTo(paneId, { agentId, model: '' }) : undefined}
                 slashWaiting={isAcp && !!acpState && ['starting', 'resuming', 'dormant'].includes(acpState.phase)}
                 sessionReady={isAcp && acpState?.phase === 'idle'}
                 taskNotSent={isAcp && !!acpState?.taskNotSent}

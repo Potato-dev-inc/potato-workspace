@@ -15,7 +15,7 @@ use crate::tui::declarative::wizard::session::Wizard;
 use crate::tui::declarative::DeclarativeProfile;
 use crate::tui::types::HeadlessLaunch;
 
-const CODE_IDS: &[&str] = &["claude", "codex", "opencode", "opencode_native", "cursor", "cursor_agent", "cmd", "powershell", "bash"];
+const CODE_IDS: &[&str] = &["claude", "codex", "opencode", "cursor", "cursor_agent", "cmd", "powershell", "bash"];
 
 fn manifest() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))

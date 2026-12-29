@@ -68,7 +68,7 @@ export function AgentStore({ api = agentStoreApi, onOpenAgent, onBack, revision 
           <p className="ck-sub">{t('r21.sw.agentsYouCanAdd')}</p>
         </div>
         <button type="button" className="ck-btn ck-btn--plain ck-btn--sm" onClick={onBack}>
-          Back
+          {t('agentStore.back')}
         </button>
       </header>
 
@@ -81,7 +81,7 @@ export function AgentStore({ api = agentStoreApi, onOpenAgent, onBack, revision 
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
-        <div className="ck-store-chips" role="group" aria-label="Filters">
+        <div className="ck-store-chips" role="group" aria-label={t('agentStore.filters')}>
           {STORE_FILTERS.map((f) => (
             <button
               key={f.id}
@@ -90,7 +90,7 @@ export function AgentStore({ api = agentStoreApi, onOpenAgent, onBack, revision 
               className={filter === f.id ? 'is-on' : undefined}
               onClick={() => setFilter(f.id)}
             >
-              {f.label}
+              {t(f.label)}
             </button>
           ))}
         </div>
@@ -98,9 +98,9 @@ export function AgentStore({ api = agentStoreApi, onOpenAgent, onBack, revision 
 
       {loadError && (
         <div className="ck-store-error" role="alert">
-          <p>Could not load the Agent Store: {loadError}</p>
+          <p>{t('agentStore.loadFailed', { error: loadError })}</p>
           <button type="button" className="ck-btn ck-btn--secondary ck-btn--sm" onClick={load}>
-            Try again
+            {t('agentStore.tryAgain')}
           </button>
         </div>
       )}
@@ -109,7 +109,7 @@ export function AgentStore({ api = agentStoreApi, onOpenAgent, onBack, revision 
           <p className="ck-sub">{waited === 'gaveUp' ? t('store.loadTimeout') : waited === 'slow' ? t('store.loadSlow') : t('store.loading')}</p>
           {waited === 'gaveUp' && (
             <button type="button" className="ck-btn ck-btn--secondary ck-btn--sm" onClick={load}>
-              Try again
+              {t('agentStore.tryAgain')}
             </button>
           )}
           <ul className="ck-store-grid" aria-hidden="true">
@@ -121,7 +121,7 @@ export function AgentStore({ api = agentStoreApi, onOpenAgent, onBack, revision 
       )}
 
       {cards && shown.length > 0 && (
-        <ul className="ck-store-grid" aria-label="Agents">
+        <ul className="ck-store-grid" aria-label={t('agentStore.agents')}>
           {shown.map((card) => (
             <li key={card.id}>
               <AgentStoreCard card={card} onOpen={onOpenAgent} standing={card.state === 'ready' ? readiness.of(card.id) : undefined} />
@@ -131,7 +131,7 @@ export function AgentStore({ api = agentStoreApi, onOpenAgent, onBack, revision 
       )}
       {cards && shown.length === 0 && (
         <p className="ck-sub ck-store-empty">
-          {cards.length === 0 ? 'The Store has no agents yet.' : 'No agents match. Try another word, or press All.'}
+          {t(cards.length === 0 ? 'agentStore.empty' : 'agentStore.noMatch')}
         </p>
       )}
     </div>
